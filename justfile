@@ -77,7 +77,7 @@ check-windows:
 
 # Type-check the Mac code that needs no Apple SDK. Needs clang.
 check-mac $CC_aarch64_apple_darwin="clang":
-    cargo clippy --locked --target aarch64-apple-darwin -p loosetype-hotkeys-mac -p loosetype-deliver-mac -p loosetype-context-mac -p loosetype-permissions-mac -p loosetype-overlay-mac -- -D warnings
+    cargo clippy --locked --target aarch64-apple-darwin -p loosetype-hotkeys-mac -p loosetype-deliver-mac -p loosetype-context-mac -p loosetype-permissions-mac -p loosetype-overlay-mac -p loosetype-sounds -- -D warnings
 
 # The screens in a browser, on fake data.
 [working-directory: 'app']

@@ -2385,9 +2385,11 @@ dependencies = [
  "loosetype-contracts",
  "loosetype-testkit",
  "reqwest",
+ "rustix",
  "sha2",
  "tempfile",
  "tracing",
+ "windows 0.101.0",
 ]
 
 [[package]]

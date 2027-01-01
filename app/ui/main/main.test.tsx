@@ -64,3 +64,19 @@ test("without a language the menu says so and leads to it", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Add a language" }));
   await screen.findByRole("heading", { name: "Languages" });
 });
+
+test("the help menu leads to the settings and names the version", async () => {
+  const { api } = open("en");
+  await userEvent.click(await screen.findByRole("button", { name: "Help" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Microphone" }));
+  await screen.findByRole("heading", { name: "Settings" });
+  await userEvent.click(screen.getByRole("button", { name: "Help" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "About" }));
+  const info = await api.appInfo();
+  const version = info.status === "ok" ? info.data.version : "";
+  expect(screen.getByRole("dialog", { name: "About Loosetype" }).textContent).toContain(
+    `Version ${version}`,
+  );
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

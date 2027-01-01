@@ -8,6 +8,7 @@ import { AppFrame, type IconName, SideMenu } from "../kit";
 import { Packs } from "../packs";
 import { Settings } from "../settings";
 import { Setup } from "../setup";
+import { useHelp } from "./help";
 import { useReadiness } from "./readiness";
 
 const SCREENS: Record<Screen, ComponentType> = {
@@ -35,6 +36,7 @@ export function Main() {
     if (event.kind === "open") choose(event.screen);
   });
   const status = useReadiness(settings, () => choose("packs"));
+  const { help, about } = useHelp(() => choose("settings"));
   if (!settings) return null;
   if (!settings.setup_done) return <Setup />;
   const Current = SCREENS[chosen];
@@ -46,11 +48,13 @@ export function Main() {
           items={MENU.map((item) => ({ ...item, label: t(item.id) }))}
           value={chosen}
           onChange={choose}
+          help={help}
           {...(status ? { status } : {})}
         />
       }
     >
       <Current />
+      {about}
     </AppFrame>
   );
 }

@@ -8,5 +8,12 @@
   "hold": "Hold and talk: <key/>",
   "press": "Press <key/>. Press again to type",
   "not_ready": "Not ready",
-  "add_language": "Add a language"
+  "add_language": "Add a language",
+  "help": "Help",
+  "shortcut": "Shortcut",
+  "microphone": "Microphone",
+  "about": "About",
+  "about_title": "About Loosetype",
+  "version": "Version {{version}}",
+  "close": "Close"
 }

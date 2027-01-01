@@ -102,3 +102,11 @@ test("the help menu leads to one setting and names the version", async () => {
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+test("the help menu leads to the place for problems", async () => {
+  const { api } = open("en");
+  const report = vi.spyOn(api, "reportProblem");
+  await userEvent.click(await screen.findByRole("button", { name: "Help" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Report a problem" }));
+  expect(report).toHaveBeenCalledOnce();
+});

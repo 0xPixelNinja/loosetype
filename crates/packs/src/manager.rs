@@ -24,6 +24,8 @@ pub struct Options {
     pub stall_limit: Duration,
     /// The free space of the disk that holds a folder, or `None` if unknown.
     pub free_bytes: fn(&Path) -> Option<u64>,
+    /// The memory of this computer, which decides whether a larger engine is used.
+    pub memory_mb: u64,
 }
 
 impl Default for Options {
@@ -31,6 +33,7 @@ impl Default for Options {
         Self {
             stall_limit: Duration::from_millis(limits::DOWNLOAD_STALL_MS.into()),
             free_bytes: disk::free_bytes,
+            memory_mb: 0,
         }
     }
 }
@@ -76,13 +79,17 @@ struct Active {
 
 impl Packs {
     /// With the list that ships inside the app.
-    pub fn bundled(root: &Path) -> Result<Self> {
-        Self::new(root, BUNDLED)
+    pub fn bundled(root: &Path, memory_mb: u64) -> Result<Self> {
+        Self::new(root, BUNDLED, memory_mb)
     }
 
-    pub fn new(root: &Path, list: &str) -> Result<Self> {
+    pub fn new(root: &Path, list: &str, memory_mb: u64) -> Result<Self> {
         let manifest = PackManifest::from_json(list)?;
-        Self::with_manifest(root, manifest, list, Options::default())
+        let options = Options {
+            memory_mb,
+            ..Options::default()
+        };
+        Self::with_manifest(root, manifest, list, options)
     }
 
     /// `manifest` is used without being validated, so that tests can point it at a server on
@@ -571,7 +578,12 @@ impl PackManager for Packs {
             pack.kind == PackKind::Speech && pack.supports(language)
         };
         for language in languages {
-            if let Some(pack) = ready.iter().find(|p| speaks(&p.pack, language)) {
+            // An installed larger engine was chosen for its accuracy, where it is offered.
+            let best = ready
+                .iter()
+                .filter(|p| speaks(&p.pack, language))
+                .min_by_key(|p| !choose::is_upgrade(&p.pack, language, inner.options.memory_mb));
+            if let Some(pack) = best {
                 return Ok(pack.clone());
             }
         }

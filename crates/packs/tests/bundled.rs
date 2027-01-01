@@ -11,7 +11,7 @@ use support::{done, install, language};
 #[test]
 fn the_list_is_valid_and_offers_what_it_should() {
     let dir = tempfile::tempdir().unwrap();
-    let packs = Packs::bundled(dir.path()).unwrap();
+    let packs = Packs::bundled(dir.path(), 16_000).unwrap();
     assert_eq!(
         packs.recommend(&language("en"), 16_000),
         ["tinyasr-en-ru-uk".into(), "parakeet-v3".into()]
@@ -32,7 +32,7 @@ fn the_list_is_valid_and_offers_what_it_should() {
 #[ignore = "downloads 35 MB from the real addresses"]
 fn installs_a_real_pack() {
     let dir = tempfile::tempdir().unwrap();
-    let packs = Packs::bundled(dir.path()).unwrap();
+    let packs = Packs::bundled(dir.path(), 16_000).unwrap();
     assert_eq!(install(&packs, "tinyasr-en-ru-uk"), done());
     let ready = packs
         .resolve(&language("en"), &ModelChoice::Automatic)

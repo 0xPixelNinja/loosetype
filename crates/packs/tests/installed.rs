@@ -7,6 +7,7 @@ mod support;
 use std::fs;
 
 use loosetype_contracts::*;
+use loosetype_packs::Options;
 use loosetype_testkit::{LogCapture, MARKER, assert_unmarked};
 use support::*;
 
@@ -156,10 +157,19 @@ fn imports_files_with_the_same_checks() {
 }
 
 #[test]
-fn offers_the_larger_engine_but_uses_the_default_one() {
+fn uses_an_installed_larger_engine_where_it_is_offered() {
     let world = World::new();
     let list = world.list(&[vad(), small("1", 2), large()]);
-    let packs = world.open(&list);
+    let with_memory = |memory_mb| {
+        world.open_with(
+            &list,
+            Options {
+                memory_mb,
+                ..options()
+            },
+        )
+    };
+    let packs = with_memory(16_000);
     let ids = |tag: &str, memory| packs.recommend(&language(tag), memory);
     assert_eq!(ids("en-GB", 16_000), ["small".into(), "large".into()]);
     assert_eq!(ids("en", 2_000), ["small".into()]);
@@ -170,7 +180,9 @@ fn offers_the_larger_engine_but_uses_the_default_one() {
     install(&packs, "large");
     assert_eq!(resolve(&packs, "en").unwrap().pack.id, "large".into());
     install(&packs, "small");
-    assert_eq!(resolve(&packs, "en").unwrap().pack.id, "small".into());
+    assert_eq!(resolve(&packs, "en").unwrap().pack.id, "large".into());
+    // Not offered for Ukrainian or Russian, so the default stays first there.
+    assert_eq!(resolve(&packs, "uk").unwrap().pack.id, "small".into());
     assert_eq!(resolve(&packs, "ru").unwrap().pack.id, "large".into());
     let chosen = ModelChoice::Pack { id: "large".into() };
     let ready = packs.resolve(&language("en"), &chosen).unwrap();
@@ -179,4 +191,7 @@ fn offers_the_larger_engine_but_uses_the_default_one() {
         packs.resolve(&language("uk"), &chosen).unwrap_err().code,
         ErrorCode::LanguageMissing
     );
+    drop(packs);
+    let packs = with_memory(2_000);
+    assert_eq!(resolve(&packs, "en").unwrap().pack.id, "small".into());
 }

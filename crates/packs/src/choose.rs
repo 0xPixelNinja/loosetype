@@ -13,6 +13,13 @@ pub(crate) fn rank(pack: &Pack) -> u8 {
     u8::from(pack.engine.0 != DEFAULT_ENGINE)
 }
 
+/// Whether `pack` is a larger engine worth having for `language` on this computer.
+pub(crate) fn is_upgrade(pack: &Pack, language: &LanguageTag, memory_mb: u64) -> bool {
+    rank(pack) > 0
+        && LARGER_OFFERED.contains(&language.primary())
+        && u64::from(pack.memory_mb) * MEMORY_ROOM <= memory_mb
+}
+
 /// The default packs for these languages, followed by the larger ones on offer.
 pub(crate) fn recommend(packs: &[Pack], languages: &[LanguageTag], memory_mb: u64) -> Vec<PackId> {
     let speech = || packs.iter().filter(|p| p.kind == PackKind::Speech);
@@ -21,12 +28,7 @@ pub(crate) fn recommend(packs: &[Pack], languages: &[LanguageTag], memory_mb: u6
         .filter_map(|l| speech().find(|p| rank(p) == 0 && p.supports(l)));
     let larger = languages
         .iter()
-        .filter(|l| LARGER_OFFERED.contains(&l.primary()))
-        .filter_map(|l| {
-            speech().find(|p| {
-                rank(p) > 0 && p.supports(l) && u64::from(p.memory_mb) * MEMORY_ROOM <= memory_mb
-            })
-        });
+        .filter_map(|l| speech().find(|p| p.supports(l) && is_upgrade(p, l, memory_mb)));
     let mut ids: Vec<PackId> = Vec::new();
     for pack in usual.chain(larger) {
         if !ids.contains(&pack.id) {

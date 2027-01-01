@@ -2475,6 +2475,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "loosetype-worker"
+version = "0.1.0"
+dependencies = [
+ "loosetype-contracts",
+ "loosetype-testkit",
+]
+
+[[package]]
 name = "loosetype-worker-sherpa"
 version = "0.1.0"
 dependencies = [
@@ -2489,6 +2497,7 @@ version = "0.1.0"
 dependencies = [
  "loosetype-contracts",
  "loosetype-testkit",
+ "loosetype-worker",
  "tinyasr",
 ]
 

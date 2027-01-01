@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 loosetype-contracts.workspace = true
+loosetype-worker.workspace = true
 tinyasr.workspace = true
 
 [dev-dependencies]

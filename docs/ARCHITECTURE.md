@@ -20,7 +20,7 @@ Loosetype is one Tauri app with a Rust core, two windows and a separate program 
    workers/tinyasr, workers/sherpa
 ```
 
-Every crate depends on `crates/contracts` and on no other part. Only `app/src-tauri` knows them all. Tests use the fakes in `crates/testkit`.
+Every crate depends on `crates/contracts` and on no other part. The engine programs also share `crates/worker`, the engine side of the protocol. Only `app/src-tauri` knows them all. Tests use the fakes in `crates/testkit`.
 
 ## One dictation
 `Phase` in `contracts` is the state machine:

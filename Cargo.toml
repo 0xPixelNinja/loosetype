@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 loosetype-contracts = { path = "crates/contracts" }
+loosetype-worker = { path = "crates/worker" }
 loosetype-testkit = { path = "crates/testkit" }
 
 crossbeam-channel = "0.5.17"

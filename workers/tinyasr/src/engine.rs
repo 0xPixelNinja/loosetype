@@ -4,8 +4,8 @@ use loosetype_contracts::limits::SAMPLE_RATE;
 use loosetype_contracts::{EngineFile, ErrorCode, LanguageTag, Private, Result};
 use tinyasr::{DEFAULT_BEAM, DEFAULT_CONTEXT_SCORE, Models, Transcription};
 
-use crate::serve::Engine;
 use crate::text;
+use loosetype_worker::Engine;
 
 /// Silence added at both ends: speech that starts at the first sample can give no text.
 const PADDING: usize = SAMPLE_RATE as usize / 2;

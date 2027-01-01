@@ -70,6 +70,7 @@ async function open(settings: Partial<Settings> = {}, language = "en") {
     undoCancel: note("undo"),
     useOriginal: note("original"),
     openScreen: note("open"),
+    openBarMenu: note("menu"),
     downloadPack: note("download"),
     changeSetting(change) {
       calls.push(`set ${change.name} ${JSON.stringify(change.value)}`);
@@ -304,10 +305,23 @@ test("a line has at most five words and one button", async () => {
   }
 });
 
-test("a right click does not open the menu of the browser", async () => {
-  const { calls, talk } = await open();
-  expect(fireEvent.contextMenu(talk, { button: 2 })).toBe(false);
-  expect(calls.filter((call) => !call.startsWith("place"))).toEqual([]);
+test.each([
+  ["a right click", { button: 2 }],
+  ["Ctrl and a click", { button: 0, ctrlKey: true }],
+])("%s opens the menu of the bar and not the one of the browser", async (_, how) => {
+  const { calls, talk, wait } = await open();
+  fireEvent.pointerDown(talk, { ...mouse, ...how });
+  expect(fireEvent.contextMenu(talk, how)).toBe(false);
+  await wait(0);
+  expect(calls.filter((call) => !call.startsWith("place"))).toEqual(["menu"]);
+});
+
+test("a long touch talks and opens no menu", async () => {
+  const { calls, talk, wait } = await open();
+  fireEvent.pointerDown(talk, mouse);
+  expect(fireEvent.contextMenu(talk)).toBe(false);
+  await wait(0);
+  expect(calls.filter((call) => !call.startsWith("place"))).toEqual(["start false"]);
 });
 
 test("one press goes on in the next language", async () => {

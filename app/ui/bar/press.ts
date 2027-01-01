@@ -79,19 +79,24 @@ export function usePress({ kind, mode }: Options) {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") latestCancel.current();
     };
-    const noBrowserMenu = (event: Event) => event.preventDefault();
+    /* A right click or the menu key. A long touch also asks for a menu, but there it is talking. */
+    const onMenu = (event: Event) => {
+      event.preventDefault();
+      if (!press.current) void api.openBarMenu();
+    };
     addEventListener("keydown", onKey);
-    addEventListener("contextmenu", noBrowserMenu);
+    addEventListener("contextmenu", onMenu);
     return () => {
       removeEventListener("keydown", onKey);
-      removeEventListener("contextmenu", noBrowserMenu);
+      removeEventListener("contextmenu", onMenu);
     };
-  }, []);
+  }, [api]);
 
   const isTalkKey = (event: KeyboardEvent) => event.key === " " || event.key === "Enter";
   const handlers = {
     onPointerDown(event: PointerEvent<HTMLElement>) {
-      if (event.button !== 0 || press.current) return;
+      /* With Ctrl it is a right click on a Mac. */
+      if (event.button !== 0 || event.ctrlKey || press.current) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       const { pointerId: id, screenX: x, screenY: y } = event;
       setHeld(true);

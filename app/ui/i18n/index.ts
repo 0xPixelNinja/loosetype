@@ -61,3 +61,5 @@ export async function showLanguage(instance: i18n, language: string) {
   document.documentElement.lang = language;
   document.documentElement.dir = direction(language);
 }
+
+export { createFormat, numerals, ownName, useFormat } from "./format";

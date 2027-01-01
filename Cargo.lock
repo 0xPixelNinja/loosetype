@@ -2487,6 +2487,7 @@ version = "0.1.0"
 dependencies = [
  "loosetype-contracts",
  "loosetype-testkit",
+ "loosetype-worker",
  "sherpa-onnx",
 ]
 

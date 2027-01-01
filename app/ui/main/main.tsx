@@ -1,10 +1,10 @@
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type Api, useAppEvent, useLoaded } from "../api";
 import { Dictionary } from "../dictionary";
 import type { Screen } from "../generated/bindings";
 import { History } from "../history";
-import { AppFrame, type IconName, SideMenu } from "../kit";
+import { AppFrame, type IconName, SideMenu, WantedRow } from "../kit";
 import { Packs } from "../packs";
 import { Settings } from "../settings";
 import { Setup } from "../setup";
@@ -26,34 +26,45 @@ const MENU: readonly { id: Screen; icon: IconName }[] = [
   { id: "settings", icon: "settings" },
 ];
 
+/** `row` is the setting to go to on the settings screen. */
+type Place = { screen: Screen; row?: string };
+
 const loadSettings = (api: Api) => api.settings();
 
 export function Main() {
   const { t } = useTranslation("main");
   const settings = useLoaded(loadSettings, ["settings"]).data;
-  const [chosen, choose] = useState<Screen>("history");
+  const [{ screen, row }, go] = useState<Place>({ screen: "history" });
+  const choose = (next: Screen) => go({ screen: next });
   useAppEvent((event) => {
     if (event.kind === "open") choose(event.screen);
   });
   const status = useReadiness(settings, () => choose("packs"));
-  const { help, about } = useHelp(() => choose("settings"));
+  const { help, about } = useHelp((name) => go({ screen: "settings", row: name }));
+  /* The same object on every draw. A new one would take the focus again. */
+  const wanted = useMemo(
+    () => row && { name: row, onLeave: () => go(({ screen }) => ({ screen })) },
+    [row],
+  );
   if (!settings) return null;
   if (!settings.setup_done) return <Setup />;
-  const Current = SCREENS[chosen];
+  const Current = SCREENS[screen];
   return (
     <AppFrame
       menu={
         <SideMenu
           label={t("screens")}
           items={MENU.map((item) => ({ ...item, label: t(item.id) }))}
-          value={chosen}
+          value={screen}
           onChange={choose}
           help={help}
           {...(status ? { status } : {})}
         />
       }
     >
-      <Current />
+      <WantedRow value={wanted || undefined}>
+        <Current />
+      </WantedRow>
       {about}
     </AppFrame>
   );

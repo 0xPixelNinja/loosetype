@@ -2,12 +2,30 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { I18nextProvider } from "react-i18next";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { ApiProvider } from "../api";
 import { createFake } from "../api/fake";
 import type { Settings } from "../generated/bindings";
 import { createI18n, LONG, languages } from "../i18n";
+import { Button, SettingRow } from "../kit";
 import { Main } from "./main";
+
+vi.mock("../settings", () => ({
+  Settings: () => (
+    <>
+      <h1>Settings</h1>
+      {["shortcut", "microphone"].map((name) => (
+        <SettingRow key={name} name={name} title={name}>
+          <Button>{`Change ${name}`}</Button>
+        </SettingRow>
+      ))}
+    </>
+  ),
+}));
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
 
 function open(language: string, setup_done = true, settings: Partial<Settings> = {}) {
   const api = createFake({ pace: 0, settings: { setup_done, ...settings } });
@@ -65,11 +83,15 @@ test("without a language the menu says so and leads to it", async () => {
   await screen.findByRole("heading", { name: "Languages" });
 });
 
-test("the help menu leads to the settings and names the version", async () => {
+test("the help menu leads to one setting and names the version", async () => {
   const { api } = open("en");
   await userEvent.click(await screen.findByRole("button", { name: "Help" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Microphone" }));
-  await screen.findByRole("heading", { name: "Settings" });
+  const change = (name: string) => screen.getByRole("button", { name: `Change ${name}` });
+  await waitFor(() => expect(document.activeElement).toBe(change("microphone")));
+  await userEvent.click(screen.getByRole("button", { name: "Help" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Shortcut" }));
+  await waitFor(() => expect(document.activeElement).toBe(change("shortcut")));
   await userEvent.click(screen.getByRole("button", { name: "Help" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "About" }));
   const info = await api.appInfo();

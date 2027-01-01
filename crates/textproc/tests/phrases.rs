@@ -96,6 +96,7 @@ fn user_text_stays_private() {
         dictionary: vec![entry(MARKER)],
         before: Some(MARKER.into()),
         after: Some(MARKER.into()),
+        single_line: false,
     };
     let cleaned = Processor.clean(&MARKER.into(), &options);
     let returned = format!(

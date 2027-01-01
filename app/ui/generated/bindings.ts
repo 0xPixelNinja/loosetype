@@ -43,6 +43,9 @@ export const commands = {
 	requestPermission: (capability: Capability, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("request_permission", { capability }, options)),
 	openPermissionSettings: (capability: Capability, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("open_permission_settings", { capability }, options)),
 	openScreen: (screen: Screen, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("open_screen", { screen }, options)),
+	updateState: (options?: InvokeOptions) => typedError<UpdateState, Error>(__TAURI_INVOKE("update_state", undefined, options)),
+	checkForUpdate: (options?: InvokeOptions) => typedError<UpdateState, Error>(__TAURI_INVOKE("check_for_update", undefined, options)),
+	restartToUpdate: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("restart_to_update", undefined, options)),
 	reportProblem: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_problem", undefined, options)),
 	sentReports: (options?: InvokeOptions) => typedError<SentReport[], Error>(__TAURI_INVOKE("sent_reports", undefined, options)),
 	reportFault: (fault: ScreenFault, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_fault", { fault }, options)),
@@ -96,7 +99,7 @@ export const tauriEvents = {
  */
 export type AppEvent = { kind: "bar"; state: BarState } | 
 /**  How loud the speech is, 0 to 100, about 20 times a second. */
-{ kind: "level"; percent: number } | { kind: "settings"; settings: Settings } | { kind: "history_changed" } | { kind: "dictionary_changed" } | { kind: "microphones_changed" } | { kind: "permissions_changed" } | { kind: "pack"; progress: PackProgress } | 
+{ kind: "level"; percent: number } | { kind: "settings"; settings: Settings } | { kind: "history_changed" } | { kind: "dictionary_changed" } | { kind: "microphones_changed" } | { kind: "permissions_changed" } | { kind: "pack"; progress: PackProgress } | { kind: "update"; state: UpdateState } | 
 /**  The main window should open this screen. */
 { kind: "open"; screen: Screen };
 
@@ -402,7 +405,7 @@ export type SentReport = {
 };
 
 /**  One setting at a time, so two open windows cannot overwrite each other. */
-export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "usage_counts"; value: Consent };
+export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "usage_counts"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
 
 export type Settings = {
 	setup_done: boolean,
@@ -427,6 +430,11 @@ export type Settings = {
 	hide_idle_bar: boolean,
 	crash_reports: Consent,
 	usage_counts: Consent,
+	/**  What the system really does, see `StartAtLogin`. */
+	start_at_login: boolean,
+	sounds: boolean,
+	/**  When off, the app looks for updates only when the user asks. */
+	auto_update: boolean,
 };
 
 /**
@@ -443,6 +451,12 @@ export type SkipReason = "turned_off" | "password_field" | "terminal" | "passwor
 export type TextVersion = "original" | "cleaned";
 
 export type Theme = "system" | "light" | "dark";
+
+export type UpdateState = 
+/**  Nothing newer is known. */
+{ kind: "none" } | { kind: "downloading"; percent: number } | 
+/**  Checked and waiting. It is installed on quit, or by `AppService::restart_to_update`. */
+{ kind: "ready"; version: string } | { kind: "failed"; code: ErrorCode };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

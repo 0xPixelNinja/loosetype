@@ -13,6 +13,7 @@ import type {
   SettingChange,
   Settings,
   Shortcut,
+  UpdateState,
 } from "../generated/bindings";
 import type { Api } from ".";
 
@@ -30,6 +31,8 @@ const SCENES = [
   "no_sound",
   "time_almost_up",
   "busy",
+  "update",
+  "update_failed",
 ] as const;
 
 export type Scene = (typeof SCENES)[number];
@@ -153,6 +156,9 @@ export function createFake(options: FakeOptions = {}): Api {
     hide_idle_bar: false,
     crash_reports: "not_asked",
     usage_counts: "not_asked",
+    start_at_login: true,
+    sounds: true,
+    auto_update: true,
     ...options.settings,
   };
   let bar: BarState = scene === "offline" ? { kind: "offline" } : { kind: "idle" };
@@ -163,6 +169,7 @@ export function createFake(options: FakeOptions = {}): Api {
   let waiting: number[] = [];
   /** Kept in memory only, for a retention of 0. */
   let last: Dictation | undefined;
+  let update: UpdateState = { kind: "none" };
   let nextId = 10;
   const deleted = new Map<string, Dictation>();
   let rows: Dictation[] = nothing
@@ -250,6 +257,18 @@ export function createFake(options: FakeOptions = {}): Api {
       ),
     ),
   ];
+
+  const setUpdate = (state: UpdateState) => {
+    update = state;
+    emit({ kind: "update", state });
+  };
+  const downloadUpdate = (percent: number) => {
+    if (percent < 100) {
+      setUpdate({ kind: "downloading", percent });
+      setTimeout(() => downloadUpdate(percent + 20), 400 * pace);
+    } else if (scene === "update_failed") setUpdate({ kind: "failed", code: "download_failed" });
+    else setUpdate({ kind: "ready", version: "0.2.0" });
+  };
 
   const finish = (mine: number, language: string) => {
     if (!waiting.includes(mine)) return;
@@ -542,6 +561,18 @@ export function createFake(options: FakeOptions = {}): Api {
     },
     openScreen(screen) {
       emit({ kind: "open", screen });
+      return ok(null);
+    },
+    updateState: () => ok(update),
+    checkForUpdate() {
+      const found = scene === "update" || scene === "update_failed";
+      if (found && (update.kind === "none" || update.kind === "failed")) downloadUpdate(0);
+      return ok(update);
+    },
+    restartToUpdate() {
+      if (update.kind !== "ready") return fail("not_found");
+      if (bar.kind === "listening" || waiting.length > 0) return fail("busy");
+      setUpdate({ kind: "none" });
       return ok(null);
     },
     reportProblem: () => ok(null),

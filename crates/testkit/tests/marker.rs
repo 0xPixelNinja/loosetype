@@ -88,6 +88,7 @@ fn nothing_that_holds_user_text_can_be_logged() {
         dictionary: vec![word.clone()],
         before: Some(marked()),
         after: Some(marked()),
+        single_line: false,
     };
     let message = WorkerMessage::Result {
         id: 1,

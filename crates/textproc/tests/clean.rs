@@ -21,6 +21,7 @@ fn run(raw: &str, language: &str, cleanup: Cleanup, dictionary: &[DictionaryEntr
         dictionary: dictionary.to_vec(),
         before: None,
         after: None,
+        single_line: false,
     };
     Processor.clean(&raw.into(), &options).into_inner()
 }

@@ -98,3 +98,16 @@ test("the last text can be copied even when nothing is kept", async () => {
   expect(await api.copyLast()).toMatchObject({ error: { code: "not_found" } });
   vi.useRealTimers();
 });
+
+test("an update is downloaded, and installed only when no dictation runs", async () => {
+  vi.useFakeTimers();
+  const api = createFake({ scene: "update" });
+  expect(await api.checkForUpdate()).toMatchObject({ data: { kind: "downloading" } });
+  vi.advanceTimersByTime(2_000);
+  expect(await api.updateState()).toMatchObject({ data: { kind: "ready" } });
+  await api.startDictation(false);
+  expect(await api.restartToUpdate()).toMatchObject({ error: { code: "busy" } });
+  await api.cancelDictation();
+  expect(await api.restartToUpdate()).toMatchObject({ status: "ok" });
+  vi.useRealTimers();
+});

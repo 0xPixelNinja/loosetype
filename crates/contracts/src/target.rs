@@ -38,9 +38,16 @@ pub struct Target {
     /// Whether the focused element takes text. `No` stops a paste, so answer it only when certain:
     /// many web editors describe their text area wrongly. Otherwise answer `Unknown`.
     pub editable: Known,
+    /// Whether the focused field keeps line breaks.
+    pub multiline: Known,
 }
 
 impl Target {
+    /// For `CleanOptions::single_line`. In a terminal a line break can run a command.
+    pub fn is_single_line(&self) -> bool {
+        self.kind == AppKind::Terminal || self.multiline == Known::No
+    }
+
     /// Checked before the first sample is kept, and again while listening.
     pub fn refuses_listening(&self) -> Option<ErrorCode> {
         (self.password == Known::Yes).then_some(ErrorCode::PasswordField)

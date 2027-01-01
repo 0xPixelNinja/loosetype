@@ -98,28 +98,15 @@ fn contained(command: Command) -> CommandWrap {
     wrap
 }
 
+/// No console window. Windows ends the whole job when the app is gone, however the app ended.
 #[cfg(windows)]
 fn contained(command: Command) -> CommandWrap {
+    use process_wrap::std::{CreationFlags, JobObject, KillOnDrop};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut wrap = CommandWrap::from(command);
-    // The order matters, see `NoWindow`.
-    wrap.wrap(process_wrap::std::JobObject).wrap(NoWindow);
+    wrap.wrap(CreationFlags(CREATE_NO_WINDOW))
+        .wrap(KillOnDrop)
+        .wrap(JobObject);
     wrap
-}
-
-/// Starts the engine without a console window. The job object replaces the creation flags, so
-/// this has to run after it, and has to keep the process suspended for it.
-#[cfg(windows)]
-#[derive(Debug)]
-struct NoWindow;
-
-#[cfg(windows)]
-impl process_wrap::std::CommandWrapper for NoWindow {
-    fn pre_spawn(&mut self, command: &mut Command, _: &CommandWrap) -> io::Result<()> {
-        use std::os::windows::process::CommandExt;
-
-        const CREATE_SUSPENDED: u32 = 0x4;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
-        Ok(())
-    }
 }

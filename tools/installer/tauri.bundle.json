@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "externalBin": [
+      "../../target/sidecars/loosetype-worker-sherpa",
+      "../../target/sidecars/loosetype-worker-tinyasr"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" }
+    },
+    "macOS": { "entitlements": "../../tools/installer/entitlements.plist" }
+  }
+}

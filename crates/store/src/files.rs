@@ -1,4 +1,4 @@
-//! The recordings folder, and files only the current user can read.
+//! The recordings folder, and writing files that only the current user can read.
 
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use loosetype_contracts::*;
 
 const FOLDER: &str = "recordings";
-const PART: &str = ".part";
+pub(crate) const PART: &str = ".part";
 
 pub(crate) struct Recordings(PathBuf);
 
@@ -26,29 +26,11 @@ impl Recordings {
 
     /// Writes the bytes under a temporary name and syncs them. `publish` gives them their name.
     pub fn write_part(&self, name: &str, bytes: &[u8]) -> Result<()> {
-        let part = self.path(&format!("{name}{PART}"));
-        let written = private_options()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&part)
-            .and_then(|mut file| {
-                file.write_all(bytes)?;
-                file.sync_all()
-            });
-        written.map_err(|e| {
-            self.discard(&part);
-            error(e)
-        })
+        write_part(&self.path(name), bytes)
     }
 
     pub fn publish(&self, name: &str) -> Result<()> {
-        let part = self.path(&format!("{name}{PART}"));
-        fs::rename(&part, self.path(name)).map_err(|e| {
-            self.discard(&part);
-            error(e)
-        })?;
-        sync_dir(&self.0)
+        publish(&self.path(name))
     }
 
     pub fn read(&self, name: &str) -> Result<Vec<u8>> {
@@ -56,31 +38,81 @@ impl Recordings {
     }
 
     pub fn names(&self) -> Result<HashSet<String>> {
-        let mut names = HashSet::new();
-        for entry in fs::read_dir(&self.0).map_err(error)? {
-            let entry = entry.map_err(error)?;
-            if !entry.file_type().map_err(error)?.is_dir() {
-                names.insert(entry.file_name().to_string_lossy().into_owned());
-            }
-        }
-        Ok(names)
+        names(&self.0)
     }
 
-    /// Removes every file it can and reports the first that stayed.
     pub fn remove_all<'a>(&self, names: impl IntoIterator<Item = &'a String>) -> Result<()> {
-        names
-            .into_iter()
-            .map(|name| remove(&self.path(name)))
-            .fold(Ok(()), Result::and)
+        remove_all(&self.0, names)
     }
+}
 
-    /// For clean-up after another failure, which is the one to report. What stays is an orphan
-    /// and goes at the next sweep.
-    fn discard(&self, path: &Path) {
-        if let Err(code) = remove(path) {
-            tracing::warn!(%code, "a temporary recording stayed behind");
+/// Puts a whole file in place: after a crash it is there complete or not at all.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_part(path, bytes)?;
+    publish(path)
+}
+
+fn part_of(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(PART);
+    name.into()
+}
+
+fn write_part(path: &Path, bytes: &[u8]) -> Result<()> {
+    let part = part_of(path);
+    let written = private_options()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&part)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        });
+    written.map_err(|e| {
+        discard(&part);
+        error(e)
+    })
+}
+
+fn publish(path: &Path) -> Result<()> {
+    let part = part_of(path);
+    fs::rename(&part, path).map_err(|e| {
+        discard(&part);
+        error(e)
+    })?;
+    path.parent().map_or(Ok(()), sync_dir)
+}
+
+/// For clean-up after another failure, which is the one to report. What stays goes at the next
+/// start.
+fn discard(path: &Path) {
+    if let Err(code) = remove(path) {
+        tracing::warn!(%code, "a temporary file stayed behind");
+    }
+}
+
+/// The files in a folder.
+pub(crate) fn names(folder: &Path) -> Result<HashSet<String>> {
+    let mut names = HashSet::new();
+    for entry in fs::read_dir(folder).map_err(error)? {
+        let entry = entry.map_err(error)?;
+        if !entry.file_type().map_err(error)?.is_dir() {
+            names.insert(entry.file_name().to_string_lossy().into_owned());
         }
     }
+    Ok(names)
+}
+
+/// Removes every file it can and reports the first that stayed.
+pub(crate) fn remove_all<'a>(
+    folder: &Path,
+    names: impl IntoIterator<Item = &'a String>,
+) -> Result<()> {
+    names
+        .into_iter()
+        .map(|name| remove(&folder.join(name)))
+        .fold(Ok(()), Result::and)
 }
 
 /// A file that is already gone is not an error.

@@ -99,8 +99,8 @@ fn searching_50_000_dictations_takes_under_100_ms() {
                 let text = format!("{}{n}", "我们明天下午三点开会讨论".repeat(10));
                 tx.execute(
                     "INSERT INTO dictation (id, started_at, duration_ms, state, original,
-                         search_text, expires_at)
-                     VALUES (?1, 0, 1, 'transcribed', ?2, ?2, 0)",
+                         search_text, retention_days, expires_at)
+                     VALUES (?1, 0, 1, 'transcribed', ?2, ?2, 14, 0)",
                     [format!("{n:06}"), text],
                 )
                 .unwrap();

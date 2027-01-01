@@ -5,9 +5,11 @@ mod erasing;
 mod faults;
 mod search;
 mod set_aside;
+mod spool;
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use loosetype_contracts::*;
 use loosetype_testkit::{FakeClock, WavCodec, example_manifest, installed, samples};
@@ -20,12 +22,16 @@ fn folder() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
 }
 
+fn try_open(dir: &Path) -> Result<SqliteStore> {
+    SqliteStore::open(dir, Arc::new(WavCodec))
+}
+
 fn open(dir: &Path) -> SqliteStore {
-    SqliteStore::open(dir).unwrap()
+    try_open(dir).unwrap()
 }
 
 fn refused(dir: &Path) -> ErrorCode {
-    SqliteStore::open(dir).err().unwrap().code
+    try_open(dir).err().unwrap().code
 }
 
 fn dictation(id: &str, started_at: i64) -> NewDictation {
@@ -76,14 +82,15 @@ fn recordings(dir: &Path) -> Vec<String> {
     names
 }
 
-/// Every byte of every file under `dir`.
+/// Every byte of every file under `dir`, but for the lock: it is empty, and Windows refuses to read
+/// a locked file.
 fn bytes_on_disk(dir: &Path) -> Vec<u8> {
     let mut bytes = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
             bytes.extend(bytes_on_disk(&path));
-        } else {
+        } else if path.file_name() != Some("loosetype.lock".as_ref()) {
             bytes.extend(fs::read(path).unwrap());
         }
     }

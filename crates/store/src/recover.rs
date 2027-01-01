@@ -9,14 +9,13 @@ use loosetype_contracts::*;
 use rusqlite::Connection;
 
 use crate::db::{DATABASE, Db, lock, sql};
-use crate::dictations::{extension, file_name};
+use crate::dictations::{extension, safe_name};
 use crate::files;
 
 const SET_ASIDE: &str = "loosetype-damaged-";
 /// Present from `set_aside` until the fresh database lists the recordings. Without it a recording
 /// that has no row is one that was erased.
 const ADOPT: &str = "loosetype.adopt";
-const WAV_HEADER: usize = 44;
 /// A copy goes after the user's retention, and after this long at the latest.
 const MAX_SET_ASIDE_DAYS: u16 = 30;
 const DAY_MS: i64 = 86_400_000;
@@ -29,17 +28,40 @@ pub(crate) fn set_aside(dir: &Path) -> Result<PathBuf> {
     }
     let target = free_name(dir)?;
     // First, so that a crash half way through cannot get the recordings erased.
-    drop(files::private_file(&dir.join(ADOPT))?);
+    let marker = dir.join(ADOPT);
+    let marked_before = marker.try_exists().map_err(files::error)?;
+    drop(files::private_file(&marker)?);
     files::sync_dir(dir)?;
-    // The database goes last: its log must never be left for a fresh one to read.
-    for suffix in ["-wal", "-shm", ""] {
-        let from = with_suffix(&database, suffix);
-        if from.try_exists().map_err(files::error)? {
-            fs::rename(from, with_suffix(&target, suffix)).map_err(files::error)?;
+    if let Err(failed) = move_database(&database, &target) {
+        // Nothing was moved, so this is an ordinary folder again.
+        if !marked_before {
+            files::remove(&marker)?;
         }
+        return Err(failed);
     }
     files::sync_dir(dir)?;
     Ok(target)
+}
+
+/// All of the files or none: another program can hold one of them open.
+fn move_database(database: &Path, target: &Path) -> Result<()> {
+    let mut moved = Vec::new();
+    // The database goes last: its log must never be left for a fresh one to read.
+    for suffix in ["-wal", "-shm", ""] {
+        let from = with_suffix(database, suffix);
+        let to = with_suffix(target, suffix);
+        let done = match from.try_exists() {
+            Ok(true) => fs::rename(&from, &to).map(|()| moved.push((from, to))),
+            other => other.map(drop),
+        };
+        if let Err(failed) = done {
+            for (from, to) in moved.iter().rev() {
+                fs::rename(to, from).map_err(files::error)?;
+            }
+            return Err(files::error(failed));
+        }
+    }
+    Ok(())
 }
 
 fn free_name(dir: &Path) -> Result<PathBuf> {
@@ -137,13 +159,19 @@ impl Db {
         }) else {
             return Ok(None);
         };
-        if file_name(&id, codec).is_err() {
+        if safe_name(&id).is_err() {
             return Ok(None);
         }
-        let bytes = self.recordings.read(name)?;
-        let Some(duration_ms) = duration_ms(codec, &bytes) else {
+        let mut audio = EncodedAudio {
+            codec,
+            duration_ms: 0,
+            bytes: Private::new(self.recordings.read(name)?),
+        };
+        let Ok(samples) = self.codec.decode(&audio) else {
             return Ok(None);
         };
+        audio.duration_ms =
+            (samples.expose().len() as u64 * 1000 / u64::from(limits::SAMPLE_RATE)) as u32;
         let written = fs::metadata(self.recordings.path(name))
             .and_then(|meta| meta.modified())
             .map_err(files::error)?
@@ -151,33 +179,11 @@ impl Db {
             .map_or(0, |since| since.as_millis() as i64);
         let new = NewDictation {
             id,
-            started_at: written - i64::from(duration_ms),
+            started_at: written - i64::from(audio.duration_ms),
             app_id: None,
             app_name: None,
             error: None,
         };
-        let audio = EncodedAudio {
-            codec,
-            duration_ms,
-            bytes: Private::new(bytes),
-        };
         Ok(Some((new, audio)))
     }
-}
-
-/// Every recording is 16 kHz mono, and the WAV ones are 16-bit.
-fn duration_ms(codec: Codec, bytes: &[u8]) -> Option<u32> {
-    let samples = match codec {
-        Codec::Wav => {
-            bytes.starts_with(b"RIFF").then_some(())?;
-            (bytes.len().checked_sub(WAV_HEADER)? / 2) as u64
-        }
-        Codec::Flac => {
-            bytes.starts_with(b"fLaC").then_some(())?;
-            // The low 36 bits here are the sample count of the first block, STREAMINFO.
-            let field = bytes.get(18..26)?.try_into().ok()?;
-            u64::from_be_bytes(field) & 0xF_FFFF_FFFF
-        }
-    };
-    u32::try_from(samples * 1000 / u64::from(limits::SAMPLE_RATE)).ok()
 }

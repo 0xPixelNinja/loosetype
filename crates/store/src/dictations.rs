@@ -9,7 +9,8 @@ use sha2::{Digest, Sha256};
 use crate::db::{Db, json, sql};
 use crate::search;
 
-const DAY_MS: i64 = 86_400_000;
+/// The expiry `?n` days after the start depends on the state, as `expires_at` says.
+const EXPIRY: &str = "started_at + CASE state WHEN 'delivered' THEN ?1 ELSE ?2 END";
 /// SQLite refuses a longer `LIKE` pattern.
 const MAX_PATTERN_BYTES: usize = 50_000;
 
@@ -24,17 +25,30 @@ impl Db {
         audio: &EncodedAudio,
         retention_days: u16,
     ) -> Result<()> {
-        let name = file_name(&new.id, audio.codec)?;
-        let taken = self
-            .conn
-            .query_row("SELECT 1 FROM dictation WHERE id = ?1", [&new.id.0], |_| {
-                Ok(())
-            })
-            .optional()
-            .map_err(sql)?;
-        if taken.is_some() {
+        if self.has_row(&new.id)? {
             return Err(ErrorCode::InvalidInput.into());
         }
+        self.keep_recording(new, audio, retention_days)
+    }
+
+    pub fn has_row(&self, id: &DictationId) -> Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM dictation WHERE id = ?1)",
+                [&id.0],
+                |row| row.get(0),
+            )
+            .map_err(sql)
+    }
+
+    /// The audio, then the row, and only then the spool goes.
+    pub fn keep_recording(
+        &mut self,
+        new: &NewDictation,
+        audio: &EncodedAudio,
+        retention_days: u16,
+    ) -> Result<()> {
+        let name = file_name(&new.id, audio.codec)?;
         self.recordings.write_part(&name, audio.bytes.expose())?;
         self.recordings.publish(&name)?;
         if let Err(failed) = self.insert_recording(new, audio, &name, retention_days) {
@@ -43,7 +57,10 @@ impl Db {
             }
             return Err(failed);
         }
-        // The new recording is safe by now, so making room cannot fail the save.
+        // The new recording is safe by now, so the rest cannot fail the save.
+        if let Err(code) = self.spools.remove(&new.id) {
+            tracing::warn!(%code, "a spool stayed behind");
+        }
         if let Err(code) = self.trim_audio(&new.id) {
             tracing::warn!(%code, "old recordings could not be removed");
         }
@@ -61,8 +78,9 @@ impl Db {
         let tx = self.conn.transaction().map_err(sql)?;
         tx.execute(
             "INSERT INTO dictation
-                 (id, started_at, duration_ms, state, app_id, app_name, error_code, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (id, started_at, duration_ms, state, app_id, app_name, error_code,
+                  retention_days, expires_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 new.id.0,
                 new.started_at,
@@ -71,7 +89,8 @@ impl Db {
                 new.app_id.as_ref().map(Private::expose),
                 new.app_name.as_ref().map(Private::expose),
                 new.error.map(ErrorCode::as_str),
-                expiry(new.started_at, retention_days),
+                retention_days,
+                expires_at(new.started_at, DictationState::Recorded, retention_days),
             ],
         )
         .map_err(sql)?;
@@ -205,14 +224,44 @@ impl Db {
     }
 
     pub fn save_delivery(&self, id: &DictationId, delivery: Delivery) -> Result<()> {
+        let json = serde_json::to_string(&delivery).map_err(json)?;
+        if let Delivery::Failed { code } = delivery {
+            return self.change(
+                "UPDATE dictation SET state = ?2, delivery = ?3, error_code = ?4
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                params![
+                    id.0,
+                    state_name(DictationState::Failed),
+                    json,
+                    code.as_str()
+                ],
+            );
+        }
+        // The expiry changes in the same write, so a crash before the erasing below leaves a
+        // dictation that the next purge takes.
         self.change(
-            "UPDATE dictation SET state = ?2, delivery = ?3 WHERE id = ?1 AND deleted_at IS NULL",
-            params![
-                id.0,
-                state_name(DictationState::Delivered),
-                serde_json::to_string(&delivery).map_err(json)?,
-            ],
-        )
+            "UPDATE dictation SET state = ?2, delivery = ?3,
+                 expires_at = CASE retention_days WHEN 0 THEN started_at ELSE expires_at END
+             WHERE id = ?1 AND deleted_at IS NULL",
+            params![id.0, state_name(DictationState::Delivered), json],
+        )?;
+        let keep_nothing: bool = self
+            .conn
+            .query_row(
+                "SELECT retention_days = 0 FROM dictation WHERE id = ?1",
+                [&id.0],
+                |row| row.get(0),
+            )
+            .map_err(sql)?;
+        if !keep_nothing {
+            return Ok(());
+        }
+        self.remove_backups()?;
+        self.spools.remove(id)?;
+        self.conn
+            .execute("DELETE FROM dictation WHERE id = ?1", [&id.0])
+            .map_err(sql)?;
+        self.clean_up()
     }
 
     pub fn save_failure(&self, id: &DictationId, code: ErrorCode) -> Result<()> {
@@ -369,6 +418,7 @@ impl Db {
     pub fn delete_all(&self) -> Result<()> {
         self.remove_backups()?;
         self.remove_set_aside()?;
+        self.spools.clear()?;
         self.conn
             .execute("DELETE FROM dictation", [])
             .map_err(sql)?;
@@ -376,21 +426,24 @@ impl Db {
     }
 
     pub fn set_retention(&self, days: u16) -> Result<()> {
+        let [delivered, other] = lifetimes(days);
         self.conn
             .execute(
-                "UPDATE dictation SET expires_at = started_at + ?1",
-                [i64::from(days) * DAY_MS],
+                &format!("UPDATE dictation SET retention_days = ?3, expires_at = {EXPIRY}"),
+                params![delivered, other, days],
             )
             .map_err(sql)?;
         Ok(())
     }
 
     pub fn count_expired(&self, days: u16, now: i64) -> Result<u32> {
+        let [delivered, other] = lifetimes(days);
         self.conn
             .query_row(
-                "SELECT COUNT(*) FROM dictation
-                 WHERE deleted_at IS NULL AND started_at + ?1 <= ?2",
-                [i64::from(days) * DAY_MS, now],
+                &format!(
+                    "SELECT COUNT(*) FROM dictation WHERE deleted_at IS NULL AND {EXPIRY} <= ?3"
+                ),
+                [delivered, other, now],
                 |row| row.get(0),
             )
             .map_err(sql)
@@ -418,6 +471,7 @@ impl Db {
             return Ok(0);
         }
         self.remove_backups()?;
+        self.remove_saved_spools()?;
         let erased = self
             .conn
             .execute(&format!("DELETE FROM dictation WHERE {due}"), times)
@@ -507,8 +561,8 @@ pub(crate) fn extension(codec: Codec) -> &'static str {
     }
 }
 
-/// The id names the file, so it must be safe on every system, including ones that ignore case.
-pub(crate) fn file_name(id: &DictationId, codec: Codec) -> Result<String> {
+/// The id names files, so it must be safe on every system, including ones that ignore case.
+pub(crate) fn safe_name(id: &DictationId) -> Result<&str> {
     let safe = (1..=64).contains(&id.0.len())
         && id
             .0
@@ -517,7 +571,11 @@ pub(crate) fn file_name(id: &DictationId, codec: Codec) -> Result<String> {
     if !safe {
         return Err(ErrorCode::InvalidInput.into());
     }
-    Ok(format!("{}.{}", id.0, extension(codec)))
+    Ok(&id.0)
+}
+
+pub(crate) fn file_name(id: &DictationId, codec: Codec) -> Result<String> {
+    Ok(format!("{}.{}", safe_name(id)?, extension(codec)))
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -527,6 +585,7 @@ fn digest(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn expiry(started_at: i64, days: u16) -> i64 {
-    started_at.saturating_add(i64::from(days) * DAY_MS)
+/// How long a dictation lives after its start: delivered ones, then the others.
+fn lifetimes(days: u16) -> [i64; 2] {
+    [DictationState::Delivered, DictationState::Recorded].map(|state| expires_at(0, state, days))
 }

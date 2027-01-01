@@ -144,7 +144,9 @@ fn killing_the_process_at_any_moment_loses_nothing_that_was_saved() {
         let store = open(&dir);
         let first = all(&store).len();
         for n in first..first + 10_000 {
-            let id = record(&store, &format!("{n:06}"));
+            let new = dictation(&format!("{n:06}"), NOW);
+            store.spool(&new, &[0.1; 16_000]).unwrap();
+            let id = record(&store, &new.id.0);
             // Only after `save_recording` returned.
             fs::write(dir.join("saved"), &id.0).unwrap();
             transcribe(&store, &id, "some words");
@@ -152,7 +154,7 @@ fn killing_the_process_at_any_moment_loses_nothing_that_was_saved() {
         return;
     }
     let dir = folder();
-    for round in 0..8 {
+    for round in 0..8_u64 {
         let saved = dir.path().join("saved");
         let _ = fs::remove_file(&saved);
         let mut child = Command::new(std::env::current_exe().unwrap())
@@ -176,9 +178,18 @@ fn killing_the_process_at_any_moment_loses_nothing_that_was_saved() {
         let store = open(dir.path());
         let rows = all(&store);
         assert!(rows.iter().any(|d| d.id == last));
+        // Each kill can leave one dictation to come back from its spool, whole or cut.
+        let mut recovered = 0;
         for row in &rows {
-            assert_eq!(store.audio(&row.id).unwrap(), audio());
+            let kept = store.audio(&row.id).unwrap();
+            if kept != audio() {
+                let samples = WavCodec.decode(&kept).unwrap();
+                assert!(samples.expose().iter().all(|s| (s - 0.1).abs() < 0.001));
+                assert!(row.duration_ms <= 1_000);
+                recovered += 1;
+            }
         }
+        assert!(recovered <= round + 1);
         assert_eq!(recordings(dir.path()).len(), rows.len());
     }
 }

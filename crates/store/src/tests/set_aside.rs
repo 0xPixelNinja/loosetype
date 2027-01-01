@@ -61,19 +61,42 @@ fn only_the_first_open_after_it_lists_recordings_without_a_row() {
 }
 
 #[test]
-fn a_flac_recording_is_listed_with_its_length_and_other_files_are_not() {
+fn files_that_are_no_recording_are_not_listed() {
     let dir = damaged_folder();
-    let mut flac = b"fLaC".to_vec();
-    flac.resize(42, 0);
-    flac[18..26].copy_from_slice(&32_000_u64.to_be_bytes());
-    fs::write(dir.path().join("recordings/c.flac"), flac).unwrap();
     fs::write(dir.path().join("recordings/d.wav.part"), "half").unwrap();
     fs::write(dir.path().join("recordings/e.wav"), "no header").unwrap();
     SqliteStore::set_aside(dir.path()).unwrap();
 
     let store = open(dir.path());
-    assert_eq!(store.dictation(&"c".into()).unwrap().duration_ms, 2_000);
-    assert_eq!(recordings(dir.path()), ["a.wav", "b.wav", "c.flac"]);
+    assert_eq!(all(&store).len(), 2);
+    assert_eq!(recordings(dir.path()), ["a.wav", "b.wav"]);
+}
+
+/// Another program can hold a file open so that Windows will not move it.
+#[cfg(windows)]
+#[test]
+fn a_database_held_open_elsewhere_stays_where_it_is() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const SHARE_READ_AND_WRITE: u32 = 3;
+    let dir = damaged_folder();
+    let log = dir.path().join(format!("{DATABASE}-wal"));
+    fs::write(&log, "log").unwrap();
+    for held in [dir.path().join(DATABASE), log.clone()] {
+        let handle = fs::File::options()
+            .read(true)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .open(held)
+            .unwrap();
+        let error = SqliteStore::set_aside(dir.path()).unwrap_err();
+        assert_eq!(error.code, ErrorCode::StorageFailed);
+        assert_eq!(fs::read(&log).unwrap(), b"log");
+        assert!(dir.path().join(DATABASE).exists());
+        assert!(!dir.path().join("loosetype.adopt").exists());
+        drop(handle);
+    }
+    SqliteStore::set_aside(dir.path()).unwrap();
+    assert_eq!(open(dir.path()).unfinished().unwrap().len(), 2);
 }
 
 #[test]

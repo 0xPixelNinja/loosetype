@@ -2,6 +2,7 @@
 
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use loosetype_contracts::*;
 use rusqlite::Connection;
@@ -9,6 +10,7 @@ use rusqlite::config::DbConfig;
 use rusqlite_migration::{M, Migrations};
 
 use crate::files::{self, Recordings};
+use crate::spool::Spools;
 
 pub(crate) const DATABASE: &str = "loosetype.db";
 pub(crate) const BACKUP: &str = "loosetype.db.bak";
@@ -20,6 +22,8 @@ const MIGRATIONS: &[M<'static>] = &[M::up(schema::V1)];
 pub(crate) struct Db {
     pub conn: Connection,
     pub recordings: Recordings,
+    pub spools: Spools,
+    pub codec: Arc<dyn AudioCodec>,
     pub audio_limit: u64,
     pub dir: PathBuf,
     /// Held as long as the store is open: repairing assumes nobody else is writing.
@@ -27,7 +31,7 @@ pub(crate) struct Db {
 }
 
 impl Db {
-    pub fn open(dir: &Path) -> Result<Self> {
+    pub fn open(dir: &Path, codec: Arc<dyn AudioCodec>) -> Result<Self> {
         files::private_dir(dir)?;
         let lock = lock(dir)?;
 
@@ -42,10 +46,14 @@ impl Db {
         let mut db = Self {
             conn,
             recordings: Recordings::open(dir)?,
+            spools: Spools::open(dir)?,
+            codec,
             audio_limit: limits::MAX_AUDIO_BYTES_ON_DISK,
             dir: dir.to_owned(),
             _lock: lock,
         };
+        // First, because a spool knows more about a recording than its file does.
+        db.recover_spools()?;
         db.adopt_after_set_aside()?;
         db.repair()?;
         // Finishes a clean-up that a crash may have cut short.

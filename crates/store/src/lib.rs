@@ -6,10 +6,12 @@ mod files;
 mod library;
 mod recover;
 mod search;
+mod spool;
 #[cfg(test)]
 mod tests;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
@@ -28,9 +30,9 @@ pub struct SqliteStore {
 
 impl SqliteStore {
     /// `dir` is the app's local data folder, not a roaming one. Only one store can have it open;
-    /// a second one gets `Busy`.
-    pub fn open(dir: &Path) -> Result<Self> {
-        let mut db = Db::open(dir)?;
+    /// a second one gets `Busy`. `codec` is the one recordings are saved with.
+    pub fn open(dir: &Path, codec: Arc<dyn AudioCodec>) -> Result<Self> {
+        let mut db = Db::open(dir, codec)?;
         let (jobs, queue) = mpsc::channel::<Job>();
         let writer = thread::Builder::new()
             .name("store".into())
@@ -81,6 +83,16 @@ impl Drop for SqliteStore {
 }
 
 impl Store for SqliteStore {
+    fn spool(&self, new: &NewDictation, samples: &[f32]) -> Result<()> {
+        let (new, samples) = (new.clone(), Private::new(samples.to_vec()));
+        self.run(move |db| db.spools.append(&new, samples.expose()))
+    }
+
+    fn drop_spool(&self, id: &DictationId) -> Result<()> {
+        let id = id.clone();
+        self.run(move |db| db.spools.remove(&id))
+    }
+
     fn save_recording(
         &self,
         new: &NewDictation,

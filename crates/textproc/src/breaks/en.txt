@@ -1,0 +1,3 @@
+line new line
+line newline
+paragraph new paragraph

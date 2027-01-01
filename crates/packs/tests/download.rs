@@ -173,7 +173,14 @@ fn says_offline_when_no_server_answers() {
     // Nothing listens on the port of a server that was closed.
     let closed = loosetype_testkit::PackServer::start().serve("/vad", Vec::new());
     list.manifest.packs[0].files[0].urls = vec![closed];
-    let packs = world.open(&list);
+    // Windows takes a few seconds to give up on a closed port.
+    let packs = world.open_with(
+        &list,
+        Options {
+            stall_limit: Duration::from_secs(30),
+            ..options()
+        },
+    );
     std::thread::sleep(Duration::from_millis(100));
 
     assert_eq!(code(&install(&packs, "vad")), ErrorCode::Offline);

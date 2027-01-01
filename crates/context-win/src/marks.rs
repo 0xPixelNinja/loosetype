@@ -1,0 +1,54 @@
+//! Which characters belong to the one before them, so a cut never parts the two.
+
+pub(crate) const JOINER: char = '\u{200D}';
+
+pub(crate) fn is_mark(c: char) -> bool {
+    match u32::from(c) {
+        // Devanagari to Malayalam share one layout, block by block.
+        indic @ 0x0900..=0x0D7F => matches!(
+            indic % 0x80,
+            0x00..=0x03 | 0x3A..=0x3C | 0x3E..=0x4D | 0x55..=0x57 | 0x62..=0x63
+        ),
+        // Latin, Greek and Cyrillic accents, Hebrew and Arabic points.
+        0x0300..=0x036F
+        | 0x0483..=0x0489
+        | 0x0591..=0x05BD
+        | 0x05BF
+        | 0x05C1..=0x05C2
+        | 0x05C4..=0x05C5
+        | 0x05C7
+        | 0x0610..=0x061A
+        | 0x064B..=0x065F
+        | 0x0670
+        | 0x06D6..=0x06DC
+        | 0x06DF..=0x06E4
+        | 0x06E7..=0x06E8
+        | 0x06EA..=0x06ED => true,
+        // Sinhala, Thai, Lao, Tibetan, Burmese, Khmer.
+        0x0D81..=0x0D83
+        | 0x0DCA..=0x0DDF
+        | 0x0DF2..=0x0DF3
+        | 0x0E31
+        | 0x0E34..=0x0E3A
+        | 0x0E47..=0x0E4E
+        | 0x0EB1
+        | 0x0EB4..=0x0EBC
+        | 0x0EC8..=0x0ECE
+        | 0x0F71..=0x0F84
+        | 0x0F8D..=0x0FBC
+        | 0x102B..=0x103E
+        | 0x17B4..=0x17D3 => true,
+        // Marks for symbols and kana, variation selectors, joiner, skin tones, tags.
+        0x1AB0..=0x1AFF
+        | 0x1DC0..=0x1DFF
+        | 0x200C..=0x200D
+        | 0x20D0..=0x20FF
+        | 0x3099..=0x309A
+        | 0xFE00..=0xFE0F
+        | 0xFE20..=0xFE2F
+        | 0x1F3FB..=0x1F3FF
+        | 0xE0020..=0xE007F
+        | 0xE0100..=0xE01EF => true,
+        _ => false,
+    }
+}

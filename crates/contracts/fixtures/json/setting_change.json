@@ -1,0 +1,71 @@
+[
+  {
+    "name": "setup_done",
+    "value": true
+  },
+  {
+    "name": "interface_language",
+    "value": "ar"
+  },
+  {
+    "name": "theme",
+    "value": "dark"
+  },
+  {
+    "name": "shortcut",
+    "value": {
+      "modifiers": [],
+      "key": "F9"
+    }
+  },
+  {
+    "name": "press_mode",
+    "value": "toggle"
+  },
+  {
+    "name": "dictation_languages",
+    "value": [
+      "en",
+      "pt-BR"
+    ]
+  },
+  {
+    "name": "model",
+    "value": {
+      "kind": "pack",
+      "id": "example-en-uk"
+    }
+  },
+  {
+    "name": "microphone",
+    "value": "mic-1"
+  },
+  {
+    "name": "cleanup",
+    "value": "off"
+  },
+  {
+    "name": "read_nearby_text",
+    "value": false
+  },
+  {
+    "name": "retention_days",
+    "value": 30
+  },
+  {
+    "name": "bar_spot",
+    "value": "top_left"
+  },
+  {
+    "name": "hide_idle_bar",
+    "value": true
+  },
+  {
+    "name": "crash_reports",
+    "value": "yes"
+  },
+  {
+    "name": "usage_counts",
+    "value": "no"
+  }
+]

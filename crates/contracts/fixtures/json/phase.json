@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "idle"
+  },
+  {
+    "kind": "arming"
+  },
+  {
+    "kind": "listening"
+  },
+  {
+    "kind": "finishing"
+  },
+  {
+    "kind": "transcribing"
+  },
+  {
+    "kind": "cleaning"
+  },
+  {
+    "kind": "delivering"
+  },
+  {
+    "kind": "cancelled"
+  },
+  {
+    "kind": "failed",
+    "code": "engine_timeout"
+  }
+]

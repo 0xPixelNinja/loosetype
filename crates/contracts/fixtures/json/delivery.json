@@ -1,0 +1,19 @@
+[
+  {
+    "kind": "verified"
+  },
+  {
+    "kind": "read"
+  },
+  {
+    "kind": "sent_unconfirmed"
+  },
+  {
+    "kind": "copied_only",
+    "reason": "no_access"
+  },
+  {
+    "kind": "failed",
+    "code": "clipboard_unavailable"
+  }
+]

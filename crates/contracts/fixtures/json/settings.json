@@ -1,0 +1,74 @@
+[
+  {
+    "setup_done": false,
+    "interface_language": null,
+    "theme": "system",
+    "shortcut": {
+      "modifiers": [],
+      "key": "ControlRight"
+    },
+    "press_mode": "hold",
+    "dictation_languages": [],
+    "model": {
+      "kind": "automatic"
+    },
+    "microphone": null,
+    "cleanup": "light",
+    "read_nearby_text": true,
+    "retention_days": 14,
+    "bar_spot": "bottom_center",
+    "hide_idle_bar": false,
+    "crash_reports": "not_asked",
+    "usage_counts": "not_asked"
+  },
+  {
+    "setup_done": false,
+    "interface_language": null,
+    "theme": "system",
+    "shortcut": {
+      "modifiers": [
+        "alt"
+      ],
+      "key": "Space"
+    },
+    "press_mode": "hold",
+    "dictation_languages": [],
+    "model": {
+      "kind": "automatic"
+    },
+    "microphone": null,
+    "cleanup": "light",
+    "read_nearby_text": true,
+    "retention_days": 14,
+    "bar_spot": "bottom_center",
+    "hide_idle_bar": false,
+    "crash_reports": "not_asked",
+    "usage_counts": "not_asked"
+  },
+  {
+    "setup_done": true,
+    "interface_language": "ar",
+    "theme": "dark",
+    "shortcut": {
+      "modifiers": [],
+      "key": "F9"
+    },
+    "press_mode": "toggle",
+    "dictation_languages": [
+      "en",
+      "pt-BR"
+    ],
+    "model": {
+      "kind": "pack",
+      "id": "example-en-uk"
+    },
+    "microphone": "mic-1",
+    "cleanup": "off",
+    "read_nearby_text": false,
+    "retention_days": 30,
+    "bar_spot": "top_left",
+    "hide_idle_bar": true,
+    "crash_reports": "yes",
+    "usage_counts": "no"
+  }
+]

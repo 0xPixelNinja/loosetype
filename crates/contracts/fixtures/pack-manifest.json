@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "revision": 1,
+  "packs": [
+    {
+      "id": "example-vad",
+      "version": "1",
+      "kind": "helper",
+      "engine": "example",
+      "min_engine_version": "0.1.0",
+      "languages": [],
+      "requires": [],
+      "files": [
+        {
+          "role": "vad",
+          "path": "vad.onnx",
+          "urls": [
+            "https://packs.example.org/v1/vad.onnx.gz",
+            "https://mirror.example.org/v1/vad.onnx.gz"
+          ],
+          "compression": "gzip",
+          "download": {
+            "bytes": 2000000,
+            "sha256": "5e56c6d6ce22fd942dfcbb31227b70826bf582c3f92bfeddb4fa2ade4d2a7283"
+          },
+          "installed": {
+            "bytes": 2200000,
+            "sha256": "59efdb0521d1c1ab8878203bcb6b387d8f1281db4725ee460e2a9730d7ea528b"
+          }
+        }
+      ],
+      "memory_mb": 4,
+      "licence": "MIT",
+      "credit": null
+    },
+    {
+      "id": "example-en-uk",
+      "version": "1",
+      "kind": "speech",
+      "engine": "example",
+      "min_engine_version": "0.1.0",
+      "languages": [
+        "en",
+        "uk"
+      ],
+      "requires": [
+        "example-vad"
+      ],
+      "files": [
+        {
+          "role": "model",
+          "path": "en-uk.bin",
+          "urls": [
+            "https://packs.example.org/v1/en-uk.bin.gz",
+            "https://mirror.example.org/v1/en-uk.bin.gz"
+          ],
+          "compression": "gzip",
+          "download": {
+            "bytes": 32000000,
+            "sha256": "68ec6e7c31b008ccda31c2612cb8274e9bf5c965b96b05cf5e9d801dab81d9f2"
+          },
+          "installed": {
+            "bytes": 40000000,
+            "sha256": "6e01772700a1074a4f85e53770ba9a0babbd7f41f7d5f32ac2eb57dc5b54da4a"
+          }
+        }
+      ],
+      "memory_mb": 145,
+      "licence": "Apache-2.0 AND CC-BY-4.0",
+      "credit": "Example speech data, CC BY 4.0"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+[
+  {
+    "device": null,
+    "tail_ms": 250,
+    "keep_warm_ms": 30000,
+    "max_ms": 600000
+  }
+]

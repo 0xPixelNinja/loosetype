@@ -35,7 +35,8 @@ pub struct Target {
     pub elevated: bool,
     /// Marked as a password field, or the system's secure input is on.
     pub password: Known,
-    /// Whether the focused element takes text.
+    /// Whether the focused element takes text. `No` stops a paste, so answer it only when certain:
+    /// many web editors describe their text area wrongly. Otherwise answer `Unknown`.
     pub editable: Known,
 }
 

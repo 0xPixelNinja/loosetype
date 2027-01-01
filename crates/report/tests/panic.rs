@@ -36,12 +36,18 @@ fn a_panic_leaks_no_message_and_starts_no_request() {
     let folder = tempfile::tempdir().unwrap();
     let server = server(&[200]);
     let reporter = Arc::new(reporter(folder.path(), &server.address));
+    // Consent wakes the sender. Once this report is out it sleeps again, so that only the panic
+    // could wake it.
+    reporter.record(report(1)).unwrap();
     reporter.set_consent(Consent::Yes).unwrap();
+    server.requests.recv_timeout(WAIT).unwrap();
+    sent(&reporter, 1);
 
     let previous = panic::take_hook();
     install_panic_hook(reporter.clone(), report(0));
     let caught = catch_unwind(|| panic!("{MARKER}"));
     let requested = server.requests.recv_timeout(QUIET);
+    let kept = waiting(folder.path());
     let stored = files(folder.path());
     // The folder goes away: the hook must cope without a second panic, which would abort.
     fs::remove_dir_all(folder.path()).unwrap();
@@ -50,7 +56,7 @@ fn a_panic_leaks_no_message_and_starts_no_request() {
 
     assert!(caught.is_err() && unwritable.is_err());
     assert!(requested.is_err());
-    assert!(!stored.is_empty());
+    assert_eq!(kept, 1);
     assert_unmarked(&stored);
 
     fs::create_dir_all(folder.path().join("waiting")).unwrap();

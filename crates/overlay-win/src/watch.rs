@@ -4,14 +4,17 @@ use std::cell::OnceCell;
 
 use loosetype_contracts::Result;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::RemoteDesktop::{
+    NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
+};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, EVENT_SYSTEM_FOREGROUND, KillTimer, PBT_APMRESUMEAUTOMATIC,
     RegisterClassW, SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMER,
-    WM_WTSSESSION_CHANGE, WNDCLASSW,
+    WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_CONSOLE_CONNECT, WTS_REMOTE_CONNECT, WTS_SESSION_UNLOCK,
 };
-use windows::core::{BOOL, link, w};
+use windows::core::w;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Change {
@@ -35,8 +38,6 @@ thread_local! {
 
 /// Call once, on the thread that runs the message loop. The handler runs on that thread.
 pub(crate) fn start(handler: impl Fn(Change) + 'static) -> Result<()> {
-    link!("wtsapi32.dll" "system" fn WTSRegisterSessionNotification(window: HWND, flags: u32) -> BOOL);
-    const THIS_SESSION: u32 = 0;
     HANDLER
         .with(|slot| slot.set(Box::new(handler)))
         .map_err(|_| loosetype_contracts::ErrorCode::Busy)?;
@@ -64,8 +65,8 @@ pub(crate) fn start(handler: impl Fn(Change) + 'static) -> Result<()> {
             None,
         )
         .map_err(crate::internal)?;
-        if !WTSRegisterSessionNotification(window, THIS_SESSION).as_bool() {
-            tracing::warn!("session changes are not reported");
+        if let Err(error) = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION) {
+            tracing::warn!(%error, "session changes are not reported");
         }
         let hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
@@ -97,9 +98,6 @@ unsafe extern "system" fn receive(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    const CONSOLE_CONNECT: usize = 1;
-    const REMOTE_CONNECT: usize = 3;
-    const UNLOCK: usize = 8;
     let later = |timer, quiet| {
         // SAFETY: the window is the one that got this message.
         unsafe { SetTimer(Some(window), timer, quiet, None) };
@@ -109,10 +107,11 @@ unsafe extern "system" fn receive(
         WM_POWERBROADCAST if wparam.0 == PBT_APMRESUMEAUTOMATIC as usize => {
             later(SCREENS, SCREENS_QUIET_MS);
         }
-        WM_WTSSESSION_CHANGE if matches!(wparam.0, CONSOLE_CONNECT | REMOTE_CONNECT) => {
-            later(SCREENS, SCREENS_QUIET_MS);
-        }
-        WM_WTSSESSION_CHANGE if wparam.0 == UNLOCK => later(SURROUNDINGS, SURROUNDINGS_QUIET_MS),
+        WM_WTSSESSION_CHANGE => match wparam.0 as u32 {
+            WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT => later(SCREENS, SCREENS_QUIET_MS),
+            WTS_SESSION_UNLOCK => later(SURROUNDINGS, SURROUNDINGS_QUIET_MS),
+            _ => {}
+        },
         // The taskbar moved or changed size, or the scaling or text size changed.
         WM_SETTINGCHANGE | WM_DPICHANGED => later(SURROUNDINGS, SURROUNDINGS_QUIET_MS),
         WM_TIMER => {

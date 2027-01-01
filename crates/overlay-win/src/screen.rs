@@ -1,12 +1,15 @@
 //! What Windows says about the screens.
 
 use loosetype_contracts::{ErrorCode, Result};
+use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow,
 };
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-use windows::core::{HRESULT, PCWSTR, link, w};
+use windows::core::w;
 
 use crate::placement::{Rect, Screen};
 
@@ -43,43 +46,29 @@ pub(crate) fn target() -> Result<Screen> {
 /// Whether a program owns the whole screen. A window shown over it would throw it out of that
 /// mode.
 pub(crate) fn exclusive_full_screen() -> bool {
-    link!("shell32.dll" "system" fn SHQueryUserNotificationState(state: *mut i32) -> HRESULT);
-    const RUNNING_D3D_FULL_SCREEN: i32 = 3;
-    let mut state = 0;
-    // SAFETY: the call writes one number to the local.
-    let asked = unsafe { SHQueryUserNotificationState(&mut state) };
-    asked.is_ok() && state == RUNNING_D3D_FULL_SCREEN
+    // SAFETY: the call takes nothing and returns a number.
+    let state = unsafe { SHQueryUserNotificationState() };
+    state.is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN)
 }
 
 /// The text size from the accessibility settings. WebView2 zooms the page by it.
 fn text_scale() -> f64 {
-    link!("advapi32.dll" "system" fn RegGetValueW(
-        key: isize,
-        subkey: PCWSTR,
-        value: PCWSTR,
-        flags: u32,
-        kind: *mut u32,
-        data: *mut u32,
-        size: *mut u32,
-    ) -> u32);
-    const CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
-    const ONLY_NUMBER: u32 = 0x10;
-    let mut percent = 0;
+    let mut percent = 0_u32;
     let mut size = size_of::<u32>() as u32;
     // SAFETY: the names are constant, and `size` is the size of `percent`.
     let status = unsafe {
         RegGetValueW(
-            CURRENT_USER,
+            HKEY_CURRENT_USER,
             w!("Software\\Microsoft\\Accessibility"),
             w!("TextScaleFactor"),
-            ONLY_NUMBER,
-            std::ptr::null_mut(),
-            &mut percent,
-            &mut size,
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut percent).cast()),
+            Some(&mut size),
         )
     };
     // The value is missing until the user changes the setting.
-    if status == 0 {
+    if status == ERROR_SUCCESS {
         f64::from(percent.clamp(100, 225)) / 100.0
     } else {
         1.0

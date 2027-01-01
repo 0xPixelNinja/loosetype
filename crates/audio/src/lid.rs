@@ -1,4 +1,16 @@
-//! Whether the laptop's lid is closed. A Mac tells through its I/O registry.
+//! Whether the laptop's lid is closed. A Mac tells through its I/O registry,
+//! Windows through a power notification.
+
+#[cfg(windows)]
+mod windows;
+
+#[cfg(windows)]
+pub use self::windows::{closed, watch};
+
+/// Windows reports changes, so it has to be asked early. Other systems are read
+/// when needed.
+#[cfg(not(windows))]
+pub fn watch() {}
 
 #[cfg(target_os = "macos")]
 pub fn closed() -> bool {
@@ -8,7 +20,7 @@ pub fn closed() -> bool {
         .is_ok_and(|output| says_closed(&String::from_utf8_lossy(&output.stdout)))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn closed() -> bool {
     false
 }

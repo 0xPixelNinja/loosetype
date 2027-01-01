@@ -15,6 +15,13 @@ use crate::{lid, meter};
 
 pub struct SystemMicrophones;
 
+impl SystemMicrophones {
+    pub fn new() -> Self {
+        lid::watch();
+        Self
+    }
+}
+
 impl Microphones for SystemMicrophones {
     fn denied(&self) -> bool {
         permission_status() == Permission::Denied
@@ -29,12 +36,15 @@ impl Microphones for SystemMicrophones {
             .map_err(|e| error(&e))?
             .into_iter()
             .filter(|d| !d.is_monitor)
-            .map(|d| Device {
-                is_bluetooth: kind::is_bluetooth(&d.id, &d.name),
-                is_built_in: kind::is_built_in(&d.id, &d.name),
-                is_default: d.is_default,
-                id: DeviceId(d.id),
-                name: Private::new(d.name),
+            .map(|d| {
+                let kind = kind::of(&d.id, &d.name);
+                Device {
+                    is_bluetooth: kind.bluetooth,
+                    is_built_in: kind.built_in,
+                    is_default: d.is_default,
+                    id: DeviceId(d.id),
+                    name: Private::new(d.name),
+                }
             })
             .collect())
     }

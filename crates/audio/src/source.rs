@@ -28,7 +28,10 @@ pub struct MicrophoneSource {
 
 impl MicrophoneSource {
     pub fn new() -> Self {
-        Self::with(Arc::new(SystemMicrophones), Box::new(SystemTime::now))
+        Self::with(
+            Arc::new(SystemMicrophones::new()),
+            Box::new(SystemTime::now),
+        )
     }
 
     fn with(microphones: Arc<dyn Microphones>, clock: Clock) -> Self {

@@ -96,7 +96,8 @@ impl Tracker {
         let Some(key) = self.keys.iter_mut().find(|k| k.vk == event.vk) else {
             return out;
         };
-        key.injected = event.injected;
+        // Cleared by the release itself, not by the key state, which can still be behind.
+        key.injected = event.injected && event.down;
         if event.injected {
             return out;
         }
@@ -148,9 +149,6 @@ impl Tracker {
             let Some(&(_, down)) = state.iter().find(|(vk, _)| *vk == key.vk) else {
                 continue;
             };
-            if !down && !key.down {
-                key.injected = false;
-            }
             // A missed release is always checked: stopping is the safe direction.
             if (key.down && !down) || (down && !key.down && !key.injected) {
                 let since = *key.differs_since.get_or_insert(now_ms);

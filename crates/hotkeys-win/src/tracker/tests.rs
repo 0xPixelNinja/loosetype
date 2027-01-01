@@ -138,6 +138,18 @@ fn injected_keys_and_the_altgr_ctrl_are_ignored() {
 }
 
 #[test]
+fn an_injected_press_is_not_missed_when_its_event_comes_before_the_state() {
+    let mut keys = right_ctrl();
+    keys.key(KeyEvent {
+        injected: true,
+        ..event(RCTRL, true, &[])
+    });
+    assert!(!keys.poll(&[(RCTRL, false)], 0));
+    assert!(!keys.poll(&[(RCTRL, true)], 25));
+    assert!(!keys.poll(&[(RCTRL, true)], 1_000));
+}
+
+#[test]
 fn a_release_the_hook_did_not_see_is_noticed_within_the_limit() {
     let mut keys = right_ctrl();
     keys.key(event(RCTRL, true, &[]));

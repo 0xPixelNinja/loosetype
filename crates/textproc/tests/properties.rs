@@ -1,0 +1,119 @@
+#![allow(clippy::unwrap_used)]
+
+use loosetype_contracts::*;
+use loosetype_textproc::Processor;
+use proptest::prelude::*;
+
+/// Pieces that meet the rules often, mixed with any text at all.
+fn text() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        8 => prop::sample::select(vec![
+            "um", "Um", "uh", "UM", "äh", "euh", "5", "git", "hub", "new", "york", "city", "a",
+            "b", "the", "iPhone", "e.g.", ".net", "ſ", "ǆ", "é", "e\u{301}", "ΟΔΟΣ", "İ",
+        ])
+        .prop_map(str::to_owned),
+        6 => prop::sample::select(vec![
+            " ", " ", " ", "  ", "\n", "\r\n", ",", ".", "?", "!", ";", ":", "…", "\"", "'", "-",
+        ])
+        .prop_map(str::to_owned),
+        1 => any::<String>(),
+    ];
+    prop::collection::vec(piece, 0..24).prop_map(|pieces| pieces.concat())
+}
+
+fn language() -> impl Strategy<Value = LanguageTag> {
+    prop::sample::select(vec!["en", "de", "fr", "ru", "zh"])
+        .prop_map(|tag| LanguageTag::parse(tag).unwrap())
+}
+
+fn dictionary() -> impl Strategy<Value = Vec<DictionaryEntry>> {
+    let word = prop::sample::select(vec![
+        "um",
+        "git",
+        "hub",
+        "GitHub",
+        "git hub",
+        "New York City",
+        "new york",
+        "york",
+        ".NET",
+        "net",
+        "a",
+        "b",
+        "a b",
+        "U.S.",
+        "s",
+        "-",
+        "",
+    ]);
+    let entry = (word.clone(), prop::option::of(word)).prop_map(|(term, sounds)| DictionaryEntry {
+        id: 0,
+        term: term.into(),
+        sounds_like: sounds.map(Private::from),
+        language: None,
+        source: EntrySource::User,
+        created_at: 0,
+    });
+    prop::collection::vec(entry, 0..4)
+}
+
+fn clean(raw: &str, options: &CleanOptions) -> String {
+    Processor.clean(&raw.into(), options).into_inner()
+}
+
+/// The words, without punctuation, case or spacing.
+fn spoken(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4000))]
+
+    #[test]
+    fn cleaning_twice_changes_nothing_more(
+        raw in text(), language in language(), dictionary in dictionary(),
+    ) {
+        let options = CleanOptions { language, cleanup: Cleanup::Light, dictionary };
+        let once = clean(&raw, &options);
+        prop_assert_eq!(&clean(&once, &options), &once);
+        prop_assert_eq!(clean(&raw, &options), once);
+    }
+
+    #[test]
+    fn no_word_is_added(raw in text(), language in language()) {
+        let options = CleanOptions { language, cleanup: Cleanup::Light, dictionary: Vec::new() };
+        let mut said = spoken(&raw).into_iter();
+        for word in spoken(&clean(&raw, &options)) {
+            prop_assert!(said.any(|heard| heard == word), "added {word:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_panics(
+        raw in any::<String>(), other in any::<String>(), language in language(),
+    ) {
+        let dictionary = vec![DictionaryEntry {
+            id: 0,
+            term: other.as_str().into(),
+            sounds_like: Some(raw.chars().take(20).collect::<String>().as_str().into()),
+            language: None,
+            source: EntrySource::User,
+            created_at: 0,
+        }];
+        let context = ContextResult::Text {
+            before: raw.as_str().into(),
+            selected: other.as_str().into(),
+            after: raw.as_str().into(),
+        };
+        Processor.phrases(&dictionary, &context);
+        for cleanup in [Cleanup::Off, Cleanup::Light] {
+            let options = CleanOptions {
+                language: language.clone(), cleanup, dictionary: dictionary.clone(),
+            };
+            clean(&raw, &options);
+        }
+    }
+}

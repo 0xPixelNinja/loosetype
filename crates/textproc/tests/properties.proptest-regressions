@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5984f1d0bdf4050f2659fafe5b55226ec42486da830c3fb5ecfb1593d2c7b734 # shrinks to raw = "um ; .", language = LanguageTag("fr"), dictionary = []
+cc 68a8f12e2af36954918b3ed20df0153f695040235645cae666bab3043a2df6bf # shrinks to raw = "um !, ?", language = LanguageTag("ru"), dictionary = []

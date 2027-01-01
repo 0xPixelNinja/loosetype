@@ -13,6 +13,8 @@ export const states: BarState[] = [
   { kind: "typed", id, can_use_original: false },
   { kind: "copied", id, reason: "window_changed" },
   { kind: "copied", id, reason: "no_text_field" },
+  { kind: "copied", id, reason: "password_field" },
+  { kind: "copied", id, reason: "administrator_window" },
   { kind: "copied", id, reason: "no_access" },
   { kind: "cancelled", id },
   { kind: "busy" },

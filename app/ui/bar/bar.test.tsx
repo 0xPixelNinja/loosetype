@@ -334,6 +334,17 @@ test("no language is offered under a pointer that holds the bar", async () => {
   expect(screen.getByRole("button", { name: /Switch/ })).toBeTruthy();
 });
 
+test.each([
+  ["window_changed", "Window changed", "Window changed. Copied. Paste with Ctrl+V"],
+  ["no_access", "Copied", "Copied. Paste with Ctrl+V"],
+  ["unconfirmed", "Copied", "Copied. Paste with Ctrl+V"],
+] as const)("after %s the bar says %s", async (reason, title, heard) => {
+  const { show } = await open();
+  show({ kind: "copied", id: "a", reason });
+  expect(document.querySelector(".say b")?.textContent).toBe(title);
+  expect(screen.getByRole("status").textContent).toBe(heard);
+});
+
 test("no sound names the microphone that is open", async () => {
   const { show } = await open();
   show({ ...listening, hint: { kind: "no_sound", microphone: "USB headset" } });

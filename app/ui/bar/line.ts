@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { BarState, Screen } from "../generated/bindings";
+import type { BarState, CopyReason, Screen } from "../generated/bindings";
 import type { MarkKind } from "./marks";
 
 /** What pressing the button on the line does. */
@@ -19,6 +19,8 @@ export type Line = {
   title: string;
   /** What to do next, or one fact that the title needs. */
   more?: string;
+  /** Only a screen reader says it. The eye has the letter or the mark. */
+  heard?: string;
   mark?: MarkKind;
   language?: string;
   /** One press goes on in this language. */
@@ -27,6 +29,14 @@ export type Line = {
   showsPasteKey?: boolean;
   button?: { text: string; action: LineAction };
   small: boolean;
+};
+
+/** Why nothing was typed, where that helps. */
+const NOT_TYPED: Partial<Record<CopyReason, string>> = {
+  window_changed: "window_changed",
+  password_field: "in_password_field",
+  administrator_window: "administrator_window",
+  no_text_field: "no_text_field",
 };
 
 export type Context = {
@@ -67,6 +77,7 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         shape: `listening ${press_to_stop} ${hint?.kind ?? ""}`,
         mark: "listening",
         language,
+        heard: languageName(language),
       };
       if (hint?.kind === "no_sound") {
         return {
@@ -127,14 +138,17 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
             }
           : {}),
       };
-    case "copied":
+    case "copied": {
+      const reason = NOT_TYPED[state.reason];
       return white({
-        shape: "copied",
+        shape: `copied ${state.reason}`,
         mark: "copied",
-        title: t("copied"),
+        title: t(reason ?? "copied"),
+        ...(reason ? { heard: t("copied") } : {}),
         more: t("paste_with"),
         showsPasteKey: true,
       });
+    }
     case "cancelled":
       return white({
         shape: "cancelled",
@@ -203,10 +217,9 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
   }
 }
 
-/** The line as one sentence for a screen reader, with the language that the letter stands for. */
-export function spoken(line: Line | null, pasteKey: string, languageName: Context["languageName"]) {
+/** The line as one sentence for a screen reader. */
+export function spoken(line: Line | null, pasteKey: string): string {
   if (!line) return "";
-  const language = line.language && languageName(line.language);
-  const text = [line.title, language, line.more].filter(Boolean).join(". ");
+  const text = [line.title, line.heard, line.more].filter(Boolean).join(". ");
   return line.showsPasteKey ? `${text} ${pasteKey}` : text;
 }

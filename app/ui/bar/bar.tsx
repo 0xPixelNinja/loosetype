@@ -98,7 +98,7 @@ export function Bar() {
   const context = { t, languageName, languages: offered };
   const line = shown ? lineFor(shown.state, shown.small, context) : null;
   /* Small lines leave words out. A screen reader gets them all. */
-  const words = shown ? spoken(lineFor(shown.state, false, context), pasteKey, languageName) : "";
+  const words = shown ? spoken(lineFor(shown.state, false, context), pasteKey) : "";
   const shape = `${shown !== undefined} ${line?.shape ?? "idle"}`;
   const rtl = direction(i18n.language) === "rtl";
   const spot = pulledTo ?? settings?.bar_spot;

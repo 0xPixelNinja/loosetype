@@ -4,6 +4,8 @@
 
 mod support;
 
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use loosetype_contracts::*;
@@ -16,6 +18,42 @@ fn world() -> (World, List) {
     let world = World::new();
     let list = world.list(&[vad(), small("1", 2)]);
     (world, list)
+}
+
+/// Answers one request with `body`, sent in small pieces with a pause before each.
+fn steady_server(body: Vec<u8>, pieces: usize, pause: Duration) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/file", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = BufReader::new(stream.try_clone().unwrap()).lines();
+        while !request.next().unwrap().unwrap().is_empty() {}
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        )
+        .unwrap();
+        for piece in body.chunks(body.len().div_ceil(pieces)) {
+            std::thread::sleep(pause);
+            stream.write_all(piece).unwrap();
+        }
+    });
+    url
+}
+
+#[test]
+fn a_slow_download_that_keeps_moving_outlasts_every_limit() {
+    let (world, mut list) = world();
+    let file = &mut list.manifest.packs[0].files[0];
+    let body = vad().files.remove(0).download;
+    file.urls = vec![steady_server(body, 30, Duration::from_millis(100))];
+    // The longest limit on a request is twice this.
+    let packs = world.open(&list);
+    let began = Instant::now();
+
+    assert_eq!(install(&packs, "vad"), done());
+    assert!(began.elapsed() >= Duration::from_secs(3));
 }
 
 #[test]

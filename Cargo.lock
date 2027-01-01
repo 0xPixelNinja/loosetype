@@ -2359,7 +2359,6 @@ name = "loosetype-overlay-mac"
 version = "0.1.0"
 dependencies = [
  "loosetype-contracts",
- "loosetype-testkit",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",

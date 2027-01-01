@@ -84,6 +84,14 @@ impl Dictionary {
         text
     }
 
+    /// Whether `text` ends in a term whose own spelling ends with a full stop.
+    pub fn ends_with_own_stop(&self, text: &str) -> bool {
+        self.terms
+            .values()
+            .flatten()
+            .any(|(_, term)| term.ends_with('.') && text.ends_with(term.as_str()))
+    }
+
     /// The places in `text` that are already one of the terms.
     pub fn term_spans(&self, text: &str) -> Vec<Range<usize>> {
         let tokens: Vec<_> = words(text).collect();

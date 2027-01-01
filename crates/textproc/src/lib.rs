@@ -1,6 +1,8 @@
 //! Filler words, dictionary and spacing.
 
 mod capitals;
+mod common;
+mod cursor;
 mod dictionary;
 mod fillers;
 mod light;
@@ -11,6 +13,7 @@ use loosetype_contracts::{
     CleanOptions, Cleanup, ContextResult, DictionaryEntry, Private, TextProcessor,
 };
 
+use crate::cursor::Position;
 use crate::dictionary::Dictionary;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -37,6 +40,26 @@ impl TextProcessor for Processor {
             french: language == "fr",
         };
         let spelled = dictionary.apply(&rules.apply(raw.expose()));
-        Private::new(capitals::apply(&spelled, &dictionary.term_spans(&spelled)))
+        let before = options.before.as_ref().map(|text| text.expose().as_str());
+        let after = options.after.as_ref().map(|text| text.expose().as_str());
+        let position = cursor::position(before, after);
+        let terms = dictionary.term_spans(&spelled);
+        let starts = position == Position::Start;
+        let mut text = capitals::apply(&spelled, &terms, starts);
+        if position == Position::Middle {
+            capitals::lower_first(&mut text, &common::for_language(language), &terms);
+        }
+        if after.is_some_and(|after| cursor::goes_on(after, position))
+            && !dictionary.ends_with_own_stop(&text)
+        {
+            text.truncate(cursor::without_stop(&text).len());
+        }
+        if before.is_some_and(|before| cursor::needs_space_before(before, &text, after)) {
+            text.insert(0, ' ');
+        }
+        if after.is_some_and(|after| cursor::needs_space_after(&text, before, after)) {
+            text.push(' ');
+        }
+        Private::new(text)
     }
 }

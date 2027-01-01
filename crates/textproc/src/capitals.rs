@@ -45,9 +45,15 @@ pub(crate) fn apply(text: &str, protected: &[Range<usize>], mut starts: bool) ->
     result
 }
 
-/// Takes the capital from the first word when it is one of the `common` words.
-pub(crate) fn lower_first(text: &mut String, common: &HashSet<String>, protected: &[Range<usize>]) {
-    if let Some((span, lower)) = lowered(text, common)
+/// Takes the capital from the first word when it is one of the `common` words. With `titles`, a
+/// capital on the next word too keeps it. German nouns have one anyway, so it says nothing there.
+pub(crate) fn lower_first(
+    text: &mut String,
+    common: &HashSet<String>,
+    protected: &[Range<usize>],
+    titles: bool,
+) {
+    if let Some((span, lower)) = lowered(text, common, titles)
         && !protected.iter().any(|kept| kept.start == span.start)
     {
         text.replace_range(span, &lower.to_string());
@@ -55,16 +61,17 @@ pub(crate) fn lower_first(text: &mut String, common: &HashSet<String>, protected
 }
 
 /// Where the first letter is, and its small form, when the first word may lose its capital.
-fn lowered(text: &str, common: &HashSet<String>) -> Option<(Range<usize>, char)> {
+fn lowered(text: &str, common: &HashSet<String>, titles: bool) -> Option<(Range<usize>, char)> {
     let mut words = words(text);
     let (span, word) = words.next()?;
     let (before, core, _) = parts(word);
     let mut letters = core.chars();
     let first = letters.next()?;
     // A capital on the next word too may be a name or a title.
-    let titled = words
-        .next()
-        .is_some_and(|(_, next)| parts(next).1.starts_with(char::is_uppercase));
+    let titled = titles
+        && words
+            .next()
+            .is_some_and(|(_, next)| parts(next).1.starts_with(char::is_uppercase));
     let mut lower = first.to_lowercase();
     let single = lower.next().filter(|_| lower.len() == 0)?;
     let fits = before.is_empty()

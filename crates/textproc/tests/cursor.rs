@@ -133,12 +133,40 @@ fn other_languages() {
         &[("Ich glaube,", "Dass es geht.", "", " dass es geht.")],
     );
     check("de", &[("Wir sehen", "Berge.", "", " Berge.")]);
-    // Before a noun the article keeps its capital: it cannot be told from a title.
-    check("de", &[("Wir sehen", "Die Berge.", "", " Die Berge.")]);
+    // German nouns are capitalised, so a capital on the next word does not mark a title.
+    check(
+        "de",
+        &[
+            ("Wir sehen", "Die Berge.", "", " die Berge."),
+            ("Wir lesen", "Die Zeit.", "", " die Zeit."),
+            ("Dann kommen", "Sie morgen.", "", " Sie morgen."),
+            ("Das ist", "Ihr Haus.", "", " Ihr Haus."),
+        ],
+    );
     check("ru", &[("Я думаю,", "Что да.", "", " что да.")]);
     check("fr", &[("Je pense", "Que oui.", "", " que oui.")]);
     check("tr", &[("Bence", "Bu iyi.", "", " Bu iyi.")]);
     check("ka", &[("კარგი.", "გამარჯობა", "", " გამარჯობა")]);
+}
+
+#[test]
+fn a_dictionary_title_keeps_its_capital() {
+    let options = CleanOptions {
+        language: LanguageTag::parse("de").unwrap(),
+        cleanup: Cleanup::Light,
+        dictionary: vec![DictionaryEntry {
+            id: 0,
+            term: "Die Zeit".into(),
+            sounds_like: None,
+            language: None,
+            source: EntrySource::User,
+            created_at: 0,
+        }],
+        before: Some("Wir lesen".into()),
+        after: None,
+    };
+    let text = Processor.clean(&"Die Zeit.".into(), &options);
+    assert_eq!(text.into_inner(), " Die Zeit.");
 }
 
 #[test]

@@ -48,7 +48,8 @@ impl TextProcessor for Processor {
         let starts = position == Position::Start;
         let mut text = capitals::apply(&spelled, &terms, starts);
         if position == Position::Middle {
-            capitals::lower_first(&mut text, &common::for_language(language), &terms);
+            let common = common::for_language(language);
+            capitals::lower_first(&mut text, &common, &terms, language != "de");
         }
         if after.is_some_and(|after| cursor::goes_on(after, position))
             && !dictionary.ends_with_own_stop(&text)

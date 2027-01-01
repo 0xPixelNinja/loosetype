@@ -4,6 +4,7 @@ use crate::words::fold;
 
 /// Short words that are surely not names, so they lose their capital in the middle of a
 /// sentence. One file for each language.
+/// German "Sie" and "Ihr" never belong here: their capital carries meaning.
 const LISTS: &[(&str, &str)] = &[
     ("de", include_str!("common/de.txt")),
     ("en", include_str!("common/en.txt")),

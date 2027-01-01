@@ -22,7 +22,7 @@ To test one part: `cargo test -p loosetype-store`, or `pnpm test history` in `ap
 Browser addresses take `?scene=window_changed&platform=mac&lang=ar&theme=dark`. Scenes are listed in `app/ui/api/fake.ts`. `lang=en-XA` shows long, marked text. For `just app`, set `LOOSETYPE_SCENE`.
 
 ## Rules
-1. Depend on `contracts` only, never on another part. Test with `testkit`; build what it fakes.
+1. Depend on `contracts` only, never on another part (engine programs also use `worker`). Test with `testkit`; build what it fakes.
 2. Add a library only when it saves real work. Give its licence and the reason in the pull request. Its version goes in the root `Cargo.toml`.
 3. If a contract does not fit, change the contract. Do not work around it. Keep that change small and in its own pull request, because every part depends on it.
 4. User text stays in `Private<T>`. Call `expose()` only where the text is used. Each part has a test with `testkit::MARKER` in all user text that checks logs, errors and files (see `crates/testkit/tests/marker.rs`).

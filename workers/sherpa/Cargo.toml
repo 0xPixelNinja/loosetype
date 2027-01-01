@@ -1,0 +1,19 @@
+[package]
+name = "loosetype-worker-sherpa"
+description = "Speech engine program for sherpa-onnx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Empty so far. Use `[lints] workspace = true` instead once there is code.
+[lints.cargo]
+unused_dependencies = "allow"
+
+[dependencies]
+loosetype-contracts.workspace = true
+sherpa-onnx.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

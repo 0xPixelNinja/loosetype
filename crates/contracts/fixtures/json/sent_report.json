@@ -1,0 +1,24 @@
+[
+  {
+    "sent_at": 1800000000000,
+    "report": {
+      "kind": "engine_exit",
+      "code": "engine_crashed",
+      "frames": [
+        {
+          "function": "loosetype_session::run",
+          "file": "crates/session/src/lib.rs",
+          "line": 42
+        }
+      ],
+      "app_version": "0.1.0",
+      "platform": "windows",
+      "system_version": "10.0.26100",
+      "architecture": "x86_64",
+      "interface_language": "en",
+      "engine": "example",
+      "pack": "example-en-uk",
+      "exit_code": -1
+    }
+  }
+]

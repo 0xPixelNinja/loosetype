@@ -7,3 +7,4 @@
 *.wav binary
 Cargo.lock linguist-generated
 pnpm-lock.yaml linguist-generated
+third_party/** -text linguist-vendored

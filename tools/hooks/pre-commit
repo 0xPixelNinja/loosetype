@@ -1,0 +1,13 @@
+#!/bin/sh
+# Checks only what the commit touches. `just check` runs everything.
+set -e
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+
+node tools/checks/repository.mjs --staged
+if echo "$staged" | grep -qE '\.rs$|Cargo\.(toml|lock)$'; then
+    just lint-rust
+fi
+if echo "$staged" | grep -q '^app/.*\.\(ts\|tsx\|css\|json\)$'; then
+    just lint-ui
+fi

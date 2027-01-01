@@ -1,0 +1,134 @@
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::{
+    BarPlacement, BarState, Capability, ContextResult, Device, Dictation, DictationId,
+    DictionaryDraft, DictionaryEntry, EncodedAudio, HistoryPage, HistoryQuery, LanguageTag, Pack,
+    PackId, PackProgress, PackStatus, PermissionStatus, Platform, Receiver, Result, ScreenFault,
+    SentReport, SettingChange, Settings, Shortcut,
+};
+
+/// Raise it when a command or event changes shape.
+pub const APP_API_VERSION: u16 = 1;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct AppInfo {
+    pub version: String,
+    pub api_version: u16,
+    pub platform: Platform,
+    /// Default first.
+    pub suggested_shortcuts: Vec<Shortcut>,
+    pub memory_mb: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum Screen {
+    Setup,
+    History,
+    Dictionary,
+    Packs,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TextVersion {
+    Original,
+    Cleaned,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PackView {
+    pub pack: Pack,
+    pub status: PackStatus,
+    pub download_bytes: u64,
+    /// The automatic choice for the user's languages and this computer.
+    pub recommended: bool,
+}
+
+/// Sent to both windows. Events say what changed; the window then asks for it, so no dictated
+/// text is broadcast.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AppEvent {
+    Bar {
+        state: BarState,
+    },
+    /// How loud the speech is, 0 to 100, about 20 times a second.
+    Level {
+        percent: u8,
+    },
+    Settings {
+        settings: Settings,
+    },
+    HistoryChanged,
+    DictionaryChanged,
+    MicrophonesChanged,
+    PermissionsChanged,
+    Pack {
+        progress: PackProgress,
+    },
+    /// The main window should open this screen.
+    Open {
+        screen: Screen,
+    },
+}
+
+/// Every command the screens can call. Each method is one command with the same name.
+pub trait AppService: Send + Sync {
+    fn subscribe(&self) -> Receiver<AppEvent>;
+
+    fn app_info(&self) -> Result<AppInfo>;
+    fn settings(&self) -> Result<Settings>;
+    fn change_setting(&self, change: SettingChange) -> Result<Settings>;
+
+    fn bar_state(&self) -> Result<BarState>;
+    /// The bar's page reports the size of what it drew.
+    fn place_bar(&self, placement: BarPlacement) -> Result<()>;
+    /// `press_to_stop` is false while the pointer holds the bar.
+    fn start_dictation(&self, press_to_stop: bool) -> Result<()>;
+    /// A short press on the bar turns holding into press-again-to-stop.
+    fn keep_listening(&self) -> Result<()>;
+    fn stop_dictation(&self) -> Result<()>;
+    fn cancel_dictation(&self) -> Result<()>;
+    /// Replaces the text just typed with the original, or copies it when that is not safe.
+    fn use_original(&self, id: DictationId) -> Result<()>;
+
+    fn history(&self, query: HistoryQuery) -> Result<HistoryPage>;
+    fn dictation(&self, id: DictationId) -> Result<Dictation>;
+    fn copy_text(&self, id: DictationId, version: TextVersion) -> Result<()>;
+    fn retry_dictation(&self, id: DictationId) -> Result<()>;
+    fn delete_dictation(&self, id: DictationId) -> Result<()>;
+    fn undo_delete(&self, id: DictationId) -> Result<()>;
+    fn delete_history(&self) -> Result<()>;
+    /// What was read near the cursor for one dictation.
+    fn context_read(&self, id: DictationId) -> Result<Option<ContextResult>>;
+    /// How many dictations a shorter retention would delete.
+    fn count_expired(&self, retention_days: u16) -> Result<u32>;
+    /// Not a command: served to the main window at `recording://localhost/<id>`.
+    fn recording(&self, id: DictationId) -> Result<EncodedAudio>;
+
+    fn dictionary(&self) -> Result<Vec<DictionaryEntry>>;
+    fn add_word(&self, draft: DictionaryDraft) -> Result<DictionaryEntry>;
+    fn change_word(&self, id: i64, draft: DictionaryDraft) -> Result<DictionaryEntry>;
+    fn remove_word(&self, id: i64) -> Result<()>;
+
+    fn packs(&self) -> Result<Vec<PackView>>;
+    /// The packs to offer in setup for these languages on this computer.
+    fn recommend_packs(&self, languages: Vec<LanguageTag>) -> Result<Vec<PackId>>;
+    fn download_pack(&self, id: PackId) -> Result<()>;
+    fn cancel_download(&self, id: PackId) -> Result<()>;
+    /// Opens a file dialog. `None` when the user closes it.
+    fn import_pack(&self) -> Result<Option<PackId>>;
+    fn remove_pack(&self, id: PackId) -> Result<()>;
+
+    fn microphones(&self) -> Result<Vec<Device>>;
+    fn permissions(&self) -> Result<Vec<PermissionStatus>>;
+    fn request_permission(&self, capability: Capability) -> Result<()>;
+    fn open_permission_settings(&self, capability: Capability) -> Result<()>;
+
+    fn open_screen(&self, screen: Screen) -> Result<()>;
+    fn sent_reports(&self) -> Result<Vec<SentReport>>;
+    fn report_fault(&self, fault: ScreenFault) -> Result<()>;
+}

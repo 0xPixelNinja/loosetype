@@ -1,0 +1,18 @@
+[
+  {
+    "id": "dictate",
+    "shortcut": {
+      "modifiers": [
+        "alt"
+      ],
+      "key": "Space"
+    }
+  },
+  {
+    "id": "cancel",
+    "shortcut": {
+      "modifiers": [],
+      "key": "Escape"
+    }
+  }
+]

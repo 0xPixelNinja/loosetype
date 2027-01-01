@@ -1,0 +1,64 @@
+[
+  {
+    "kind": "bar",
+    "state": {
+      "kind": "idle"
+    }
+  },
+  {
+    "kind": "level",
+    "percent": 50
+  },
+  {
+    "kind": "settings",
+    "settings": {
+      "setup_done": false,
+      "interface_language": null,
+      "theme": "system",
+      "shortcut": {
+        "modifiers": [
+          "alt"
+        ],
+        "key": "Space"
+      },
+      "press_mode": "hold",
+      "dictation_languages": [],
+      "model": {
+        "kind": "automatic"
+      },
+      "microphone": null,
+      "cleanup": "light",
+      "read_nearby_text": true,
+      "retention_days": 14,
+      "bar_spot": "bottom_center",
+      "hide_idle_bar": false,
+      "crash_reports": "not_asked",
+      "usage_counts": "not_asked"
+    }
+  },
+  {
+    "kind": "history_changed"
+  },
+  {
+    "kind": "dictionary_changed"
+  },
+  {
+    "kind": "microphones_changed"
+  },
+  {
+    "kind": "permissions_changed"
+  },
+  {
+    "kind": "pack",
+    "progress": {
+      "id": "example-en-uk",
+      "status": {
+        "kind": "checking"
+      }
+    }
+  },
+  {
+    "kind": "open",
+    "screen": "settings"
+  }
+]

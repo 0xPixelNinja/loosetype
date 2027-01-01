@@ -1,0 +1,9 @@
+[
+  {
+    "id": "mic-1",
+    "name": "Built-in microphone",
+    "is_default": true,
+    "is_bluetooth": false,
+    "is_built_in": true
+  }
+]

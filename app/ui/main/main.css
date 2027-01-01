@@ -1,0 +1,33 @@
+.main {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-block-size: 100vh;
+}
+
+.main main {
+  padding: 32px;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  background: var(--rail);
+  color: var(--rail-ink);
+}
+
+.rail button {
+  min-block-size: 40px;
+  padding-inline: 12px;
+  font-weight: 600;
+}
+
+.rail button:hover {
+  background: var(--rail-hover);
+}
+
+.rail button[aria-current] {
+  background: var(--rail-on);
+  color: var(--rail-on-ink);
+}

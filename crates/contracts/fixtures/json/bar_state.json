@@ -1,0 +1,46 @@
+[
+  {
+    "kind": "idle"
+  },
+  {
+    "kind": "listening",
+    "language": "en",
+    "press_to_stop": false
+  },
+  {
+    "kind": "working"
+  },
+  {
+    "kind": "typed",
+    "id": "0190a1b2-0000-7000-8000-000000000001",
+    "can_use_original": true
+  },
+  {
+    "kind": "copied",
+    "id": "0190a1b2-0000-7000-8000-000000000001",
+    "reason": "window_changed"
+  },
+  {
+    "kind": "no_microphone"
+  },
+  {
+    "kind": "language_missing",
+    "language": "ja"
+  },
+  {
+    "kind": "downloading",
+    "language": "ja",
+    "percent": 62
+  },
+  {
+    "kind": "offline"
+  },
+  {
+    "kind": "password_field"
+  },
+  {
+    "kind": "failed",
+    "id": "0190a1b2-0000-7000-8000-000000000001",
+    "code": "engine_crashed"
+  }
+]

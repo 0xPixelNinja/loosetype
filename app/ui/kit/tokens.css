@@ -1,0 +1,60 @@
+:root {
+  /* Two inks, and what they make printed on top of each other. */
+  --green: #3fd47a;
+  --blue: #2338e0;
+  --over: #092f6b;
+  --white: #fff;
+
+  --display:
+    "Sorts Display", "Sorts Display Arabic", "Sorts Devanagari", "Sorts Text", system-ui, sans-serif;
+  --text: "Sorts Text", "Sorts Text Arabic", "Sorts Devanagari", system-ui, sans-serif;
+
+  /* Quick, short, stops dead. */
+  --set: cubic-bezier(0.25, 0.8, 0.3, 1);
+
+  --bg: #fff;
+  --tint: #eef2ff;
+  --tint2: #dfe6ff;
+  --ink: #092f6b;
+  --soft: #45608f;
+  --edge: #6f82b8;
+  --seam: #ccd6f5;
+  --rail: #edf6f1;
+  --rail-ink: var(--over);
+  --rail-hover: #dceee4;
+  --rail-on: var(--green);
+  --rail-on-ink: var(--over);
+  --act: var(--blue);
+  --act-ink: #fff;
+  --act-hover: #1829b4;
+  --pick: var(--blue);
+  --pick-ink: #fff;
+  --pick-soft: #e6ebff;
+  --link: var(--blue);
+  --focus: var(--blue);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0a2152;
+  --tint: #102c69;
+  --tint2: #1a3a80;
+  --ink: #f1f5ff;
+  --soft: #b9c8ee;
+  --edge: #7c95d6;
+  --seam: #27478f;
+  --rail: #0d2860;
+  --rail-ink: #f1f5ff;
+  --rail-hover: #1a3a80;
+  --rail-on: var(--green);
+  --rail-on-ink: var(--over);
+  --act: var(--green);
+  --act-ink: var(--over);
+  --act-hover: #6be199;
+  --pick: var(--green);
+  --pick-ink: var(--over);
+  --pick-soft: #1e3f8a;
+  --link: var(--green);
+  --focus: var(--green);
+  color-scheme: dark;
+}

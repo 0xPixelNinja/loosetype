@@ -1,0 +1,86 @@
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::{CopyReason, Delivery, DictationId, ErrorCode, LanguageTag, Result};
+
+/// What the floating bar shows. It carries no dictated text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BarState {
+    #[default]
+    Idle,
+    /// `press_to_stop` is false while a key is held.
+    Listening {
+        language: LanguageTag,
+        press_to_stop: bool,
+    },
+    Working,
+    Typed {
+        id: DictationId,
+        can_use_original: bool,
+    },
+    Copied {
+        id: DictationId,
+        reason: CopyReason,
+    },
+    NoMicrophone,
+    LanguageMissing {
+        language: LanguageTag,
+    },
+    Downloading {
+        language: LanguageTag,
+        percent: u8,
+    },
+    Offline,
+    PasswordField,
+    Failed {
+        id: Option<DictationId>,
+        code: ErrorCode,
+    },
+}
+
+impl BarState {
+    pub fn after(delivery: Delivery, id: DictationId, can_use_original: bool) -> Self {
+        match delivery {
+            Delivery::Verified | Delivery::Read => Self::Typed {
+                id,
+                can_use_original,
+            },
+            Delivery::SentUnconfirmed => Self::Copied {
+                id,
+                reason: CopyReason::Unconfirmed,
+            },
+            Delivery::CopiedOnly { reason } => Self::Copied { id, reason },
+            Delivery::Failed { code } => Self::Failed { id: Some(id), code },
+        }
+    }
+}
+
+/// Places on the physical screen. They do not mirror in right-to-left languages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BarSpot {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    #[default]
+    BottomCenter,
+    BottomRight,
+}
+
+/// Size in logical pixels, as measured by the bar's own page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct BarPlacement {
+    pub spot: BarSpot,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Owns the bar's native window, not its content. No call may move the keyboard focus.
+pub trait OverlayHost: Send + Sync {
+    /// Shows the bar on the screen with the focused window, or moves and resizes it.
+    fn show(&self, placement: BarPlacement) -> Result<()>;
+    fn hide(&self) -> Result<()>;
+    /// Reads a short message through the system's screen reader. Never dictated text.
+    fn announce(&self, message: &str) -> Result<()>;
+}

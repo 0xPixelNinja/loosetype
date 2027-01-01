@@ -1,0 +1,64 @@
+# Notes on each part
+
+Windows programs and tests are built on Windows with `x86_64-pc-windows-msvc`. A `windows-gnu` program built on Linux crashes at start on real Windows, even if it runs under Wine. From Linux, only type-check.
+
+Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
+
+## Shortcuts
+- The system's shortcut service (`global-hotkey`) handles a normal key with modifiers. A modifier held alone needs a key listener (`Shortcut::needs_listener`).
+- Windows: default is right Ctrl. Windows drops a slow keyboard hook without telling us, so give it a thread that does nothing else, and poll the key state. This pair worked on a real PC. AltGr sends a false left Ctrl. No keys arrive while an administrator window has focus. Re-arm after sleep and unlock.
+- Windows: the administrator prompt and a locked screen look the same to `OpenInputDesktop`. Report both as `InputDesktopUnavailable` and never say "locked".
+- Mac: default is Option+Space, which needs no permission. `handy-keys` is not a dependency there: its event tap also catches the mouse. In secure input, key events stop but modifier changes still arrive.
+- Never change bindings while a key is down. A release must be seen within 300 ms or reported as `Lost`.
+
+## Paste
+- Proven on a real Windows PC: delayed rendering with read receipts, a byte-for-byte restore, and copying instead of pasting when the window changed or belongs to an administrator.
+- `GetForegroundWindow` is the truth about the window in front.
+- Publish the text as a promise (Windows delayed rendering, Mac pasteboard provider). A read after our paste keys gives `Delivery::Read`.
+- Save every clipboard format as raw bytes. Put it back after 200 ms of quiet, 8 s at most, only if nobody else changed the clipboard, and never when `Delivery::leaves_text_on_clipboard`.
+- Wait until the user's own modifiers are up. Remove trailing line breaks. In a terminal a line break can run a command.
+- Windows: `SendInput` cannot reach an administrator window and reports no error, so check first. Mark the text with `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 and `CanUploadToCloudClipboard` = 0.
+- Mac: post Cmd+V at the session event tap, not the HID tap. Add `org.nspasteboard.TransientType` and `ConcealedType`. With access to chosen apps only, `AXIsProcessTrusted()` can say yes while keys are dropped.
+- Remote desktops copy the clipboard late. Wait longer and do not put the old one back.
+
+## Text near the cursor
+- Check for a password field before reading anything. Read 500 characters on each side, in 150 ms altogether. No window titles, addresses or screenshots.
+- Windows: UI Automation waits up to 20 s by default. Set about 100 ms, and never call it on the window thread. If a call hangs, leave that thread and start another.
+- Mac: set `AXUIElementSetMessagingTimeout`. "No text" is a normal answer.
+- Skip terminals and password managers.
+
+## Bar window
+- It must never take focus. Test that with `GetForegroundWindow`: after the first click Tauri sends one `Focused(true)` although the other app keeps the focus and every key. Do not act on that event. Keep the window as small as what is drawn. Nothing moves while idle.
+- Windows: use `HWND_TOPMOST` with `SWP_NOACTIVATE` and physical pixels. Make the window again after a display change or sleep: a transparent one can turn black.
+- Mac: a non-activating panel on all spaces. Tauri's `focusable: false` alone still takes focus on a click.
+- A screen reader cannot find the bar, so send each state through `OverlayHost::announce`.
+
+## Microphone
+- Open it before anything else. Keep it open 30 s after a dictation. Record 250 ms after the key is up.
+- With a Bluetooth default and a built-in microphone, use the built-in one. Opening a headset microphone lowers its sound quality.
+- If the device goes away, keep what was captured. Never change microphones silently. A speech check never removes audio from the recording.
+- `flacenc` uses `heapless` 0.8, which has open notices. They do not affect how it is used; the reasons are in `.cargo/audit.toml`.
+
+## Engine host and engines
+- `contracts::protocol` has the rules, `crates/contracts/fixtures/protocol` has byte examples and `testkit::EngineFault` every failure.
+- Keep the audio until the result is saved. Read stderr all the time, or a talkative engine blocks. Do not store it.
+- TinyASR: use the Rust interface. Add 0.5 s of silence at both ends, since speech at the first sample can give empty text. One language for each recognition.
+- sherpa: the pinned Windows library uses the static C runtime, so that program needs `-C target-feature=+crt-static`. Only Linux x64, Windows x64 and Mac arm64 are pinned.
+
+## Packs
+- Download to `*.part` and resume with `Range`. Check size and hash, unpack with a size limit, check again, then rename. A server may ignore `Range` and send everything.
+- Check free space for both packed and unpacked files. Stop after 60 s without progress. Keep the old pack until the new one has loaded once.
+
+## Storage
+- `rusqlite` stays at 0.43 because `rusqlite_migration` 2.9.0 needs it. Move to 0.44 when that library does.
+- One writer thread, WAL, `foreign_keys = ON`, `secure_delete = ON`, and a truncating checkpoint after each clean-up. Use the local folder, not the roaming one.
+- Search is `LIKE` on `search_text`, with `%`, `_` and the escape character escaped. SQLite's full-text search misses two-character Chinese and Japanese words.
+- Back up the database before a migration.
+
+## Crash reports
+- Build a new event from `CrashReport`. Do not clean an existing one. No messages, breadcrumbs, paths, names or memory dumps.
+
+## Screens
+- The Mac permission step uses Apple's own words. Declining is a normal choice: text is copied and the user presses Cmd+V.
+- Neither answer about crash reports is selected in advance.
+- The text font covers Latin, Vietnamese and Cyrillic; the display font only Latin. Arabic, Persian and Hindi have their own fonts. Greek, Chinese, Japanese, Korean and the rest use the system's font.

@@ -1,0 +1,64 @@
+use loosetype_contracts::*;
+use tauri::{AppHandle, State};
+
+use crate::{Service, bar_window};
+
+/// One command for each method of `AppService`, with the same name.
+macro_rules! forward {
+    ($($name:ident($($arg:ident: $type:ty),*) -> $output:ty;)+) => {
+        $(
+            #[tauri::command(async)]
+            fn $name(service: State<'_, Service>, $($arg: $type),*) -> Result<$output> {
+                service.0.$name($($arg),*)
+            }
+        )+
+
+        pub fn all() -> tauri_specta::Commands<tauri::Wry> {
+            tauri_specta::collect_commands![place_bar, $($name),+]
+        }
+    };
+}
+
+forward! {
+    app_info() -> AppInfo;
+    settings() -> Settings;
+    change_setting(change: SettingChange) -> Settings;
+    bar_state() -> BarState;
+    start_dictation(press_to_stop: bool) -> ();
+    keep_listening() -> ();
+    stop_dictation() -> ();
+    cancel_dictation() -> ();
+    use_original(id: DictationId) -> ();
+    history(query: HistoryQuery) -> HistoryPage;
+    dictation(id: DictationId) -> Dictation;
+    copy_text(id: DictationId, version: TextVersion) -> ();
+    retry_dictation(id: DictationId) -> ();
+    delete_dictation(id: DictationId) -> ();
+    undo_delete(id: DictationId) -> ();
+    delete_history() -> ();
+    context_read(id: DictationId) -> Option<ContextResult>;
+    count_expired(retention_days: u16) -> u32;
+    dictionary() -> Vec<DictionaryEntry>;
+    add_word(draft: DictionaryDraft) -> DictionaryEntry;
+    change_word(id: i64, draft: DictionaryDraft) -> DictionaryEntry;
+    remove_word(id: i64) -> ();
+    packs() -> Vec<PackView>;
+    recommend_packs(languages: Vec<LanguageTag>) -> Vec<PackId>;
+    download_pack(id: PackId) -> ();
+    cancel_download(id: PackId) -> ();
+    import_pack() -> Option<PackId>;
+    remove_pack(id: PackId) -> ();
+    microphones() -> Vec<Device>;
+    permissions() -> Vec<PermissionStatus>;
+    request_permission(capability: Capability) -> ();
+    open_permission_settings(capability: Capability) -> ();
+    open_screen(screen: Screen) -> ();
+    sent_reports() -> Vec<SentReport>;
+    report_fault(fault: ScreenFault) -> ();
+}
+
+#[tauri::command(async)]
+fn place_bar(app: AppHandle, service: State<'_, Service>, placement: BarPlacement) -> Result<()> {
+    bar_window::place(&app, placement).map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
+    service.0.place_bar(placement)
+}

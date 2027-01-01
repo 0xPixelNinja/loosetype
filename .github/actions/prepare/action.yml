@@ -1,0 +1,20 @@
+name: prepare
+description: Installs the pinned tools and packages.
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: app/package.json
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26.15.1
+        cache: pnpm
+        cache-dependency-path: app/pnpm-lock.yaml
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+    - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2.91.15
+      with:
+        tool: just@1.60.0,cargo-deny@0.22.3,cargo-audit@0.23.0
+    - run: just install-ui fetch-libraries
+      shell: bash

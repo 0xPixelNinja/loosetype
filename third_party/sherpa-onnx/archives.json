@@ -1,0 +1,21 @@
+{
+  "version": "2.0.4",
+  "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download",
+  "archives": {
+    "linux-x64": {
+      "file": "sherpa-onnx-v2.0.4-linux-x64-static-lib.tar.bz2",
+      "bytes": 25417761,
+      "sha256": "26b2dcc7d07885bf3d0662c656bd6f8bdd24f83dad024fead68b1571aba052ed"
+    },
+    "darwin-arm64": {
+      "file": "sherpa-onnx-v2.0.4-osx-arm64-static-lib.tar.bz2",
+      "bytes": 23021987,
+      "sha256": "9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e"
+    },
+    "win32-x64": {
+      "file": "sherpa-onnx-v2.0.4-win-x64-static-MT-Release-lib.tar.bz2",
+      "bytes": 130405260,
+      "sha256": "e20324f24f74efd6977b7b17bd21f0304e019c49f57f03fc81b40302c29a2be3"
+    }
+  }
+}

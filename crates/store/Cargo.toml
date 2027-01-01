@@ -1,0 +1,25 @@
+[package]
+name = "loosetype-store"
+description = "History, dictionary and settings on disk."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Empty so far. Use `[lints] workspace = true` instead once there is code.
+[lints.cargo]
+unused_dependencies = "allow"
+
+[dependencies]
+loosetype-contracts.workspace = true
+rusqlite.workspace = true
+rusqlite_migration.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true
+tempfile.workspace = true

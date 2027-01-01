@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "pressed",
+    "id": "dictate",
+    "at_ms": 10
+  },
+  {
+    "kind": "released",
+    "id": "dictate",
+    "at_ms": 900
+  },
+  {
+    "kind": "lost",
+    "reason": "hook_removed"
+  }
+]

@@ -1,0 +1,22 @@
+[package]
+name = "loosetype-audio"
+description = "Microphone capture, devices, speech check and FLAC."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Empty so far. Use `[lints] workspace = true` instead once there is code.
+[lints.cargo]
+unused_dependencies = "allow"
+
+[dependencies]
+earshot.workspace = true
+flacenc.workspace = true
+handy-recorder.workspace = true
+loosetype-contracts.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

@@ -1,0 +1,37 @@
+@font-face {
+  font-family: "Sorts Display";
+  src: url("./fonts/stack-sans-notch.woff2") format("woff2");
+  font-weight: 200 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sorts Display Arabic";
+  src: url("./fonts/alexandria-arabic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+600-6FF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: "Sorts Text";
+  src: url("./fonts/wix-madefor-text.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sorts Text Arabic";
+  src: url("./fonts/vazirmatn-arabic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+600-6FF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: "Sorts Devanagari";
+  src: url("./fonts/noto-sans-devanagari.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+900-97F;
+}

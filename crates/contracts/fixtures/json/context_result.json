@@ -1,0 +1,18 @@
+[
+  {
+    "kind": "text",
+    "before": "Dear ",
+    "selected": "",
+    "after": ", thanks"
+  },
+  {
+    "kind": "skipped",
+    "reason": "password_field"
+  },
+  {
+    "kind": "unavailable"
+  },
+  {
+    "kind": "timed_out"
+  }
+]

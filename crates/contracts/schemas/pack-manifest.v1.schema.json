@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PackManifest",
+  "description": "The list of language packs that ships with the app. JSON, checked against\n`schemas/pack-manifest.v1.schema.json`.",
+  "type": "object",
+  "properties": {
+    "packs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Pack"
+      }
+    },
+    "revision": {
+      "description": "Goes up with every published list. An older list never replaces a newer one.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "revision",
+    "packs"
+  ],
+  "$defs": {
+    "Compression": {
+      "type": "string",
+      "enum": [
+        "none",
+        "gzip"
+      ]
+    },
+    "FileCheck": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sha256": {
+          "description": "64 lower-case hex digits.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "bytes",
+        "sha256"
+      ]
+    },
+    "Pack": {
+      "type": "object",
+      "properties": {
+        "credit": {
+          "description": "The credit line to show, when the licence asks for one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackFile"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/PackKind"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "licence": {
+          "description": "An SPDX expression.",
+          "type": "string"
+        },
+        "memory_mb": {
+          "description": "Peak memory while transcribing.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "min_engine_version": {
+          "type": "string"
+        },
+        "requires": {
+          "description": "Helper packs that must be installed too.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "engine",
+        "min_engine_version",
+        "languages",
+        "requires",
+        "files",
+        "memory_mb",
+        "licence"
+      ]
+    },
+    "PackFile": {
+      "type": "object",
+      "properties": {
+        "compression": {
+          "$ref": "#/$defs/Compression"
+        },
+        "download": {
+          "$ref": "#/$defs/FileCheck"
+        },
+        "installed": {
+          "$ref": "#/$defs/FileCheck"
+        },
+        "path": {
+          "description": "Relative, with forward slashes, inside the pack folder.",
+          "type": "string"
+        },
+        "role": {
+          "description": "What the file is to its engine, such as `model`, `tokens` or `vad`.",
+          "type": "string"
+        },
+        "urls": {
+          "description": "Tried in order. Each one names a fixed version, never a branch.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "path",
+        "urls",
+        "compression",
+        "download",
+        "installed"
+      ]
+    },
+    "PackKind": {
+      "oneOf": [
+        {
+          "description": "Turns speech into text.",
+          "type": "string",
+          "const": "speech"
+        },
+        {
+          "description": "Files that other packs share, such as voice detection. Never shown to the user.",
+          "type": "string",
+          "const": "helper"
+        }
+      ]
+    }
+  }
+}

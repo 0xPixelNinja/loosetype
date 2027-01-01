@@ -1,0 +1,2 @@
+#!/bin/sh
+exec node tools/checks/commits.mjs "$1"

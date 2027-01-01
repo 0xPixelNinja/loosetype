@@ -1,0 +1,25 @@
+[
+  {
+    "kind": "available"
+  },
+  {
+    "kind": "waiting"
+  },
+  {
+    "kind": "downloading",
+    "done_bytes": 10,
+    "total_bytes": 20
+  },
+  {
+    "kind": "checking"
+  },
+  {
+    "kind": "stopped",
+    "code": "offline",
+    "percent": 48
+  },
+  {
+    "kind": "installed",
+    "update_available": false
+  }
+]

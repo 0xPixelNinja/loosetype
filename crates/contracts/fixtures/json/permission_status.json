@@ -1,0 +1,23 @@
+[
+  {
+    "capability": "microphone",
+    "grant": {
+      "kind": "granted"
+    }
+  },
+  {
+    "capability": "send_paste",
+    "grant": {
+      "kind": "limited",
+      "apps": [
+        "org.example.mail"
+      ]
+    }
+  },
+  {
+    "capability": "read_context",
+    "grant": {
+      "kind": "denied"
+    }
+  }
+]

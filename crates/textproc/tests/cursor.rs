@@ -133,6 +133,8 @@ fn other_languages() {
         &[("Ich glaube,", "Dass es geht.", "", " dass es geht.")],
     );
     check("de", &[("Wir sehen", "Berge.", "", " Berge.")]);
+    // Before a noun the article keeps its capital: it cannot be told from a title.
+    check("de", &[("Wir sehen", "Die Berge.", "", " Die Berge.")]);
     check("ru", &[("Я думаю,", "Что да.", "", " что да.")]);
     check("fr", &[("Je pense", "Que oui.", "", " que oui.")]);
     check("tr", &[("Bence", "Bu iyi.", "", " Bu iyi.")]);
@@ -171,14 +173,19 @@ fn only_one_side_is_known() {
 }
 
 #[test]
-fn off_ignores_the_cursor() {
-    let options = CleanOptions {
-        language: LanguageTag::parse("en").unwrap(),
-        cleanup: Cleanup::Off,
-        dictionary: Vec::new(),
-        before: Some("we".into()),
-        after: Some("now".into()),
+fn off_adds_only_the_spaces() {
+    let off = |raw: &str, before: &str, after: &str| {
+        let options = CleanOptions {
+            language: LanguageTag::parse("en").unwrap(),
+            cleanup: Cleanup::Off,
+            dictionary: Vec::new(),
+            before: Some(before.into()),
+            after: Some(after.into()),
+        };
+        Processor.clean(&raw.into(), &options).into_inner()
     };
-    let text = Processor.clean(&"The end.".into(), &options);
-    assert_eq!(text.into_inner(), "The end.");
+    assert_eq!(off("The um end.", "we", " now"), " The um end.");
+    assert_eq!(off("The end.", "we ", "now"), "The end. ");
+    assert_eq!(off("The end.", "(", ")"), "The end.");
+    assert_eq!(off("", "we", "now"), "");
 }

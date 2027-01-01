@@ -29,9 +29,12 @@ impl TextProcessor for Processor {
     }
 
     fn clean(&self, raw: &Private<String>, options: &CleanOptions) -> Private<String> {
+        let before = options.before.as_ref().map(|text| text.expose().as_str());
+        let after = options.after.as_ref().map(|text| text.expose().as_str());
         let dictionary = Dictionary::new(&options.dictionary, &options.language);
         if options.cleanup == Cleanup::Off {
-            return Private::new(dictionary.apply(raw.expose()));
+            let text = dictionary.apply(raw.expose());
+            return Private::new(spaced(text, before, after));
         }
         let language = options.language.primary();
         let rules = light::Rules {
@@ -40,8 +43,6 @@ impl TextProcessor for Processor {
             french: language == "fr",
         };
         let spelled = dictionary.apply(&rules.apply(raw.expose()));
-        let before = options.before.as_ref().map(|text| text.expose().as_str());
-        let after = options.after.as_ref().map(|text| text.expose().as_str());
         let position = cursor::position(before, after);
         let terms = dictionary.term_spans(&spelled);
         let starts = position == Position::Start;
@@ -54,12 +55,17 @@ impl TextProcessor for Processor {
         {
             text.truncate(cursor::without_stop(&text).len());
         }
-        if before.is_some_and(|before| cursor::needs_space_before(before, &text, after)) {
-            text.insert(0, ' ');
-        }
-        if after.is_some_and(|after| cursor::needs_space_after(&text, before, after)) {
-            text.push(' ');
-        }
-        Private::new(text)
+        Private::new(spaced(text, before, after))
     }
+}
+
+/// Keeps the words apart from what is on each side, whatever the cleanup.
+fn spaced(mut text: String, before: Option<&str>, after: Option<&str>) -> String {
+    if before.is_some_and(|before| cursor::needs_space_before(before, &text, after)) {
+        text.insert(0, ' ');
+    }
+    if after.is_some_and(|after| cursor::needs_space_after(&text, before, after)) {
+        text.push(' ');
+    }
+    text
 }

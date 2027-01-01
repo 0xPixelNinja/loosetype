@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use loosetype_contracts::*;
 use loosetype_testkit::{MARKER, assert_unmarked};
@@ -99,4 +99,42 @@ fn nothing_is_set_aside_while_a_store_is_open_or_without_a_database() {
     assert_eq!(refused(dir.path()), ErrorCode::NotFound);
     let _store = open(dir.path());
     assert_eq!(refused(dir.path()), ErrorCode::Busy);
+}
+
+/// A folder with one copy, its log included, and the time it was set aside.
+fn with_copy(retention_days: u16) -> (tempfile::TempDir, SqliteStore, Vec<PathBuf>, i64) {
+    let dir = damaged_folder();
+    fs::write(dir.path().join(format!("{DATABASE}-wal")), MARKER).unwrap();
+    let made = SystemClock::default().now_ms();
+    let copy = SqliteStore::set_aside(dir.path()).unwrap();
+    let mut log = copy.clone().into_os_string();
+    log.push("-wal");
+    let store = open(dir.path());
+    let settings = Settings {
+        retention_days,
+        ..Settings::default()
+    };
+    store.save_settings(&settings).unwrap();
+    (dir, store, vec![copy, log.into()], made)
+}
+
+#[test]
+fn a_set_aside_copy_goes_after_the_retention_or_30_days() {
+    const DAY_MS: i64 = 86_400_000;
+    const MINUTE_MS: i64 = 60_000;
+    for (retention_days, kept_days) in [(7, 7), (365, 30)] {
+        let (_dir, store, copy, made) = with_copy(retention_days);
+        store.purge(made + kept_days * DAY_MS - MINUTE_MS).unwrap();
+        assert!(copy.iter().all(|file| file.exists()), "{retention_days}");
+        store.purge(made + kept_days * DAY_MS + MINUTE_MS).unwrap();
+        assert!(!copy.iter().any(|file| file.exists()), "{retention_days}");
+    }
+}
+
+#[test]
+fn keeping_nothing_removes_a_set_aside_copy_at_the_next_purge() {
+    let (_dir, store, copy, made) = with_copy(0);
+    // Even when the clock was set back since.
+    store.purge(made - 60_000).unwrap();
+    assert!(!copy.iter().any(|file| file.exists()));
 }

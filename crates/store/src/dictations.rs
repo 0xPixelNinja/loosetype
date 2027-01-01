@@ -399,6 +399,7 @@ impl Db {
     pub fn purge(&self, now: i64) -> Result<u32> {
         let erased = self.erase_expired(now)?;
         self.clean_up()?;
+        self.expire_set_aside(now)?;
         Ok(erased)
     }
 

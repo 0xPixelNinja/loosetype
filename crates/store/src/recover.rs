@@ -17,6 +17,9 @@ const SET_ASIDE: &str = "loosetype-damaged-";
 /// that has no row is one that was erased.
 const ADOPT: &str = "loosetype.adopt";
 const WAV_HEADER: usize = 44;
+/// A copy goes after the user's retention, and after this long at the latest.
+const MAX_SET_ASIDE_DAYS: u16 = 30;
+const DAY_MS: i64 = 86_400_000;
 
 pub(crate) fn set_aside(dir: &Path) -> Result<PathBuf> {
     let _lock = lock(dir)?;
@@ -65,13 +68,45 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 impl Db {
     /// A database that was set aside holds text, so erasing everything takes it too.
     pub fn remove_set_aside(&self) -> Result<()> {
-        for entry in fs::read_dir(&self.dir).map_err(files::error)? {
-            let entry = entry.map_err(files::error)?;
-            if entry.file_name().to_string_lossy().starts_with(SET_ASIDE) {
-                files::remove(&entry.path())?;
+        for (path, _) in self.set_aside_files()? {
+            files::remove(&path)?;
+        }
+        Ok(())
+    }
+
+    pub fn expire_set_aside(&self, now: i64) -> Result<()> {
+        let days = self.settings()?.retention_days.min(MAX_SET_ASIDE_DAYS);
+        let latest = now.saturating_sub(i64::from(days) * DAY_MS);
+        for (path, name) in self.set_aside_files()? {
+            if days == 0 || self.set_aside_at(&name)?.is_some_and(|at| at <= latest) {
+                files::remove(&path)?;
             }
         }
         Ok(())
+    }
+
+    /// Each file of every copy, with what follows the prefix in its name.
+    fn set_aside_files(&self) -> Result<Vec<(PathBuf, String)>> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(&self.dir).map_err(files::error)? {
+            let entry = entry.map_err(files::error)?;
+            if let Some(name) = entry.file_name().to_string_lossy().strip_prefix(SET_ASIDE) {
+                found.push((entry.path(), name.to_owned()));
+            }
+        }
+        Ok(found)
+    }
+
+    /// When a copy was made, from the date in its name.
+    fn set_aside_at(&self, name: &str) -> Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT 1000 * unixepoch(substr(?1, 1, 10) || ' ' || substr(?1, 12, 2) || ':'
+                     || substr(?1, 14, 2) || ':' || substr(?1, 16, 2))",
+                [name],
+                |row| row.get(0),
+            )
+            .map_err(sql)
     }
 
     pub fn adopt_after_set_aside(&mut self) -> Result<()> {

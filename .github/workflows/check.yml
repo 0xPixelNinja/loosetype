@@ -28,7 +28,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Windows and Mac minutes cost more: on a pull request they run only when they can matter.
+      # Few Windows and Mac machines run at once: on a pull request they start only when they can matter.
       - id: changed
         env:
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}

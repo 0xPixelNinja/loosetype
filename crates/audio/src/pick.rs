@@ -24,7 +24,8 @@ const VIRTUAL: [&str; 17] = [
 ];
 
 /// The chosen microphone, or else the default. On its own it never takes a virtual
-/// device that is not the default, nor the built-in microphone under a closed lid.
+/// device that is not the default, and the built-in microphone under a closed lid only
+/// when there is no other.
 /// A Bluetooth default gives way to a built-in microphone, because opening a headset's
 /// microphone lowers its sound quality.
 pub fn pick<'a>(
@@ -40,7 +41,8 @@ pub fn pick<'a>(
             let default = devices
                 .iter()
                 .find(|d| d.is_default && usable(d))
-                .or_else(|| devices.iter().filter(usable).min_by_key(|d| d.is_bluetooth));
+                .or_else(|| devices.iter().filter(usable).min_by_key(|d| d.is_bluetooth))
+                .or_else(|| devices.iter().find(|d| d.is_built_in));
             default
                 .filter(|d| d.is_bluetooth)
                 .and_then(|_| {
@@ -96,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn leaves_the_built_in_microphone_alone_under_a_closed_lid() {
+    fn takes_the_built_in_microphone_under_a_closed_lid_only_if_it_is_the_last() {
         let headset = device("Headset", true, true, false);
         let built_in = device("Built-in", false, false, true);
         let devices = [headset, built_in.clone()];
@@ -109,6 +111,9 @@ mod tests {
         };
         let with_usb = [default_built_in.clone(), device("USB", false, false, false)];
         assert_eq!(picked(&with_usb, true).as_deref(), Some("USB"));
-        assert_eq!(picked(&[default_built_in], true), None);
+        assert_eq!(
+            picked(&[default_built_in], true).as_deref(),
+            Some("Built-in")
+        );
     }
 }

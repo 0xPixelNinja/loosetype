@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/dkaraush/tinyasr",
+  "commit": "82df8aaa266baacd80f54f80459028dd24e55b31",
+  "licence": "Apache-2.0",
+  "kept": [
+    "Cargo.toml",
+    "LICENSE",
+    "src"
+  ],
+  "changes": "none",
+  "sha256": "61d446a809009f4d7194be172d393961606437c666bf57c84605d9f5fb874f55"
+}

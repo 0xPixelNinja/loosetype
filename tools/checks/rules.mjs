@@ -103,17 +103,14 @@ export function sideProblems({ path, bytes }) {
     );
 }
 
-const TINYASR =
-  "git+https://github.com/dkaraush/tinyasr?rev=82df8aaa266baacd80f54f80459028dd24e55b31#82df8aaa266baacd80f54f80459028dd24e55b31";
-
 export function pinProblems({ path, bytes }) {
   const text = bytes.toString("utf8");
   if (path === "Cargo.lock") {
     return text
       .split("[[package]]")
       .filter((entry) => /^name = "tinyasr/m.test(entry))
-      .filter((entry) => !entry.includes(`source = "${TINYASR}"`))
-      .map(() => "Cargo.lock: tinyasr must come from the pinned commit, never from crates.io");
+      .filter((entry) => entry.includes("source = "))
+      .map(() => "Cargo.lock: tinyasr must be our copy in third_party, never crates.io");
   }
   if (path.startsWith(".github/")) {
     return [...text.matchAll(/uses:\s*(\S+)/g)]
@@ -127,4 +124,21 @@ export function pinProblems({ path, bytes }) {
       .map(([name, version]) => `${path}: ${name} ${version} is not an exact version`);
   }
   return [];
+}
+
+/** What an empty part holds: its description, a system condition and an empty `main`. */
+const EMPTY_LINE = /^(\/\/!.*|#!\[cfg\(.*\)\]|fn main\(\) \{\}|)$/;
+const isEmptyPart = (source) => source.split("\n").every((line) => EMPTY_LINE.test(line));
+
+/** A part that has code must use the shared lints, which refuse unused dependencies. */
+export function lintProblems({ path, bytes }, _index, files) {
+  const part = path.match(/^((?:crates|workers|tools)\/[^/]+|app\/src-tauri)\/Cargo\.toml$/)?.[1];
+  if (!part || /^\[lints\]\r?\nworkspace = true$/m.test(bytes.toString("utf8"))) return [];
+  const filled = files.some(
+    (file) =>
+      file.path.startsWith(`${part}/`) &&
+      file.path.endsWith(".rs") &&
+      !isEmptyPart(file.bytes.toString("utf8")),
+  );
+  return filled ? [`${path}: has code, so its lints must be "workspace = true"`] : [];
 }

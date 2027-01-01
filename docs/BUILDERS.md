@@ -3,10 +3,10 @@
 Read [CONTRIBUTING.md](../CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md) and the notes on your part in [PARTS.md](PARTS.md).
 
 ## Start
-Needs Rust (rustup), Node 24 or newer, pnpm, [`just`](https://just.systems) and, on Linux, the [Tauri packages](https://v2.tauri.app/start/prerequisites/) and `libasound2-dev`. The first build fetches the TinyASR repository, about 3 GB.
+Needs Rust (rustup), Node 24 or newer, pnpm, [`just`](https://just.systems) and, on Linux, the [Tauri packages](https://v2.tauri.app/start/prerequisites/) and `libasound2-dev`. Run `just setup` before the first build: the sherpa engine needs libraries that it downloads and checks (25 MB on Linux, 130 MB on Windows).
 
 ```
-just setup      # once per clone: packages, check tools, commit hooks
+just setup      # once per clone: packages, libraries, check tools, commit hooks
 just check      # everything a pull request must pass
 just ui         # the screens in a browser, on fake data
 just app        # the real windows, on fake data
@@ -26,7 +26,7 @@ One owner per folder. Edit only yours.
 
 | Owner | Folders |
 |---|---|
-| Lead | root files, both lock files, every `Cargo.toml`, `app/package.json`, `crates/contracts`, `crates/testkit`, `app/src-tauri`, `app/ui/api`, `app/ui/main`, `app/ui/generated` |
+| Lead | root files, both lock files, `third_party`, every `Cargo.toml` (two exceptions under Rules), `app/package.json`, `crates/contracts`, `crates/testkit`, `app/src-tauri`, `app/ui/api`, `app/ui/main`, `app/ui/generated` |
 | One builder each | every other folder in `crates/` and `workers/` |
 | Components | `app/ui/kit`, `app/ui/i18n` |
 | One builder each | `app/ui/setup`, `history`, `dictionary`, `packs`, `settings`, `bar`, each with its `locales/` |
@@ -34,7 +34,8 @@ One owner per folder. Edit only yours.
 
 ## Rules
 1. Depend on `contracts` only, never on another part. Test with `testkit`; build what it fakes.
-2. **Need a library?** Ask the lead with its name, version, licence and why. The crates your part is expected to need are already in your `Cargo.toml`. Tell the lead which ones you did not use.
+2. **Need a library?** Ask the lead with its name, version, licence and why. The crates your part is expected to need are already in your `Cargo.toml`.
+   You may change two things in that file yourself: the `[lints]` block, and removing crates you do not use.
 3. **Need a contract change?** Ask the lead with the smallest change that works. Do not work around a contract.
 4. User text stays in `Private<T>`. Call `expose()` only where the text is used. Each part gets a test with `testkit::MARKER` in all user text that checks logs, errors and files (see `crates/testkit/tests/marker.rs`).
 5. A new `Store` passes `testkit::conformance::store`.
@@ -44,4 +45,6 @@ One owner per folder. Edit only yours.
 9. Colours and fonts come from `app/ui/kit/tokens.css`.
 
 ## Done
-`just check` passes, the part has its own tests, and the pull request says what was tried on a real machine and what was not.
+- `just check` passes and the part has its own tests.
+- Unused-dependency errors are on. Empty parts have them off. With your first code, replace the `[lints.cargo]` block in your `Cargo.toml` with `[lints]` and `workspace = true`, then remove what you do not use. The checks fail for a part that has code and still has them off.
+- The pull request says what was tried on a real machine and what was not.

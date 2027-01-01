@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   commitProblems,
+  lintProblems,
   logProblems,
   pinProblems,
   secretProblems,
@@ -68,4 +69,16 @@ test("pinned versions", () => {
   fails(pinProblems, ".github/workflows/a.yml", "- uses: actions/checkout@v7");
   passes(pinProblems, ".github/workflows/a.yml", `- uses: actions/checkout@${"a".repeat(40)}`);
   fails(pinProblems, "app/package.json", '{"dependencies":{"react":"^19.0.0"}}');
+});
+
+test("a filled part uses the shared lints", () => {
+  const check = (lints, source) => {
+    const files = [file("crates/a/Cargo.toml", lints), file("crates/a/src/lib.rs", source)];
+    return files.flatMap(lintProblems).length;
+  };
+  const own = '[lints.cargo]\nunused_dependencies = "allow"\n';
+  const empty = "//! A part.\n#![cfg(windows)]\n";
+  assert.equal(check(own, empty), 0);
+  assert.equal(check(own, `${empty}pub fn run() {}\n`), 1);
+  assert.equal(check("[lints]\nworkspace = true\n", "pub fn run() {}"), 0);
 });

@@ -16,5 +16,5 @@ runs:
     - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2.91.15
       with:
         tool: just@1.60.0,cargo-deny@0.22.3,cargo-audit@0.23.0
-    - run: just install-ui
+    - run: just install-ui fetch-libraries
       shell: bash

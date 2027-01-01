@@ -37,9 +37,8 @@ deny = [
     { crate = "tauri-plugin-sentry", reason = "sends browser events past our filter" },
 ]
 
-# `tools/checks/pins.mjs` also refuses tinyasr from crates.io, which has the same version number.
+# tinyasr 0.1.0 on crates.io is GPL. Our copy has the same number, so this cannot name it;
+# `tools/checks/repository.mjs` refuses the one from crates.io.
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-required-git-spec = "rev"
-allow-git = ["https://github.com/dkaraush/tinyasr"]

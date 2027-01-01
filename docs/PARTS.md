@@ -43,7 +43,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - `contracts::protocol` has the rules, `crates/contracts/fixtures/protocol` has byte examples and `testkit::EngineFault` every failure.
 - Keep the audio until the result is saved. Read stderr all the time, or a talkative engine blocks. Do not store it.
 - TinyASR: use the Rust interface. Add 0.5 s of silence at both ends, since speech at the first sample can give empty text. One language for each recognition.
-- sherpa: see `THIRD_PARTY.md` about its downloaded libraries.
+- sherpa: the pinned Windows library uses the static C runtime, so that program needs `-C target-feature=+crt-static`. Only Linux x64, Windows x64 and Mac arm64 are pinned.
 
 ## Packs
 - Download to `*.part` and resume with `Range`. Check size and hash, unpack with a size limit, check again, then rename. A server may ignore `Range` and send everything.

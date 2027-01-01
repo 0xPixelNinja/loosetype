@@ -5,12 +5,12 @@ default:
     @just --list
 
 # Install what the checks need and turn on the commit hooks. Run once per clone.
-setup: install-ui
+setup: install-ui fetch-libraries
     cargo install --locked cargo-deny@0.22.3 cargo-audit@0.23.0
     git config core.hooksPath tools/hooks
 
 # Everything a pull request must pass.
-check: check-repository lint-ui test-ui build-ui lint-rust test-rust deny audit
+check: check-repository fetch-libraries lint-ui test-ui build-ui lint-rust test-rust deny audit
 
 # Rewrite the generated types, schemas and example files after a contract change.
 generate $UPDATE_FIXTURES="1":
@@ -19,7 +19,7 @@ generate $UPDATE_FIXTURES="1":
 # Format everything.
 [working-directory: 'app']
 format:
-    cargo fmt --all
+    cargo fmt
     pnpm format
 
 # Secrets, private text in logs, left and right in CSS, pinned versions.
@@ -31,8 +31,12 @@ check-repository:
 check-commits range="main..HEAD":
     node tools/checks/commits.mjs {{ range }}
 
+# Ready-made libraries for the sherpa engine, checked by hash.
+fetch-libraries:
+    node tools/vendor/sherpa.mjs
+
 lint-rust:
-    cargo fmt --all --check
+    cargo fmt --check
     cargo clippy --locked --workspace --all-targets -- -D warnings
 
 test-rust:

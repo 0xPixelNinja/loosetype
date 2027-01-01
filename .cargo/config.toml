@@ -2,3 +2,8 @@
 # leaves `cargo check` and clippy working.
 [target.x86_64-pc-windows-gnu]
 linker = "build-windows-programs-on-windows-with-msvc"
+
+# The sherpa-onnx build takes its libraries only from here. `just setup` fills it after checking
+# the hashes in `third_party/sherpa-onnx/archives.json`.
+[env]
+SHERPA_ONNX_ARCHIVE_DIR = { value = "third_party/sherpa-onnx/archives", relative = true, force = true }

@@ -1,33 +1,18 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "workers/*", "app/src-tauri", "tools/manifest"]
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.101"
+license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
-loosetype-audio = { path = "crates/audio" }
-loosetype-context-mac = { path = "crates/context-mac" }
-loosetype-context-win = { path = "crates/context-win" }
 loosetype-contracts = { path = "crates/contracts" }
-loosetype-deliver-mac = { path = "crates/deliver-mac" }
-loosetype-deliver-win = { path = "crates/deliver-win" }
-loosetype-engine-host = { path = "crates/engine-host" }
-loosetype-hotkeys-mac = { path = "crates/hotkeys-mac" }
-loosetype-hotkeys-win = { path = "crates/hotkeys-win" }
-loosetype-overlay-mac = { path = "crates/overlay-mac" }
-loosetype-overlay-win = { path = "crates/overlay-win" }
-loosetype-packs = { path = "crates/packs" }
-loosetype-permissions-mac = { path = "crates/permissions-mac" }
-loosetype-permissions-win = { path = "crates/permissions-win" }
-loosetype-report = { path = "crates/report" }
-loosetype-session = { path = "crates/session" }
-loosetype-store = { path = "crates/store" }
 loosetype-testkit = { path = "crates/testkit" }
-loosetype-textproc = { path = "crates/textproc" }
 
 crossbeam-channel = "0.5.17"
 earshot = "2.1.0"
@@ -62,18 +47,15 @@ tauri-build = "2.8.1"
 tauri-nspanel = "=2.1.3"
 tauri-specta = { version = "=2.0.0", features = ["derive", "typescript"] }
 tempfile = "3.27.0"
-tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "82df8aaa266baacd80f54f80459028dd24e55b31" }
+tinyasr = { path = "third_party/tinyasr" }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
 unicode-normalization = "0.1.26"
 uuid = { version = "1.30.1", features = ["v7"] }
 windows = "0.101.0"
 
-# Declared up front so that builders never touch the lock file at the same time. The lead removes
-# these two lines, and whatever is still unused, when the parts are finished.
 [workspace.lints.cargo]
-unused_dependencies = "allow"
-unused_workspace_dependencies = "allow"
+unused_dependencies = "deny"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -94,6 +76,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Too slow to test without this.
+[profile.dev.package.tinyasr]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

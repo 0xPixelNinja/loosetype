@@ -4,16 +4,16 @@ description = "Permission checks on macOS."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
-[lints]
-workspace = true
-
-[dependencies]
-loosetype-contracts.workspace = true
-tracing.workspace = true
+# Empty so far. Use `[lints] workspace = true` instead once there is code.
+[lints.cargo]
+unused_dependencies = "allow"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+loosetype-contracts.workspace = true
+tracing.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-application-services.workspace = true
@@ -22,5 +22,5 @@ objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
 objc2-foundation.workspace = true
 
-[dev-dependencies]
+[target.'cfg(target_os = "macos")'.dev-dependencies]
 loosetype-testkit.workspace = true

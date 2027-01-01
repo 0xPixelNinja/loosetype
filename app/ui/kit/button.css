@@ -78,13 +78,12 @@
   color: var(--soft);
 }
 
-.k-icon-button[data-hovered] {
+.k-icon-button:not(.k-icon-button-big):is([data-hovered], [aria-expanded="true"]) {
   background: var(--tint2);
   color: var(--ink);
 }
 
-.k-icon-button-big,
-.k-icon-button-big[data-hovered] {
+.k-icon-button-big {
   inline-size: 44px;
   block-size: 44px;
   color: var(--act-ink);

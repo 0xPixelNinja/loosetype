@@ -1,5 +1,5 @@
 import "./dialog.css";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Dialog as AriaDialog } from "react-aria-components/Dialog";
 import { Heading } from "react-aria-components/Heading";
 import { Modal, ModalOverlay } from "react-aria-components/Modal";
@@ -18,24 +18,43 @@ export type DialogProps = {
   isQuestion?: boolean;
 };
 
-export function Dialog({ title, isOpen, onClose, children, actions, isQuestion }: DialogProps) {
+type FrameProps = Omit<DialogProps, "actions" | "isQuestion"> & {
+  role?: "dialog" | "alertdialog";
+  /** A press outside closes it. */
+  closesOutside?: boolean;
+};
+
+function DialogFrame(props: FrameProps) {
+  const { title, isOpen, onClose, children, role = "dialog", closesOutside = false } = props;
   return (
     <ModalOverlay
       className="k-dialog-back"
       isOpen={isOpen}
-      isDismissable={!isQuestion}
+      isDismissable={closesOutside}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
       <Modal className="k-dialog">
-        <AriaDialog role={isQuestion ? "alertdialog" : "dialog"}>
+        <AriaDialog role={role}>
           <Heading slot="title">{title}</Heading>
-          <div className="k-dialog-text">{children}</div>
-          <div className="k-dialog-actions">{actions}</div>
+          {children}
         </AriaDialog>
       </Modal>
     </ModalOverlay>
+  );
+}
+
+export function Dialog({ children, actions, isQuestion = false, ...frame }: DialogProps) {
+  return (
+    <DialogFrame
+      {...frame}
+      role={isQuestion ? "alertdialog" : "dialog"}
+      closesOutside={!isQuestion}
+    >
+      <div className="k-dialog-text">{children}</div>
+      <div className="k-dialog-actions">{actions}</div>
+    </DialogFrame>
   );
 }
 
@@ -73,5 +92,62 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         </>
       }
     />
+  );
+}
+
+export type FormDialogProps = {
+  title: string;
+  isOpen: boolean;
+  /** Called by Escape and Cancel. A press outside does nothing, so no input is lost by accident. */
+  onClose: () => void;
+  /** The fields. The first one gets the focus. */
+  children: ReactNode;
+  /** Names the action: `Add word`. */
+  submit: string;
+  /** Called by the button and by Enter. Close the dialog when it worked. */
+  onSubmit: () => void;
+  /** Something required is missing, or the last press is still being worked on. */
+  isBlocked?: boolean;
+  /** Why it did not work, when that belongs to no single field. */
+  error?: string | undefined;
+};
+
+export function FormDialog({ title, isOpen, onClose, ...form }: FormDialogProps) {
+  return (
+    <DialogFrame title={title} isOpen={isOpen} onClose={onClose}>
+      <DialogForm {...form} onClose={onClose} />
+    </DialogFrame>
+  );
+}
+
+function DialogForm(props: Omit<FormDialogProps, "title" | "isOpen">) {
+  const { children, submit, onSubmit, onClose, isBlocked = false, error } = props;
+  const { t } = useTranslation("kit");
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+  }, []);
+  return (
+    <form
+      ref={form}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isBlocked) onSubmit();
+      }}
+    >
+      <div className="k-dialog-fields">{children}</div>
+      <p className="k-dialog-error" role="alert">
+        {error}
+      </p>
+      <div className="k-dialog-actions">
+        <Button look="quiet" onPress={onClose}>
+          {t("cancel")}
+        </Button>
+        <Button type="submit" isBlocked={isBlocked}>
+          {submit}
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -56,14 +56,6 @@
 .k-select-list {
   inline-size: var(--trigger-width);
   max-inline-size: calc(100vw - 24px);
-  overflow: auto;
-  border: 1.5px solid var(--ink);
-  background: var(--bg);
-  color: var(--ink);
-}
-
-.k-select-list [role="listbox"] {
-  outline: none;
 }
 
 .k-select-option {

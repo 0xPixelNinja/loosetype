@@ -20,6 +20,7 @@ const PATHS = {
   back: "M12.5 4.5L7 10l5.5 5.5",
   next: "M7.5 4.5L13 10l-5.5 5.5",
   down: "M4.5 7.5L10 13l5.5-5.5",
+  more: "M2.5 8.5h3v3h-3zM8.5 8.5h3v3h-3zM14.5 8.5h3v3h-3z",
   edit: "M4 16l.8-3.8L13.5 3.5l3 3-8.7 8.7z",
 } as const;
 
@@ -27,7 +28,7 @@ export type IconName = keyof typeof PATHS;
 
 export const iconNames = Object.keys(PATHS) as IconName[];
 
-const SOLID = new Set<IconName>(["play", "pause"]);
+const SOLID = new Set<IconName>(["play", "pause", "more"]);
 const MIRRORED = new Set<IconName>(["back", "next"]);
 
 /** Decoration only. The control around it carries the name. */

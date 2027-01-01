@@ -49,6 +49,20 @@
   display: none;
 }
 
+.k-dialog-fields {
+  display: grid;
+  gap: 16px;
+  margin-block-start: 20px;
+}
+
+.k-dialog-error {
+  font-weight: 600;
+}
+
+.k-dialog-error:not(:empty) {
+  margin-block-start: 16px;
+}
+
 .k-dialog-actions {
   display: flex;
   flex-wrap: wrap;

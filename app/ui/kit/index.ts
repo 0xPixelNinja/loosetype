@@ -8,7 +8,14 @@ export {
 } from "./block";
 export { Button, type ButtonProps, IconButton, type IconButtonProps } from "./button";
 export { Checkbox, type CheckboxProps } from "./checkbox";
-export { ConfirmDialog, type ConfirmDialogProps, Dialog, type DialogProps } from "./dialog";
+export {
+  ConfirmDialog,
+  type ConfirmDialogProps,
+  Dialog,
+  type DialogProps,
+  FormDialog,
+  type FormDialogProps,
+} from "./dialog";
 export { SearchField, type SearchFieldProps, TextField, type TextFieldProps } from "./field";
 export {
   Actions,
@@ -24,6 +31,7 @@ export { Icon, type IconName } from "./icon";
 export { KeyCap, pasteShortcut, useShortcutName } from "./key-cap";
 export { Link } from "./link";
 export { Logo } from "./logo";
+export { Menu, type MenuItem, type MenuProps } from "./menu";
 export { Messages, showMessage } from "./messages";
 export {
   PickList,
@@ -32,6 +40,7 @@ export {
   type PickRowProps,
   PickSection,
 } from "./pick-list";
+export { Popover, type PopoverProps } from "./popover";
 export { Progress, type ProgressProps } from "./progress";
 export { type RadioCard, RadioCards, type RadioCardsProps } from "./radio-cards";
 export {
@@ -52,3 +61,4 @@ export { Stepper, type StepperProps } from "./stepper";
 export { type Step, Steps, type StepsProps } from "./steps";
 export { Switch, type SwitchProps } from "./switch";
 export { Table, type TableColumn, type TableProps } from "./table";
+export { Tooltip, type TooltipProps } from "./tooltip";

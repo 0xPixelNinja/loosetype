@@ -11,9 +11,13 @@ import {
   AppFrame,
   Button,
   ConfirmDialog,
+  FormDialog,
+  IconButton,
+  Menu,
   PickList,
   PickRow,
   PickSection,
+  Popover,
   RadioCards,
   SearchField,
   Segments,
@@ -65,6 +69,57 @@ function Question({ onConfirm }: { onConfirm: () => void }) {
         onClose={() => setOpen(false)}
         onConfirm={onConfirm}
       />
+    </>
+  );
+}
+
+function Row({ onRemove }: { onRemove: () => void }) {
+  const [isAsking, setAsking] = useState(false);
+  return (
+    <>
+      <Menu
+        label="More for Priya"
+        items={[
+          { id: "retry", label: "Try again", isDisabled: true, onAction: onRemove },
+          { id: "copy", label: "Copy text", onAction: () => {} },
+          {
+            id: "remove",
+            label: "Delete",
+            isDestructive: true,
+            onAction: () => setAsking(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        title="Delete Priya?"
+        confirm="Delete"
+        isOpen={isAsking}
+        onClose={() => setAsking(false)}
+        onConfirm={onRemove}
+      />
+    </>
+  );
+}
+
+function AddWord({ onAdd }: { onAdd: (word: string) => void }) {
+  const [isOpen, setOpen] = useState(false);
+  const [word, setWord] = useState("");
+  return (
+    <>
+      <Button onPress={() => setOpen(true)}>New word</Button>
+      <FormDialog
+        title="New word"
+        submit="Add word"
+        isOpen={isOpen}
+        onClose={() => setOpen(false)}
+        isBlocked={!word}
+        onSubmit={() => {
+          onAdd(word);
+          setOpen(false);
+        }}
+      >
+        <TextField label="Word" value={word} onChange={setWord} />
+      </FormDialog>
     </>
   );
 }
@@ -290,3 +345,73 @@ test.each([
     expect(container.textContent).toBe(name);
   },
 );
+
+test("a menu is used with the keyboard and a question after it gives the focus back", async () => {
+  const remove = vi.fn();
+  show(<Row onRemove={remove} />);
+  await userEvent.tab();
+  const more = screen.getByRole("button", { name: "More for Priya" });
+  expect(document.activeElement).toBe(more);
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByRole("menu", { name: "More for Priya" })).toBeTruthy();
+  expect(document.activeElement?.textContent).toBe("Copy text");
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(screen.getByRole("alertdialog", { name: "Delete Priya?" })).toBeTruthy();
+  await userEvent.keyboard("{Escape}");
+  expect(remove).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(document.activeElement).toBe(more));
+});
+
+test("a popover opens next to its button and Escape closes it", async () => {
+  show(
+    <Popover label="What is kept" trigger={<Button look="link">What is kept?</Button>}>
+      Text and audio.
+    </Popover>,
+  );
+  const button = screen.getByRole("button", { name: "What is kept?" });
+  await userEvent.click(button);
+  expect(screen.getByRole("dialog", { name: "What is kept" }).textContent).toBe("Text and audio.");
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(button));
+});
+
+test("an icon button shows its name on keyboard focus and is not read twice", async () => {
+  show(<IconButton icon="trash" label="Delete" />);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await userEvent.tab();
+  expect((await screen.findByRole("tooltip")).textContent).toBe("Delete");
+  const button = screen.getByRole("button", { name: "Delete" });
+  expect(button.getAttribute("aria-describedby")).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
+test("a form dialog starts in its first field and Enter sends it", async () => {
+  const add = vi.fn();
+  show(<AddWord onAdd={add} />);
+  const opener = screen.getByRole("button", { name: "New word" });
+  await userEvent.click(opener);
+  const field = screen.getByRole("textbox", { name: "Word" });
+  expect(document.activeElement).toBe(field);
+  await userEvent.keyboard("{Enter}");
+  expect(add).not.toHaveBeenCalled();
+  await userEvent.keyboard("Priya{Enter}");
+  expect(add).toHaveBeenCalledWith("Priya");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+});
+
+test("a press outside keeps the input of a form dialog, Escape closes it", async () => {
+  show(<AddWord onAdd={() => {}} />);
+  await userEvent.click(screen.getByRole("button", { name: "New word" }));
+  await userEvent.keyboard("Priya");
+  const back = document.querySelector(".k-dialog-back");
+  if (back) await userEvent.click(back);
+  const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Word" });
+  expect(field.value).toBe("Priya");
+  await vi.waitFor(() => expect(document.activeElement).toBe(field));
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

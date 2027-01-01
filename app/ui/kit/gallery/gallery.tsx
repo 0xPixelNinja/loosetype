@@ -11,6 +11,7 @@ import {
   ConfirmDialog,
   EmptyState,
   FactList,
+  FormDialog,
   Icon,
   IconButton,
   ItemList,
@@ -19,12 +20,14 @@ import {
   LanguageBlock,
   LetterBlock,
   Link,
+  Menu,
   Notice,
   Page,
   PageHeader,
   PickList,
   PickRow,
   PickSection,
+  Popover,
   Progress,
   RadioCards,
   SearchField,
@@ -43,6 +46,7 @@ import {
   showMessage,
   Table,
   TextField,
+  Tooltip,
   useShortcutName,
 } from "..";
 import { iconNames } from "../icon";
@@ -267,6 +271,63 @@ function Buttons() {
   );
 }
 
+function Overlays() {
+  const texts = textsFor(useTranslation().i18n.language);
+  const [isAdding, setAdding] = useState(false);
+  const [word, setWord] = useState("");
+  const [sounds, setSounds] = useState("");
+  const isKnown = word.trim().toLowerCase() === "priya";
+  const items = [
+    { id: "copy", label: texts.copy, icon: "copy", onAction: () => showMessage(texts.copied) },
+    { id: "retry", label: texts.retry, isDisabled: true, icon: "history", onAction: () => {} },
+    {
+      id: "remove",
+      label: texts.remove,
+      icon: "trash",
+      isDestructive: true,
+      onAction: () => showMessage(texts.deleted, () => {}),
+    },
+  ] as const;
+  return (
+    <Block>
+      <Actions>
+        <Menu label={texts.more} items={items} />
+        <Menu label={texts.more} items={items} isDisabled />
+        <Popover label={texts.keep} trigger={<Button look="link">{texts.keep}</Button>}>
+          {texts.keep_more}
+        </Popover>
+        <Tooltip text={texts.clean_more}>
+          <Button small look="quiet">
+            {texts.clean}
+          </Button>
+        </Tooltip>
+        <Button icon="plus" onPress={() => setAdding(true)}>
+          {texts.add}
+        </Button>
+      </Actions>
+      <FormDialog
+        title={texts.add}
+        isOpen={isAdding}
+        onClose={() => setAdding(false)}
+        submit={texts.add}
+        isBlocked={!word.trim() || isKnown}
+        onSubmit={() => {
+          setAdding(false);
+          showMessage(word);
+        }}
+      >
+        <TextField
+          label={texts.word}
+          value={word}
+          onChange={setWord}
+          error={isKnown && texts.repeated}
+        />
+        <TextField label={texts.sounds} value={sounds} onChange={setSounds} />
+      </FormDialog>
+    </Block>
+  );
+}
+
 function Rows() {
   const texts = textsFor(useTranslation().i18n.language);
   const format = useFormat();
@@ -475,6 +536,7 @@ export function Gallery() {
       <Page>
         <PageHeader title={texts[screen]}>{texts.lead}</PageHeader>
         <Buttons />
+        <Overlays />
         <Fields />
         <Controls />
         <Choices />

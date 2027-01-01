@@ -5,6 +5,7 @@ import {
   type ButtonProps as AriaButtonProps,
 } from "react-aria-components/Button";
 import { Icon, type IconName } from "./icon";
+import { Tooltip } from "./tooltip";
 
 type Shared = Omit<AriaButtonProps, "children" | "className" | "style" | "isPending"> & {
   ref?: Ref<HTMLButtonElement>;
@@ -45,14 +46,19 @@ export type IconButtonProps = Shared & {
   big?: boolean;
 };
 
+/** Shows its label as a tooltip. */
 export function IconButton({ icon, label, big, ...props }: IconButtonProps) {
   return (
-    <AriaButton
-      {...blocked(props)}
-      aria-label={label}
-      className={`k-icon-button${big ? " k-icon-button-big" : ""}`}
-    >
-      <Icon name={icon} />
-    </AriaButton>
+    <Tooltip text={label}>
+      <AriaButton
+        {...blocked(props)}
+        aria-label={label}
+        className={`k-icon-button${big ? " k-icon-button-big" : ""}`}
+        /* The tooltip repeats the name. As a description it would be read twice. */
+        render={(button) => <button {...button} aria-describedby={props["aria-describedby"]} />}
+      >
+        <Icon name={icon} />
+      </AriaButton>
+    </Tooltip>
   );
 }

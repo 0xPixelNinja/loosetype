@@ -1,0 +1,43 @@
+# build output
+target/
+dist/
+node_modules/
+*.tsbuildinfo
+gen/schemas/
+
+# installers and signing material
+*.exe
+*.msi
+*.dmg
+*.app/
+*.pfx
+*.p12
+*.cer
+*.key
+*.pem
+
+# secrets and local settings
+.env
+.env.*
+!.env.example
+*.local
+
+# speech packs, recordings, local data
+packs/
+recordings/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# system and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# logs and test output
+*.log
+coverage/
+test-results/
+playwright-report/

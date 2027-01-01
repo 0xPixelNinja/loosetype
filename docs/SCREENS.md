@@ -18,8 +18,8 @@ Take the first line that fits.
 - A page has one main button.
 - Nothing opens by itself, except setup and the bar.
 - A dialog never opens on another dialog, except a question.
-- Escape and a press outside close everything but a question, which closes only with its buttons.
-- A press outside does nothing when it would lose typed text.
+- Escape and a press outside close everything. In a question, Escape means Cancel and a press outside does nothing.
+- A press outside also does nothing when it would lose typed text.
 - When something closes, the focus returns to where it was.
 - Buttons in a row show on pointing and on focus, keep their space and have a tooltip with their name. On a touch screen they always show. Nothing can be reached only by pointing.
 - A disabled control says why in text.

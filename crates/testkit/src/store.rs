@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use loosetype_contracts::*;
 
-const DAY_MS: i64 = 86_400_000;
+use crate::WavCodec;
 
 /// Keeps the rules of `Store` in memory. It passes the same checks as the real one.
 #[derive(Default)]
@@ -12,6 +12,8 @@ pub struct MemoryStore(Mutex<Data>);
 #[derive(Default)]
 struct Data {
     rows: BTreeMap<DictationId, Row>,
+    spools: BTreeMap<DictationId, (NewDictation, Vec<f32>)>,
+    fail: Option<ErrorCode>,
     words: Vec<DictionaryEntry>,
     next_word: i64,
     settings: Option<Settings>,
@@ -22,10 +24,48 @@ struct Row {
     dictation: Dictation,
     audio: EncodedAudio,
     context: Option<ContextResult>,
+    retention_days: u16,
     deleted_at: Option<i64>,
 }
 
+impl Row {
+    fn new(new: &NewDictation, audio: &EncodedAudio, retention_days: u16) -> Self {
+        let dictation = Dictation {
+            id: new.id.clone(),
+            started_at: new.started_at,
+            duration_ms: audio.duration_ms,
+            state: DictationState::Recorded,
+            language: None,
+            engine: None,
+            pack: None,
+            original: None,
+            cleaned: None,
+            app_id: new.app_id.clone(),
+            app_name: new.app_name.clone(),
+            delivery: None,
+            error: new.error,
+            expires_at: expires_at(new.started_at, DictationState::Recorded, retention_days),
+            has_audio: true,
+        };
+        Self {
+            dictation,
+            audio: audio.clone(),
+            context: None,
+            retention_days,
+            deleted_at: None,
+        }
+    }
+
+    fn expires_at(&self, days: u16) -> i64 {
+        expires_at(self.dictation.started_at, self.dictation.state, days)
+    }
+}
+
 impl Data {
+    fn check_fault(&mut self) -> Result<()> {
+        self.fail.take().map_or(Ok(()), |code| Err(code.into()))
+    }
+
     fn row(&self, id: &DictationId) -> Result<&Row> {
         let row = self.rows.get(id).filter(|r| r.deleted_at.is_none());
         row.ok_or(ErrorCode::NotFound.into())
@@ -48,41 +88,54 @@ impl Data {
     }
 }
 
-fn expiry(started_at: i64, days: u16) -> i64 {
-    started_at + i64::from(days) * DAY_MS
+impl MemoryStore {
+    /// The next `spool` or `save_recording` fails like this.
+    pub fn fail_next(&self, code: ErrorCode) {
+        self.0.lock().unwrap().fail = Some(code);
+    }
+
+    /// What a new start finds after a crash.
+    pub fn crash(self) -> Self {
+        let mut data = self.0.into_inner().unwrap();
+        let retention_days = data.settings.clone().unwrap_or_default().retention_days;
+        for (id, (new, samples)) in std::mem::take(&mut data.spools) {
+            let audio = WavCodec.encode(&samples).unwrap();
+            data.rows
+                .entry(id)
+                .or_insert_with(|| Row::new(&new, &audio, retention_days));
+        }
+        Self(Mutex::new(data))
+    }
 }
 
 impl Store for MemoryStore {
+    fn spool(&self, new: &NewDictation, samples: &[f32]) -> Result<()> {
+        let mut data = self.0.lock().unwrap();
+        data.check_fault()?;
+        let spool = data.spools.entry(new.id.clone());
+        spool
+            .or_insert_with(|| (new.clone(), Vec::new()))
+            .1
+            .extend(samples);
+        Ok(())
+    }
+
+    fn drop_spool(&self, id: &DictationId) -> Result<()> {
+        self.0.lock().unwrap().spools.remove(id);
+        Ok(())
+    }
+
     fn save_recording(
         &self,
         new: &NewDictation,
         audio: &EncodedAudio,
         retention_days: u16,
     ) -> Result<()> {
-        let dictation = Dictation {
-            id: new.id.clone(),
-            started_at: new.started_at,
-            duration_ms: audio.duration_ms,
-            state: DictationState::Recorded,
-            language: None,
-            engine: None,
-            pack: None,
-            original: None,
-            cleaned: None,
-            app_id: new.app_id.clone(),
-            app_name: new.app_name.clone(),
-            delivery: None,
-            error: new.error,
-            expires_at: expiry(new.started_at, retention_days),
-            has_audio: true,
-        };
-        let row = Row {
-            dictation,
-            audio: audio.clone(),
-            context: None,
-            deleted_at: None,
-        };
-        self.0.lock().unwrap().rows.insert(new.id.clone(), row);
+        let row = Row::new(new, audio, retention_days);
+        let mut data = self.0.lock().unwrap();
+        data.check_fault()?;
+        data.rows.insert(new.id.clone(), row);
+        data.spools.remove(&new.id);
         Ok(())
     }
 
@@ -106,9 +159,17 @@ impl Store for MemoryStore {
 
     fn save_delivery(&self, id: &DictationId, delivery: Delivery) -> Result<()> {
         let mut data = self.0.lock().unwrap();
-        let dictation = &mut data.row_mut(id)?.dictation;
-        dictation.state = DictationState::Delivered;
-        dictation.delivery = Some(delivery);
+        let row = data.row_mut(id)?;
+        row.dictation.delivery = Some(delivery);
+        if let Delivery::Failed { code } = delivery {
+            row.dictation.state = DictationState::Failed;
+            row.dictation.error = Some(code);
+            return Ok(());
+        }
+        row.dictation.state = DictationState::Delivered;
+        if row.retention_days == 0 {
+            data.rows.remove(id);
+        }
         Ok(())
     }
 
@@ -186,17 +247,16 @@ impl Store for MemoryStore {
 
     fn set_retention(&self, days: u16) -> Result<()> {
         for row in self.0.lock().unwrap().rows.values_mut() {
-            row.dictation.expires_at = expiry(row.dictation.started_at, days);
+            row.retention_days = days;
+            row.dictation.expires_at = row.expires_at(days);
         }
         Ok(())
     }
 
     fn count_expired(&self, days: u16, now: i64) -> Result<u32> {
         let data = self.0.lock().unwrap();
-        let expired = data
-            .rows
-            .values()
-            .filter(|r| r.deleted_at.is_none() && expiry(r.dictation.started_at, days) <= now);
+        let rows = data.rows.values();
+        let expired = rows.filter(|r| r.deleted_at.is_none() && r.expires_at(days) <= now);
         Ok(expired.count() as u32)
     }
 

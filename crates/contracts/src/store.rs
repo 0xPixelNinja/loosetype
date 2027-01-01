@@ -17,7 +17,7 @@ pub enum DictationState {
     Failed,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewDictation {
     pub id: DictationId,
     /// UTC milliseconds.
@@ -100,10 +100,30 @@ pub struct DictionaryDraft {
     pub language: Option<LanguageTag>,
 }
 
+const DAY_MS: i64 = 86_400_000;
+
+/// When a dictation expires. With 0 days it is over once delivered, and otherwise after one day,
+/// so that text nobody received is not lost at once.
+pub fn expires_at(started_at: i64, state: DictationState, retention_days: u16) -> i64 {
+    match (retention_days, state) {
+        (0, DictationState::Delivered) => started_at,
+        (0, _) => started_at + DAY_MS,
+        (days, _) => started_at + i64::from(days) * DAY_MS,
+    }
+}
+
 /// Everything kept on disk. Calls block; keep them off the window thread. Times come from the
 /// caller, so a clock that jumps can be tested.
+///
+/// A store opens with an `AudioCodec`. A spool left by a crash becomes a `Recorded` dictation with
+/// the retention from the settings, and appears in `unfinished`. A spool whose row exists is erased.
 pub trait Store: Send + Sync {
+    /// Adds samples to the raw copy of a running recording. The first call creates it.
+    fn spool(&self, new: &NewDictation, samples: &[f32]) -> Result<()>;
+    /// Erases the raw copy. Fine when there is none.
+    fn drop_spool(&self, id: &DictationId) -> Result<()>;
     /// Writes the audio, then the row, and returns only when both survive a crash.
+    /// Then erases the spool.
     fn save_recording(
         &self,
         new: &NewDictation,
@@ -117,6 +137,8 @@ pub trait Store: Send + Sync {
         cleaned: Option<&Private<String>>,
         pack: &InstalledPack,
     ) -> Result<()>;
+    /// With a retention of 0 this also erases the dictation. `Delivery::Failed` counts as a failure:
+    /// the state becomes `Failed` and the dictation stays.
     fn save_delivery(&self, id: &DictationId, delivery: Delivery) -> Result<()>;
     fn save_failure(&self, id: &DictationId, code: ErrorCode) -> Result<()>;
     fn save_context(&self, id: &DictationId, context: &ContextResult) -> Result<()>;

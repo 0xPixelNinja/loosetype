@@ -68,6 +68,9 @@ fn bar() {
             BarState::Listening {
                 language: language("en"),
                 press_to_stop: false,
+                hint: Some(ListeningHint::NoSound {
+                    microphone: "Built-in microphone".into(),
+                }),
             },
             BarState::Working,
             BarState::Typed {
@@ -78,6 +81,8 @@ fn bar() {
                 id: id.clone(),
                 reason: CopyReason::WindowChanged,
             },
+            BarState::Cancelled { id: id.clone() },
+            BarState::Busy,
             BarState::NoMicrophone,
             BarState::LanguageMissing {
                 language: language("ja"),
@@ -146,6 +151,7 @@ fn input() {
                 id: BindingId::Dictate,
                 at_ms: 900,
             },
+            HotkeyEvent::OtherKey { at_ms: 200 },
             HotkeyEvent::Lost {
                 reason: LostReason::HookRemoved,
             },

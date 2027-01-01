@@ -23,7 +23,8 @@ pub enum CopyReason {
 pub enum Delivery {
     /// The field was read afterwards and holds the text.
     Verified,
-    /// Something read our clipboard after the paste keys.
+    /// The target app itself read our clipboard after the paste keys. A read by any other program,
+    /// such as a clipboard manager, is not evidence.
     Read,
     /// Keys were sent and nothing more is known. The text stays on the clipboard.
     SentUnconfirmed,

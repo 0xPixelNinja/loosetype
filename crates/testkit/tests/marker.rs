@@ -86,6 +86,8 @@ fn nothing_that_holds_user_text_can_be_logged() {
         language: transcript.language.clone(),
         cleanup: Cleanup::Light,
         dictionary: vec![word.clone()],
+        before: Some(marked()),
+        after: Some(marked()),
     };
     let message = WorkerMessage::Result {
         id: 1,

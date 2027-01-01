@@ -218,3 +218,29 @@ fn language_tags() {
         assert!(LanguageTag::parse(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn only_a_modifier_alone_watches_for_other_keys() {
+    for (shortcut, expected) in [
+        (Shortcut::new([], "ControlRight"), true),
+        (Shortcut::new([], "Fn"), true),
+        (Shortcut::new([], "CapsLock"), false),
+        (Shortcut::new([], "F9"), false),
+        (Shortcut::new([Modifier::Alt], "Space"), false),
+    ] {
+        assert_eq!(shortcut.is_lone_modifier(), expected, "{}", shortcut.key);
+    }
+}
+
+#[test]
+fn messages_that_ask_for_something_stay_longer() {
+    let id = DictationId::generate();
+    let cancelled = BarState::Cancelled { id: id.clone() };
+    let typed = BarState::Typed {
+        id,
+        can_use_original: true,
+    };
+    assert!(cancelled.shown_ms() > typed.shown_ms());
+    assert!(cancelled.shown_ms() < Some(limits::UNDO_DELETE_MS));
+    assert_eq!(BarState::Working.shown_ms(), None);
+}

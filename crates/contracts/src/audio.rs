@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::{DeviceId, Private, Receiver, Result, limits};
+use crate::{DeviceId, ErrorCode, Private, Receiver, Result, limits};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct Device {
@@ -56,7 +56,12 @@ pub enum AudioEvent {
     Gap {
         ms: u32,
     },
-    /// Always the last event, after the tail.
+    /// The microphone did not open: denied, busy or missing. `start` returns without waiting for
+    /// the device, so such a failure arrives here, in place of `Started`. Always the last event.
+    Failed {
+        code: ErrorCode,
+    },
+    /// The last event of a recording that began, after the tail.
     Ended {
         reason: EndReason,
         heard_speech: bool,
@@ -65,6 +70,7 @@ pub enum AudioEvent {
 
 pub trait AudioSource: Send {
     fn devices(&self) -> Result<Vec<Device>>;
+    /// Returns without waiting for the device to open. What follows is `Started` or `Failed`.
     fn start(&mut self, config: &CaptureConfig) -> Result<Receiver<AudioEvent>>;
     /// Returns at once. The tail still arrives, then `Ended`.
     fn stop(&mut self);

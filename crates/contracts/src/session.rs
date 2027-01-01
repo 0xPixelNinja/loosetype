@@ -3,6 +3,8 @@ use specta::Type;
 
 use crate::ErrorCode;
 
+/// Where one dictation is. A new one may start while earlier ones are processed, and each has its
+/// own phase. Results are delivered in the order they were spoken.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Phase {
@@ -54,6 +56,8 @@ pub enum SessionInput {
     Transcribed,
     Cleaned,
     Delivered,
+    /// A recording of `limits::CANCEL_KEEP_MS` or more is saved and then deleted, so that it can be
+    /// undone.
     Cancel,
     Fail(ErrorCode),
     /// The result was shown long enough.

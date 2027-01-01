@@ -1,7 +1,19 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::{CopyReason, Delivery, DictationId, ErrorCode, LanguageTag, Result};
+use crate::{CopyReason, Delivery, DictationId, ErrorCode, LanguageTag, Private, Result, limits};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ListeningHint {
+    /// Nothing was heard for `limits::NO_SOUND_HINT_MS`.
+    NoSound {
+        /// The name of the microphone that is really open.
+        microphone: Private<String>,
+    },
+    /// `limits::TIME_WARNING_MS` are left.
+    TimeAlmostUp,
+}
 
 /// What the floating bar shows. It carries no dictated text.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -9,10 +21,12 @@ use crate::{CopyReason, Delivery, DictationId, ErrorCode, LanguageTag, Result};
 pub enum BarState {
     #[default]
     Idle,
-    /// `press_to_stop` is false while a key is held.
+    /// `press_to_stop` is false while a key is held. Sent again with the new `language` when the
+    /// user changes it during the recording.
     Listening {
         language: LanguageTag,
         press_to_stop: bool,
+        hint: Option<ListeningHint>,
     },
     Working,
     Typed {
@@ -23,6 +37,12 @@ pub enum BarState {
         id: DictationId,
         reason: CopyReason,
     },
+    /// Offers an undo, which calls `AppService::undo_cancel`.
+    Cancelled {
+        id: DictationId,
+    },
+    /// `limits::MAX_WAITING` recordings are still being processed.
+    Busy,
     NoMicrophone,
     LanguageMissing {
         language: LanguageTag,
@@ -40,6 +60,21 @@ pub enum BarState {
 }
 
 impl BarState {
+    /// How long to show this before going back to idle. `None` for a state that ends by itself.
+    pub fn shown_ms(&self) -> Option<u32> {
+        match self {
+            Self::Idle | Self::Listening { .. } | Self::Working | Self::Downloading { .. } => None,
+            Self::Typed { .. } | Self::Busy | Self::Offline | Self::PasswordField => {
+                Some(limits::BAR_DONE_MS)
+            }
+            Self::Copied { .. }
+            | Self::Cancelled { .. }
+            | Self::Failed { .. }
+            | Self::NoMicrophone
+            | Self::LanguageMissing { .. } => Some(limits::BAR_ACTION_MS),
+        }
+    }
+
     pub fn after(delivery: Delivery, id: DictationId, can_use_original: bool) -> Self {
         match delivery {
             Delivery::Verified | Delivery::Read => Self::Typed {

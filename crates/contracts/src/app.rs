@@ -8,7 +8,7 @@ use crate::{
     SentReport, SettingChange, Settings, Shortcut,
 };
 
-/// Raise it when a command or event changes shape.
+/// Raise it when a command or event changes shape after the first release.
 pub const APP_API_VERSION: u16 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -86,19 +86,24 @@ pub trait AppService: Send + Sync {
     fn bar_state(&self) -> Result<BarState>;
     /// The bar's page reports the size of what it drew.
     fn place_bar(&self, placement: BarPlacement) -> Result<()>;
-    /// `press_to_stop` is false while the pointer holds the bar.
+    /// Starts even while earlier dictations are processed. Fails with `Busy`, and the bar says so,
+    /// when `limits::MAX_WAITING` wait. `press_to_stop` is false while the pointer holds the bar.
     fn start_dictation(&self, press_to_stop: bool) -> Result<()>;
     /// A short press on the bar turns holding into press-again-to-stop.
     fn keep_listening(&self) -> Result<()>;
     fn stop_dictation(&self) -> Result<()>;
+    /// Cancels the running recording, or else the newest one being processed.
     fn cancel_dictation(&self) -> Result<()>;
-    /// Replaces the text just typed with the original, or copies it when that is not safe.
+    /// Brings a cancelled recording back and processes it. The text is copied, never pasted.
+    fn undo_cancel(&self, id: DictationId) -> Result<()>;
+    /// Works for the last dictation even when nothing is kept. Replaces the text just typed with the original, or copies it when that is not safe.
     fn use_original(&self, id: DictationId) -> Result<()>;
 
     fn history(&self, query: HistoryQuery) -> Result<HistoryPage>;
     fn dictation(&self, id: DictationId) -> Result<Dictation>;
     fn copy_text(&self, id: DictationId, version: TextVersion) -> Result<()>;
-    fn retry_dictation(&self, id: DictationId) -> Result<()>;
+    /// `language` overrides the user's languages for this try. The text is copied.
+    fn retry_dictation(&self, id: DictationId, language: Option<LanguageTag>) -> Result<()>;
     fn delete_dictation(&self, id: DictationId) -> Result<()>;
     fn undo_delete(&self, id: DictationId) -> Result<()>;
     fn delete_history(&self) -> Result<()>;

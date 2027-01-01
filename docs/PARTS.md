@@ -9,12 +9,13 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Windows: default is right Ctrl. Windows drops a slow keyboard hook without telling us, so give it a thread that does nothing else, and poll the key state. This pair worked on a real PC. AltGr sends a false left Ctrl. No keys arrive while an administrator window has focus. Re-arm after sleep and unlock.
 - Windows: the administrator prompt and a locked screen look the same to `OpenInputDesktop`. Report both as `InputDesktopUnavailable` and never say "locked".
 - Mac: default is Option+Space, which needs no permission. `handy-keys` is not a dependency there: its event tap also catches the mouse. In secure input, key events stop but modifier changes still arrive.
+- While a shortcut that is a modifier alone is held, report the first other key as `OtherKey`, without saying which. It usually means the user wanted Ctrl+C.
 - Never change bindings while a key is down. A release must be seen within 300 ms or reported as `Lost`.
 
 ## Paste
 - Proven on a real Windows PC: delayed rendering with read receipts, a byte-for-byte restore, and copying instead of pasting when the window changed or belongs to an administrator.
 - `GetForegroundWindow` is the truth about the window in front.
-- Publish the text as a promise (Windows delayed rendering, Mac pasteboard provider). A read after our paste keys gives `Delivery::Read`.
+- Publish the text as a promise (Windows delayed rendering, Mac pasteboard provider). Only a read by the target app itself, after our paste keys, gives `Delivery::Read`. A clipboard manager reading it proves nothing.
 - Save every clipboard format as raw bytes. Put it back after 200 ms of quiet, 8 s at most, only if nobody else changed the clipboard, and never when `Delivery::leaves_text_on_clipboard`.
 - Wait until the user's own modifiers are up. Remove trailing line breaks. In a terminal a line break can run a command.
 - Windows: `SendInput` cannot reach an administrator window and reports no error, so check first. Mark the text with `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 and `CanUploadToCloudClipboard` = 0.
@@ -34,7 +35,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - A screen reader cannot find the bar, so send each state through `OverlayHost::announce`.
 
 ## Microphone
-- Open it before anything else. Keep it open 30 s after a dictation. Record 250 ms after the key is up.
+- Open it before anything else. Close it when the dictation ends (`KEEP_WARM_MS` is 0), because we tell people it is only on while they dictate. If it fails after `start` returned, send `AudioEvent::Failed`. Record 250 ms after the key is up.
 - With a Bluetooth default and a built-in microphone, use the built-in one. Opening a headset microphone lowers its sound quality.
 - If the device goes away, keep what was captured. Never change microphones silently. A speech check never removes audio from the recording.
 - `flacenc` uses `heapless` 0.8, which has open notices. They do not affect how it is used; the reasons are in `.cargo/audit.toml`.
@@ -51,9 +52,16 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 
 ## Storage
 - `rusqlite` stays at 0.43 because `rusqlite_migration` 2.9.0 needs it. Move to 0.44 when that library does.
+- Spools are raw files beside the recordings, each with its `NewDictation`. At open, one without a row becomes a recorded dictation; one with a row is erased. Erase a spool only after its row is safe.
+- Retention 0 erases a dictation when it is delivered. `expires_at` has the rule for everything else.
 - One writer thread, WAL, `foreign_keys = ON`, `secure_delete = ON`, and a truncating checkpoint after each clean-up. Use the local folder, not the roaming one.
 - Search is `LIKE` on `search_text`, with `%`, `_` and the escape character escaped. SQLite's full-text search misses two-character Chinese and Japanese words.
 - Back up the database before a migration.
+
+## Cleanup
+- Without `before`, the text starts a sentence. With it, add a space in front unless the script, a line start, an opening bracket or an existing space says otherwise.
+- In the middle of a sentence do not force a capital. Lower the first letter only for a word that is surely not a name, from a list of common short words for each language.
+- If `after` goes on in the same sentence, drop a single last full stop. Add a space behind when needed.
 
 ## Crash reports
 - Build a new event from `CrashReport`. Do not clean an existing one. No messages, breadcrumbs, paths, names or memory dumps.

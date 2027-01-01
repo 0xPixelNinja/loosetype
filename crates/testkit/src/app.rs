@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use loosetype_contracts::*;
 
@@ -20,6 +20,10 @@ pub enum Scene {
     LanguageMissing,
     PasswordField,
     EngineCrash,
+    NoSound,
+    TimeAlmostUp,
+    /// Too many dictations wait, so every start is refused.
+    Busy,
 }
 
 impl Scene {
@@ -34,6 +38,9 @@ impl Scene {
             "language_missing" => Self::LanguageMissing,
             "password_field" => Self::PasswordField,
             "engine_crash" => Self::EngineCrash,
+            "no_sound" => Self::NoSound,
+            "time_almost_up" => Self::TimeAlmostUp,
+            "busy" => Self::Busy,
             _ => return None,
         })
     }
@@ -44,7 +51,6 @@ const ORIGINAL: &str = "um so the meeting with Priya moved to thursday at three,
 const CLEANED: &str =
     "The meeting with Priya moved to Thursday at three. Can you bring the signed copies?";
 const WORK_MS: u64 = 950;
-const SHOW_RESULT_MS: u64 = 3_500;
 
 /// The whole app without a microphone, an engine or a disk. Every command works and every event
 /// is sent, so screens can be built on it.
@@ -57,8 +63,12 @@ struct Inner {
     desktop: FakeDesktop,
     bar: Mutex<BarState>,
     listeners: Mutex<Vec<Sender<AppEvent>>>,
-    /// Goes up with each dictation, so that a late thread knows it is no longer wanted.
-    run: AtomicU64,
+    /// Goes up with each recording and each message on the bar, so that a late thread knows it is
+    /// no longer wanted.
+    turn: AtomicU64,
+    started: Mutex<Instant>,
+    /// The turns of finished recordings that are not delivered yet.
+    waiting: Mutex<Vec<(u64, LanguageTag)>>,
 }
 
 impl FakeApp {
@@ -75,7 +85,9 @@ impl FakeApp {
             desktop: FakeDesktop::default(),
             bar: Mutex::default(),
             listeners: Mutex::default(),
-            run: AtomicU64::new(0),
+            turn: AtomicU64::new(0),
+            started: Mutex::new(Instant::now()),
+            waiting: Mutex::default(),
         }));
         if scene == Scene::FirstRun {
             return app;
@@ -141,15 +153,25 @@ impl Inner {
         self.emit(AppEvent::Bar { state });
     }
 
-    fn is_current(&self, run: u64) -> bool {
-        self.run.load(Ordering::SeqCst) == run
+    fn next_turn(&self) -> u64 {
+        self.turn.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn is_current(&self, turn: u64) -> bool {
+        self.turn.load(Ordering::SeqCst) == turn
     }
 
     fn is_listening(&self) -> bool {
         matches!(*self.bar.lock().unwrap(), BarState::Listening { .. })
     }
 
-    fn save(&self, started_at: i64, app: &str, original: &str, cleaned: &str) -> DictationId {
+    fn save(
+        &self,
+        started_at: i64,
+        language: LanguageTag,
+        app: &str,
+        (original, cleaned): (&str, &str),
+    ) -> DictationId {
         let new = NewDictation {
             id: DictationId::generate(),
             started_at,
@@ -163,7 +185,7 @@ impl Inner {
             .unwrap();
         let transcript = Transcript {
             text: original.into(),
-            language: LanguageTag::parse("en").unwrap(),
+            language,
             took_ms: 150,
         };
         let pack = installed(catalog().remove(1));
@@ -191,7 +213,12 @@ impl Inner {
             (2, "Mail", ORIGINAL, CLEANED),
         ];
         for (hours_ago, app, original, cleaned) in rows {
-            let id = self.save(now() - hours_ago * hour, app, original, cleaned);
+            let id = self.save(
+                now() - hours_ago * hour,
+                self.language(),
+                app,
+                (original, cleaned),
+            );
             self.store.save_delivery(&id, Delivery::Read).unwrap();
             let context = ContextResult::Text {
                 before: "Hi Priya Raman, ".into(),
@@ -200,7 +227,7 @@ impl Inner {
             };
             self.store.save_context(&id, &context).unwrap();
         }
-        let id = self.save(now() - 50 * hour, "Notes", "", "");
+        let id = self.save(now() - 50 * hour, self.language(), "Notes", ("", ""));
         self.store
             .save_failure(&id, ErrorCode::MicrophoneLost)
             .unwrap();
@@ -215,32 +242,51 @@ impl Inner {
         chosen.unwrap_or_else(|| LanguageTag::parse("en").unwrap())
     }
 
-    /// Waits without holding anything, then shows the idle bar if nothing newer happened.
-    fn rest(self: &Arc<Self>, run: u64) {
-        thread::sleep(Duration::from_millis(SHOW_RESULT_MS));
-        if self.is_current(run) {
-            self.set_bar(BarState::Idle);
-        }
+    /// Shows a message, and after its time what comes next.
+    fn show(self: &Arc<Self>, state: BarState) {
+        let turn = self.next_turn();
+        let shown_ms = state.shown_ms().unwrap_or_default();
+        self.set_bar(state);
+        let app = Arc::clone(self);
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(shown_ms.into()));
+            if app.is_current(turn) {
+                let idle = app.waiting.lock().unwrap().is_empty();
+                app.set_bar(if idle {
+                    BarState::Idle
+                } else {
+                    BarState::Working
+                });
+            }
+        });
     }
 
-    fn send_levels(&self, run: u64) {
+    fn send_levels(&self, turn: u64) {
         let mut step = 0.0_f32;
-        while self.is_current(run) && self.is_listening() {
+        while self.is_current(turn) && self.is_listening() {
             let wave = (step * 0.37).sin() * 40.0 + (step * 0.61).sin() * 30.0 + 35.0;
             self.emit(AppEvent::Level {
-                percent: wave.clamp(0.0, 100.0) as u8,
+                percent: if self.scene == Scene::NoSound {
+                    0
+                } else {
+                    wave.clamp(0.0, 100.0) as u8
+                },
             });
             step += 1.0;
             thread::sleep(Duration::from_millis(50));
         }
     }
 
-    fn finish(self: &Arc<Self>, run: u64) {
+    fn finish(self: &Arc<Self>, turn: u64) {
         thread::sleep(Duration::from_millis(WORK_MS));
-        if !self.is_current(run) {
-            return;
-        }
-        let id = self.save(now(), "Mail", ORIGINAL, CLEANED);
+        let language = {
+            let mut waiting = self.waiting.lock().unwrap();
+            let Some(place) = waiting.iter().position(|(w, _)| *w == turn) else {
+                return;
+            };
+            waiting.remove(place).1
+        };
+        let id = self.save(now(), language, "Mail", (ORIGINAL, CLEANED));
         let delivery = match self.scene {
             Scene::WindowChanged => Delivery::CopiedOnly {
                 reason: CopyReason::WindowChanged,
@@ -258,9 +304,10 @@ impl Inner {
             _ => self.store.save_delivery(&id, delivery).unwrap(),
         }
         let can_use_original = self.settings().cleanup == Cleanup::Light;
-        self.set_bar(BarState::after(delivery, id, can_use_original));
+        if !self.is_listening() {
+            self.show(BarState::after(delivery, id, can_use_original));
+        }
         self.emit(AppEvent::HistoryChanged);
-        self.rest(run);
     }
 }
 
@@ -294,6 +341,20 @@ impl AppService for FakeApp {
         self.0.emit(AppEvent::Settings {
             settings: settings.clone(),
         });
+        if let BarState::Listening {
+            language,
+            press_to_stop,
+            hint,
+        } = self.bar_state()?
+            && language != self.0.language()
+        {
+            let language = self.0.language();
+            self.0.set_bar(BarState::Listening {
+                language,
+                press_to_stop,
+                hint,
+            });
+        }
         Ok(settings)
     }
 
@@ -306,43 +367,48 @@ impl AppService for FakeApp {
     }
 
     fn start_dictation(&self, press_to_stop: bool) -> Result<()> {
-        if matches!(
-            self.bar_state()?,
-            BarState::Listening { .. } | BarState::Working
-        ) {
+        let app = &self.0;
+        if app.is_listening() {
             return Err(ErrorCode::Busy.into());
         }
-        let app = Arc::clone(&self.0);
-        let run = app.run.fetch_add(1, Ordering::SeqCst) + 1;
+        let too_many = app.waiting.lock().unwrap().len() >= limits::MAX_WAITING;
+        if too_many || app.scene == Scene::Busy {
+            app.show(BarState::Busy);
+            return Err(ErrorCode::Busy.into());
+        }
         let language = app.language();
-        let refused = match app.scene {
-            Scene::NoMicrophone => Some(BarState::NoMicrophone),
-            Scene::LanguageMissing => Some(BarState::LanguageMissing {
-                language: language.clone(),
-            }),
-            Scene::PasswordField => Some(BarState::PasswordField),
-            _ => None,
-        };
-        let listening = BarState::Listening {
-            language,
-            press_to_stop,
-        };
-        app.set_bar(refused.clone().unwrap_or(listening));
-        thread::spawn(move || {
-            if refused.is_some() {
-                app.rest(run)
-            } else {
-                app.send_levels(run)
+        match app.scene {
+            Scene::NoMicrophone => app.show(BarState::NoMicrophone),
+            Scene::LanguageMissing => app.show(BarState::LanguageMissing { language }),
+            Scene::PasswordField => app.show(BarState::PasswordField),
+            scene => {
+                let hint = match scene {
+                    Scene::NoSound => Some(ListeningHint::NoSound {
+                        microphone: FakeAudio::device().name,
+                    }),
+                    Scene::TimeAlmostUp => Some(ListeningHint::TimeAlmostUp),
+                    _ => None,
+                };
+                let turn = app.next_turn();
+                *app.started.lock().unwrap() = Instant::now();
+                app.set_bar(BarState::Listening {
+                    language,
+                    press_to_stop,
+                    hint,
+                });
+                let app = Arc::clone(app);
+                thread::spawn(move || app.send_levels(turn));
             }
-        });
+        }
         Ok(())
     }
 
     fn keep_listening(&self) -> Result<()> {
-        if let BarState::Listening { language, .. } = self.bar_state()? {
+        if let BarState::Listening { language, hint, .. } = self.bar_state()? {
             self.0.set_bar(BarState::Listening {
                 language,
                 press_to_stop: true,
+                hint,
             });
         }
         Ok(())
@@ -351,16 +417,34 @@ impl AppService for FakeApp {
     fn stop_dictation(&self) -> Result<()> {
         if self.0.is_listening() {
             let app = Arc::clone(&self.0);
-            let run = app.run.load(Ordering::SeqCst);
+            let turn = app.turn.load(Ordering::SeqCst);
+            app.waiting.lock().unwrap().push((turn, app.language()));
             app.set_bar(BarState::Working);
-            thread::spawn(move || app.finish(run));
+            thread::spawn(move || app.finish(turn));
         }
         Ok(())
     }
 
     fn cancel_dictation(&self) -> Result<()> {
-        self.0.run.fetch_add(1, Ordering::SeqCst);
-        self.0.set_bar(BarState::Idle);
+        let app = &self.0;
+        let long =
+            app.started.lock().unwrap().elapsed().as_millis() >= u128::from(limits::CANCEL_KEEP_MS);
+        let cancelled = app.is_listening() || app.waiting.lock().unwrap().pop().is_some();
+        if cancelled && long {
+            let id = app.save(now(), app.language(), "Mail", (ORIGINAL, CLEANED));
+            app.store.delete(&id, now())?;
+            app.show(BarState::Cancelled { id });
+        } else if cancelled {
+            app.show(BarState::Idle);
+        }
+        Ok(())
+    }
+
+    fn undo_cancel(&self, id: DictationId) -> Result<()> {
+        self.0.store.undo_delete(&id)?;
+        self.retry_dictation(id.clone(), None)?;
+        let reason = CopyReason::Requested;
+        self.0.show(BarState::Copied { id, reason });
         Ok(())
     }
 
@@ -385,7 +469,7 @@ impl AppService for FakeApp {
         self.0.store.dictation(&id).map(|_| ())
     }
 
-    fn retry_dictation(&self, id: DictationId) -> Result<()> {
+    fn retry_dictation(&self, id: DictationId, _language: Option<LanguageTag>) -> Result<()> {
         let delivery = Delivery::CopiedOnly {
             reason: CopyReason::Requested,
         };

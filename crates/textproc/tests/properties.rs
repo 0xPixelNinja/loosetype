@@ -76,7 +76,7 @@ proptest! {
     fn cleaning_twice_changes_nothing_more(
         raw in text(), language in language(), dictionary in dictionary(),
     ) {
-        let options = CleanOptions { language, cleanup: Cleanup::Light, dictionary };
+        let options = CleanOptions { language, cleanup: Cleanup::Light, dictionary, before: None, after: None };
         let once = clean(&raw, &options);
         prop_assert_eq!(&clean(&once, &options), &once);
         prop_assert_eq!(clean(&raw, &options), once);
@@ -84,7 +84,7 @@ proptest! {
 
     #[test]
     fn no_word_is_added(raw in text(), language in language()) {
-        let options = CleanOptions { language, cleanup: Cleanup::Light, dictionary: Vec::new() };
+        let options = CleanOptions { language, cleanup: Cleanup::Light, dictionary: Vec::new(), before: None, after: None };
         let mut said = spoken(&raw).into_iter();
         for word in spoken(&clean(&raw, &options)) {
             prop_assert!(said.any(|heard| heard == word), "added {word:?}");
@@ -112,6 +112,7 @@ proptest! {
         for cleanup in [Cleanup::Off, Cleanup::Light] {
             let options = CleanOptions {
                 language: language.clone(), cleanup, dictionary: dictionary.clone(),
+                before: None, after: None,
             };
             clean(&raw, &options);
         }

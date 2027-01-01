@@ -7,13 +7,7 @@ use crate::{FakeClock, WavCodec, example_manifest, installed, samples};
 const DAY_MS: i64 = 86_400_000;
 
 fn record(store: &dyn Store, id: &str, started_at: i64) -> DictationId {
-    let new = NewDictation {
-        id: id.into(),
-        started_at,
-        app_id: None,
-        app_name: None,
-        error: None,
-    };
+    let new = new_dictation(id, started_at);
     let audio = WavCodec.encode(&samples::speech_like(200)).unwrap();
     store.save_recording(&new, &audio, 14).unwrap();
     new.id
@@ -45,14 +39,116 @@ fn search(store: &dyn Store, text: &str) -> Vec<DictationId> {
         .collect()
 }
 
-/// `make` returns a new, empty store each time.
-pub fn store<S: Store>(make: impl Fn() -> S) {
+/// `make` returns a new, empty store each time. `crash` drops a store without closing it properly
+/// and opens the same data again.
+pub fn store<S: Store>(make: impl Fn() -> S, crash: impl Fn(S) -> S) {
+    spool_survives_a_crash(make(), &crash);
+    spool_is_erased(make(), &crash);
+    keep_nothing(&make());
     life_of_a_dictation(&make());
     history_pages_and_search(&make());
     deleting(&make());
     retention(&make());
     dictionary(&make());
     settings_and_packs(&make());
+}
+
+fn new_dictation(id: &str, started_at: i64) -> NewDictation {
+    NewDictation {
+        id: id.into(),
+        started_at,
+        app_id: Some("org.example.mail".into()),
+        app_name: None,
+        error: None,
+    }
+}
+
+fn spool_survives_a_crash<S: Store>(store: S, crash: &impl Fn(S) -> S) {
+    let new = new_dictation("a", FakeClock::START);
+    let speech = samples::speech_like(1_000);
+    let (first, second) = speech.split_at(8_000);
+    store.spool(&new, first).unwrap();
+    store.spool(&new, second).unwrap();
+    assert!(store.unfinished().unwrap().is_empty());
+    assert!(search(&store, "").is_empty());
+
+    let store = crash(store);
+    assert_eq!(store.unfinished().unwrap(), std::slice::from_ref(&new.id));
+    let found = store.dictation(&new.id).unwrap();
+    assert_eq!(found.state, DictationState::Recorded);
+    assert_eq!(
+        (found.started_at, found.duration_ms),
+        (new.started_at, 1_000)
+    );
+    assert_eq!(found.app_id, new.app_id);
+    let days = Settings::default().retention_days;
+    assert_eq!(
+        found.expires_at,
+        expires_at(new.started_at, found.state, days)
+    );
+    assert!(store.audio(&new.id).is_ok());
+
+    store.delete(&new.id, FakeClock::START).unwrap();
+    let store = crash(store);
+    assert!(store.unfinished().unwrap().is_empty(), "recovered twice");
+}
+
+fn spool_is_erased<S: Store>(store: S, crash: &impl Fn(S) -> S) {
+    let dropped = new_dictation("dropped", FakeClock::START);
+    let saved = new_dictation("saved", FakeClock::START);
+    let speech = samples::speech_like(200);
+    store.spool(&dropped, &speech).unwrap();
+    store.drop_spool(&dropped.id).unwrap();
+    store.drop_spool(&dropped.id).unwrap();
+    store.spool(&saved, &speech).unwrap();
+    let audio = WavCodec.encode(&speech).unwrap();
+    store.save_recording(&saved, &audio, 14).unwrap();
+    store.delete(&saved.id, FakeClock::START).unwrap();
+    store
+        .purge(FakeClock::START + i64::from(limits::UNDO_DELETE_MS))
+        .unwrap();
+
+    let store = crash(store);
+    assert!(store.unfinished().unwrap().is_empty());
+    for id in [&dropped.id, &saved.id] {
+        assert_eq!(store.dictation(id).unwrap_err().code, ErrorCode::NotFound);
+    }
+}
+
+fn keep_nothing(store: &dyn Store) {
+    let start = FakeClock::START;
+    let audio = WavCodec.encode(&samples::speech_like(200)).unwrap();
+    let save = |id: &str, days| {
+        let new = new_dictation(id, start);
+        store.save_recording(&new, &audio, days).unwrap();
+        new.id
+    };
+    let delivered = save("delivered", 0);
+    store.save_delivery(&delivered, Delivery::Read).unwrap();
+    assert_eq!(
+        store.dictation(&delivered).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+
+    let lost = save("lost", 0);
+    let failed = Delivery::Failed {
+        code: ErrorCode::ClipboardUnavailable,
+    };
+    store.save_delivery(&lost, failed).unwrap();
+    assert_eq!(
+        store.dictation(&lost).unwrap().state,
+        DictationState::Failed
+    );
+    assert_eq!(store.purge(start + DAY_MS - 1).unwrap(), 0);
+    assert_eq!(store.purge(start + DAY_MS).unwrap(), 1);
+
+    let earlier = save("earlier", 14);
+    store.save_delivery(&earlier, Delivery::Read).unwrap();
+    save("waiting", 14);
+    assert_eq!(store.count_expired(0, start).unwrap(), 1);
+    store.set_retention(0).unwrap();
+    assert_eq!(store.purge(start).unwrap(), 1);
+    assert_eq!(search(store, ""), [DictationId::from("waiting")]);
 }
 
 fn life_of_a_dictation(store: &dyn Store) {

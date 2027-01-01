@@ -19,6 +19,8 @@ fn run(raw: &str, language: &str, cleanup: Cleanup, dictionary: &[DictionaryEntr
         language: LanguageTag::parse(language).unwrap(),
         cleanup,
         dictionary: dictionary.to_vec(),
+        before: None,
+        after: None,
     };
     Processor.clean(&raw.into(), &options).into_inner()
 }

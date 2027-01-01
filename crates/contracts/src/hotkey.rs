@@ -33,6 +33,11 @@ impl Shortcut {
         }
     }
 
+    /// Only for these does the source send `HotkeyEvent::OtherKey`.
+    pub fn is_lone_modifier(&self) -> bool {
+        self.modifiers.is_empty() && self.key != "CapsLock" && self.needs_listener()
+    }
+
     /// True when the system's own shortcut service cannot do it and a key listener is needed.
     pub fn needs_listener(&self) -> bool {
         const PREFIXES: [&str; 4] = ["Control", "Alt", "Shift", "Meta"];
@@ -81,6 +86,12 @@ pub enum HotkeyEvent {
     },
     Released {
         id: BindingId,
+        at_ms: u64,
+    },
+    /// Another key went down while a shortcut that is a modifier alone is held. Sent at most once
+    /// for each hold, and never says which key. Within `limits::OTHER_KEY_CANCEL_MS` of the press
+    /// the session cancels without a message and saves nothing; later it ignores this.
+    OtherKey {
         at_ms: u64,
     },
     /// A release may have been missed. The recorder must stop.

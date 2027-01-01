@@ -28,11 +28,12 @@ forward! {
     keep_listening() -> ();
     stop_dictation() -> ();
     cancel_dictation() -> ();
+    undo_cancel(id: DictationId) -> ();
     use_original(id: DictationId) -> ();
     history(query: HistoryQuery) -> HistoryPage;
     dictation(id: DictationId) -> Dictation;
     copy_text(id: DictationId, version: TextVersion) -> ();
-    retry_dictation(id: DictationId) -> ();
+    retry_dictation(id: DictationId, language: Option<LanguageTag>) -> ();
     delete_dictation(id: DictationId) -> ();
     undo_delete(id: DictationId) -> ();
     delete_history() -> ();

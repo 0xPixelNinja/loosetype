@@ -12,7 +12,7 @@ use loosetype_testkit::*;
 
 #[test]
 fn the_memory_store_keeps_the_rules() {
-    conformance::store(MemoryStore::default);
+    conformance::store(MemoryStore::default, MemoryStore::crash);
 }
 
 fn transcribe_message() -> HostMessage {
@@ -229,4 +229,96 @@ fn the_fake_app_shows_each_refusal() {
         app.start_dictation(false).unwrap();
         assert_eq!(app.bar_state().unwrap(), expected);
     }
+}
+
+#[test]
+fn a_new_recording_starts_while_others_are_processed() {
+    let app = FakeApp::new(Scene::Normal);
+    for _ in 0..limits::MAX_WAITING {
+        app.start_dictation(false).unwrap();
+        app.stop_dictation().unwrap();
+    }
+    assert_eq!(
+        app.start_dictation(false).unwrap_err().code,
+        ErrorCode::Busy
+    );
+    assert_eq!(app.bar_state().unwrap(), BarState::Busy);
+}
+
+#[test]
+fn a_long_recording_can_be_brought_back_after_a_cancel() {
+    let app = FakeApp::new(Scene::Normal);
+    let count = || app.history(HistoryQuery::default()).unwrap().items.len();
+    let before = count();
+    app.start_dictation(false).unwrap();
+    app.cancel_dictation().unwrap();
+    assert!(!matches!(
+        app.bar_state().unwrap(),
+        BarState::Cancelled { .. }
+    ));
+
+    app.start_dictation(false).unwrap();
+    thread::sleep(Duration::from_millis(limits::CANCEL_KEEP_MS.into()));
+    app.cancel_dictation().unwrap();
+    let BarState::Cancelled { id } = app.bar_state().unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(count(), before);
+    app.undo_cancel(id).unwrap();
+    assert!(matches!(app.bar_state().unwrap(), BarState::Copied { .. }));
+    assert_eq!(count(), before + 1);
+}
+
+#[test]
+fn another_key_is_reported_once_and_only_for_a_modifier_alone() {
+    let count = |shortcut: Shortcut| {
+        let keys = FakeHotkeys::default();
+        let (sender, events) = unbounded();
+        let mut source = keys.clone();
+        source.listen(sender).unwrap();
+        let id = BindingId::Dictate;
+        source.bind(&[Binding { id, shortcut }]).unwrap();
+        keys.press_other(1);
+        keys.press(id, 2);
+        keys.press_other(3);
+        keys.press_other(4);
+        let other = |e: &HotkeyEvent| matches!(e, HotkeyEvent::OtherKey { .. });
+        events.try_iter().filter(other).count()
+    };
+    assert_eq!(count(Platform::Windows.default_shortcut()), 1);
+    assert_eq!(count(Platform::Mac.default_shortcut()), 0);
+}
+
+#[test]
+fn a_microphone_can_fail_after_start() {
+    let mic = FakeAudio::default();
+    mic.fail_opening(ErrorCode::MicrophoneDenied);
+    let events = mic.clone().start(&CaptureConfig::default()).unwrap();
+    let all: Vec<_> = events.iter().collect();
+    let code = ErrorCode::MicrophoneDenied;
+    assert_eq!(all, [AudioEvent::Failed { code }]);
+}
+
+#[test]
+fn the_language_can_change_while_talking() {
+    let app = FakeApp::new(Scene::Normal);
+    let events = app.subscribe();
+    app.start_dictation(false).unwrap();
+    next_bar(&events);
+    let german = LanguageTag::parse("de").unwrap();
+    app.change_setting(SettingChange::DictationLanguages(vec![german.clone()]))
+        .unwrap();
+    let BarState::Listening { language, .. } = next_bar(&events) else {
+        unreachable!()
+    };
+    assert_eq!(language, german);
+    app.stop_dictation().unwrap();
+    let english = LanguageTag::parse("en").unwrap();
+    app.change_setting(SettingChange::DictationLanguages(vec![english]))
+        .unwrap();
+    assert_eq!(next_bar(&events), BarState::Working);
+    let BarState::Typed { id, .. } = next_bar(&events) else {
+        unreachable!()
+    };
+    assert_eq!(app.dictation(id).unwrap().language, Some(german));
 }

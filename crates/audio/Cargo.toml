@@ -1,0 +1,20 @@
+[package]
+name = "loosetype-audio"
+description = "Microphone capture, devices, speech check and FLAC."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+earshot.workspace = true
+flacenc.workspace = true
+handy-recorder.workspace = true
+loosetype-contracts.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

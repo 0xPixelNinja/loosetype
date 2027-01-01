@@ -1,0 +1,19 @@
+[package]
+name = "loosetype-report"
+description = "Crash reports built from an allow-list."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loosetype-contracts.workspace = true
+sentry.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "loosetype-worker-tinyasr"
+description = "Speech engine program for TinyASR."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loosetype-contracts.workspace = true
+tinyasr.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

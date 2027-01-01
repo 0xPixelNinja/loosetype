@@ -1,0 +1,25 @@
+[package]
+name = "loosetype-hotkeys-mac"
+description = "Keyboard shortcuts on macOS."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loosetype-contracts.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+global-hotkey.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

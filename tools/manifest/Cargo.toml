@@ -1,0 +1,20 @@
+[package]
+name = "loosetype-manifest"
+description = "Builds the language pack manifest from published files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2.workspace = true
+loosetype-contracts.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

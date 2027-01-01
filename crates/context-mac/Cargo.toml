@@ -1,0 +1,24 @@
+[package]
+name = "loosetype-context-mac"
+description = "Text near the cursor on macOS."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loosetype-contracts.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-application-services.workspace = true
+objc2-core-foundation.workspace = true
+objc2-foundation.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

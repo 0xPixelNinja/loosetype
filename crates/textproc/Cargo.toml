@@ -1,0 +1,18 @@
+[package]
+name = "loosetype-textproc"
+description = "Filler words, dictionary and spacing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loosetype-contracts.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true
+proptest.workspace = true

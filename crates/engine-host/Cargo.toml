@@ -1,0 +1,18 @@
+[package]
+name = "loosetype-engine-host"
+description = "Starts, watches and restarts speech engines."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loosetype-contracts.workspace = true
+process-wrap.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+loosetype-testkit.workspace = true

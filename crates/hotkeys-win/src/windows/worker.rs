@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use loosetype_contracts::{
-    BindOutcome, Binding, BindingId, Clock, ErrorCode, HotkeyEvent, LostReason, Receiver, Result,
-    Sender,
+    BindOutcome, Binding, BindingId, Clock, ErrorCode, HotkeyEvent, LostReason, Modifier, Receiver,
+    Result, Sender,
 };
 
 use super::hook::{Hook, Watched};
@@ -15,7 +15,9 @@ use crate::keys::{self, Code};
 use crate::tracker::{Bound, Change, KeyEvent, Tracker};
 
 /// Short enough to report a missed release well within `MAX_RELEASE_DELAY_MS`.
-const TICK: Duration = Duration::from_millis(25);
+const BUSY_TICK: Duration = Duration::from_millis(25);
+/// With nothing held, only a removed hook or a lost desktop is left to notice.
+const IDLE_TICK: Duration = Duration::from_millis(200);
 
 pub(super) enum Message {
     Key(KeyEvent),
@@ -72,7 +74,12 @@ pub(super) fn run(
     let _ = ready.send(Ok(()));
 
     loop {
-        let first = inbox.recv_timeout(TICK).ok();
+        let tick = if worker.tracker.unsettled() {
+            BUSY_TICK
+        } else {
+            IDLE_TICK
+        };
+        let first = inbox.recv_timeout(tick).ok();
         // Read before the queue is emptied: the event for a change is always queued before the
         // state shows it.
         let state: Vec<_> = worker
@@ -99,6 +106,7 @@ pub(super) fn run(
         } else if worker.hook.is_none() {
             worker.reinstall();
         }
+        worker.watched.set_cancel(worker.tracker.swallow());
     }
 }
 
@@ -111,7 +119,7 @@ impl Worker {
                 }
             }
             Message::OtherKey { at_ms } => {
-                if let Some(event) = self.tracker.other_key(None, at_ms) {
+                if let Some(event) = self.tracker.other_key(at_ms) {
                     self.send(event);
                 }
             }
@@ -151,6 +159,7 @@ impl Worker {
 
     fn reinstall(&mut self) {
         self.hook = None;
+        self.watched.forget_swallowed();
         match Hook::install(
             self.messages.clone(),
             self.watched.clone(),
@@ -206,6 +215,9 @@ impl Worker {
         }
         let listen_only = keys::listen_only(shortcut);
         if !listen_only {
+            if takes_a_character(&shortcut.modifiers, vk) {
+                return Err(ErrorCode::ShortcutUnsupported);
+            }
             let id = self.claims.len() as i32 + 1;
             self.claims.push(Claim::new(id, &shortcut.modifiers, vk)?);
         }
@@ -218,4 +230,13 @@ impl Worker {
         });
         Ok(())
     }
+}
+
+/// Windows reads `Ctrl`+`Alt` as `AltGr`, so such a shortcut can take a character away.
+fn takes_a_character(modifiers: &[Modifier], vk: u16) -> bool {
+    let has = |m| modifiers.contains(&m);
+    has(Modifier::Ctrl)
+        && has(Modifier::Alt)
+        && !has(Modifier::Meta)
+        && system::altgr_types(vk, has(Modifier::Shift))
 }

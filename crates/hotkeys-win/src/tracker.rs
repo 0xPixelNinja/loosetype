@@ -33,6 +33,8 @@ pub(crate) struct KeyEvent {
     pub down: bool,
     /// Made by a program, or the false left Ctrl that comes with AltGr.
     pub injected: bool,
+    /// Kept from other programs, so the key state never shows it.
+    pub swallowed: bool,
     /// The modifier keys that were down, as bits of `MODIFIER_KEYS`.
     pub modifiers: u8,
     pub at_ms: u64,
@@ -42,6 +44,7 @@ struct Key {
     vk: u16,
     down: bool,
     injected: bool,
+    swallowed: bool,
     differs_since: Option<u64>,
 }
 
@@ -76,6 +79,7 @@ impl Tracker {
                 vk,
                 down: down(vk),
                 injected: false,
+                swallowed: false,
                 differs_since: None,
             })
             .collect();
@@ -106,12 +110,10 @@ impl Tracker {
         }
         let repeat = event.down && key.down;
         key.down = event.down;
+        key.swallowed = event.swallowed && event.down;
         key.differs_since = None;
         if repeat {
             return out;
-        }
-        if event.down {
-            out.extend(self.other_key(Some(event.vk), event.at_ms));
         }
         let own = modifier_bit(event.vk);
         let held = event.modifiers & !own;
@@ -128,6 +130,9 @@ impl Tracker {
                         at_ms,
                     });
                 }
+            }
+            if out.is_empty() {
+                out.extend(self.other_key(at_ms));
             }
         } else {
             let bound = &self.bound;
@@ -148,13 +153,12 @@ impl Tracker {
         out
     }
 
-    /// A key went down. `vk` is `None` for a key that is not bound: which one it is stays
-    /// unknown.
-    pub fn other_key(&mut self, vk: Option<u16>, at_ms: u64) -> Option<HotkeyEvent> {
+    /// A key that triggers nothing went down. Which one it is does not matter here.
+    pub fn other_key(&mut self, at_ms: u64) -> Option<HotkeyEvent> {
         let held = self
             .bound
             .iter()
-            .any(|b| b.lone_modifier && Some(b.vk) != vk && self.pressed.contains(&b.id));
+            .any(|b| b.lone_modifier && self.pressed.contains(&b.id));
         if !held || self.other_sent || !self.available() {
             return None;
         }
@@ -167,6 +171,23 @@ impl Tracker {
         self.bound.iter().filter(|b| b.lone_modifier).map(|b| b.vk)
     }
 
+    /// The cancel key while the dictation key is held: `Escape` with `Ctrl` would open a system
+    /// menu. A registered shortcut is kept by Windows already, and a modifier has to get through.
+    pub fn swallow(&self) -> Option<u16> {
+        if !self.pressed.contains(&BindingId::Dictate) {
+            return None;
+        }
+        self.bound
+            .iter()
+            .find(|b| b.id == BindingId::Cancel && b.listen_only && modifier_bit(b.vk) == 0)
+            .map(|b| b.vk)
+    }
+
+    /// True while a missed event would matter soon.
+    pub fn unsettled(&self) -> bool {
+        !self.pressed.is_empty() || self.keys.iter().any(|k| k.differs_since.is_some())
+    }
+
     /// Compares the events with the key state. True when the hook missed something.
     pub fn poll(&mut self, state: &[(u16, bool)], now_ms: u64) -> bool {
         if !self.available() {
@@ -177,6 +198,9 @@ impl Tracker {
             let Some(&(_, down)) = state.iter().find(|(vk, _)| *vk == key.vk) else {
                 continue;
             };
+            if key.swallowed {
+                continue;
+            }
             // A missed release is always checked: stopping is the safe direction.
             if (key.down && !down) || (down && !key.down && !key.injected) {
                 let since = *key.differs_since.get_or_insert(now_ms);
@@ -198,6 +222,7 @@ impl Tracker {
         for key in &mut self.keys {
             key.down = down(key.vk);
             key.injected = false;
+            key.swallowed = false;
             key.differs_since = None;
         }
     }
@@ -237,7 +262,8 @@ impl Tracker {
     /// `None` when the shortcut is not bound or the keyboard cannot be seen.
     pub fn is_down(&self, id: BindingId, down: impl Fn(u16) -> bool) -> Option<bool> {
         let binding = self.bound.iter().find(|b| b.id == id)?;
-        self.available().then(|| {
+        let unseen = self.keys.iter().any(|k| k.vk == binding.vk && k.swallowed);
+        (self.available() && !unseen).then(|| {
             self.held(binding.vk, &down)
                 && binding.modifiers.iter().all(|m| {
                     MODIFIER_KEYS

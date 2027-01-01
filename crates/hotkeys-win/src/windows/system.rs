@@ -15,11 +15,13 @@ use windows::Win32::System::Threading::{
     GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, HOT_KEY_MODIFIERS, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
-    MOD_SHIFT, MOD_WIN, MapVirtualKeyW, RegisterHotKey, UnregisterHotKey,
+    GetAsyncKeyState, GetKeyboardLayout, HOT_KEY_MODIFIERS, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK,
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyW, RegisterHotKey,
+    ToUnicodeEx, UnregisterHotKey, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DEVICE_NOTIFY_CALLBACK, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PM_REMOVE, PeekMessageW,
+    DEVICE_NOTIFY_CALLBACK, GetForegroundWindow, GetWindowThreadProcessId, MSG,
+    PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PM_REMOVE, PeekMessageW,
 };
 
 use super::worker::Message;
@@ -53,6 +55,24 @@ pub(super) fn raise_priority() {
 pub(super) fn key_at(scan: u16) -> u16 {
     // SAFETY: takes numbers and returns a number.
     unsafe { MapVirtualKeyW(u32::from(scan), MAPVK_VSC_TO_VK) as u16 }
+}
+
+/// Whether the layout in front types a visible character with `AltGr` and this key.
+pub(super) fn altgr_types(vk: u16, shift: bool) -> bool {
+    let mut state = [0_u8; 256];
+    let held = [(VK_CONTROL, true), (VK_MENU, true), (VK_SHIFT, shift)];
+    for (key, _) in held.iter().filter(|(_, down)| *down) {
+        state[usize::from(key.0)] = 0x80;
+    }
+    let mut text = [0_u16; 8];
+    // SAFETY: the arrays are valid for the call, and flag 4 leaves the keyboard state alone.
+    let length = unsafe {
+        let layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None));
+        let scan = MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC);
+        ToUnicodeEx(u32::from(vk), scan, &state, &mut text, 4, Some(layout))
+    };
+    // A negative length is a dead key, which types the accent with the next key.
+    length < 0 || text[..length.max(0) as usize].iter().any(|c| *c > 0x20)
 }
 
 /// A shortcut that Windows keeps away from other programs. It belongs to the thread that made

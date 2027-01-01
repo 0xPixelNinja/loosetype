@@ -41,6 +41,7 @@ fn event(vk: u16, down: bool, modifiers: &[u16]) -> KeyEvent {
         vk,
         down,
         injected: false,
+        swallowed: false,
         modifiers: modifiers.iter().fold(0, |set, k| set | modifier_bit(*k)),
         at_ms: 5,
     }
@@ -219,34 +220,74 @@ const OTHER: Option<HotkeyEvent> = Some(HotkeyEvent::OtherKey { at_ms: 9 });
 #[test]
 fn another_key_during_a_lone_modifier_is_reported_once_for_each_hold() {
     let mut keys = right_ctrl();
-    assert_eq!(keys.other_key(None, 9), None);
+    assert_eq!(keys.other_key(9), None);
     keys.key(event(RCTRL, true, &[]));
-    assert_eq!(keys.other_key(None, 9), OTHER);
-    assert_eq!(keys.other_key(None, 9), None);
+    assert_eq!(keys.other_key(9), OTHER);
+    assert_eq!(keys.other_key(9), None);
     keys.key(event(RCTRL, false, &[RCTRL]));
-    assert_eq!(keys.other_key(None, 9), None);
+    assert_eq!(keys.other_key(9), None);
     keys.key(event(RCTRL, true, &[]));
-    assert_eq!(keys.other_key(None, 9), OTHER);
+    assert_eq!(keys.other_key(9), OTHER);
 }
 
 #[test]
-fn escape_cancels_while_the_dictation_key_is_held_and_counts_as_another_key() {
+fn a_bound_key_cancels_and_is_not_another_key() {
     let mut keys = right_ctrl();
     keys.key(event(RCTRL, true, &[]));
-    let mut expected = vec![HotkeyEvent::OtherKey { at_ms: 5 }];
-    expected.extend(pressed(CANCEL));
-    assert_eq!(keys.key(event(ESCAPE, true, &[RCTRL])), expected);
+    assert_eq!(keys.key(event(ESCAPE, true, &[RCTRL])), pressed(CANCEL));
+    assert_eq!(keys.other_key(9), OTHER);
 }
 
 #[test]
 fn a_shortcut_with_a_normal_key_reports_no_other_key() {
     let mut keys = ctrl_space();
     keys.key(event(SPACE, true, &[LCTRL]));
-    assert_eq!(keys.other_key(None, 9), None);
+    assert_eq!(keys.other_key(9), None);
 }
 
 #[test]
 fn the_hook_looks_for_other_keys_only_around_lone_modifiers() {
     assert_eq!(right_ctrl().lone_modifiers().collect::<Vec<_>>(), [RCTRL]);
     assert_eq!(ctrl_space().lone_modifiers().count(), 0);
+}
+
+#[test]
+fn the_cancel_key_is_swallowed_only_while_dictation_is_held() {
+    let mut keys = right_ctrl();
+    assert_eq!(keys.swallow(), None);
+    keys.key(event(ESCAPE, true, &[]));
+    assert_eq!(keys.swallow(), None);
+    keys.key(event(ESCAPE, false, &[]));
+    keys.key(event(RCTRL, true, &[]));
+    assert_eq!(keys.swallow(), Some(ESCAPE));
+    keys.key(event(RCTRL, false, &[RCTRL]));
+    assert_eq!(keys.swallow(), None);
+}
+
+#[test]
+fn a_swallowed_key_is_not_a_missed_event() {
+    let mut keys = right_ctrl();
+    let escape = |down| KeyEvent {
+        swallowed: true,
+        ..event(ESCAPE, down, &[])
+    };
+    assert_eq!(keys.key(escape(true)), pressed(CANCEL));
+    assert!(!keys.poll(&[(ESCAPE, false)], 0));
+    assert!(!keys.poll(&[(ESCAPE, false)], 10_000));
+    assert_eq!(keys.is_down(CANCEL, |_| false), None);
+    assert!(keys.busy(|_| false));
+    assert_eq!(keys.key(escape(false)), released(CANCEL));
+    assert!(!keys.busy(|_| false));
+}
+
+#[test]
+fn the_state_is_checked_often_only_while_something_is_open() {
+    let mut keys = right_ctrl();
+    assert!(!keys.unsettled());
+    keys.poll(&[(RCTRL, true)], 0);
+    assert!(keys.unsettled());
+    keys.key(event(RCTRL, true, &[]));
+    assert!(keys.unsettled());
+    keys.key(event(RCTRL, false, &[RCTRL]));
+    assert!(!keys.unsettled());
 }

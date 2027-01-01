@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
 use loosetype_contracts::{Clock, Error, ErrorCode, Result, Sender, bounded};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
@@ -54,6 +54,35 @@ impl Keys {
 pub(super) struct Watched {
     pub bound: Keys,
     pub lone_modifiers: Keys,
+    /// The key to keep from other programs from its next press on, or zero.
+    cancel: AtomicU16,
+    /// The key whose press was kept. Its repeats and its release are kept too.
+    swallowed: AtomicU16,
+}
+
+impl Watched {
+    pub fn set_cancel(&self, vk: Option<u16>) {
+        self.cancel.store(vk.unwrap_or(0), Ordering::Release);
+    }
+
+    pub fn forget_swallowed(&self) {
+        self.swallowed.store(0, Ordering::Release);
+    }
+
+    fn swallow(&self, vk: u16, down: bool) -> bool {
+        if self.swallowed.load(Ordering::Acquire) == vk {
+            if !down {
+                self.forget_swallowed();
+            }
+            return true;
+        }
+        // A key that is already down went to the other programs, so its release must too.
+        let first = down && self.cancel.load(Ordering::Acquire) == vk && !system::key_down(vk);
+        if first {
+            self.swallowed.store(vk, Ordering::Release);
+        }
+        first
+    }
 }
 
 struct Context {
@@ -68,7 +97,8 @@ thread_local! {
 }
 
 impl Context {
-    fn pass_on(&self, key: &KBDLLHOOKSTRUCT, down: bool) {
+    /// True when other programs must not get the event.
+    fn pass_on(&self, key: &KBDLLHOOKSTRUCT, down: bool) -> bool {
         let vk = key.vkCode as u16;
         let made_up = vk == LEFT_CTRL && key.scanCode == ALTGR_CTRL_SCAN;
         if vk == LEFT_CTRL {
@@ -81,8 +111,9 @@ impl Context {
                     at_ms: self.clock.mono_ms(),
                 });
             }
-            return;
+            return false;
         }
+        let swallowed = !injected && self.watched.swallow(vk, down);
         let mut modifiers = MODIFIER_KEYS
             .iter()
             .filter(|k| system::key_down(**k))
@@ -94,9 +125,11 @@ impl Context {
             vk,
             down,
             injected,
+            swallowed,
             modifiers,
             at_ms: self.clock.mono_ms(),
         }));
+        swallowed
     }
 }
 
@@ -105,11 +138,14 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         // SAFETY: for a keyboard hook with this code, `lparam` points to a `KBDLLHOOKSTRUCT`.
         let key = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-        CONTEXT.with_borrow(|context| {
-            if let Some(context) = context {
-                context.pass_on(key, down);
-            }
+        let swallow = CONTEXT.with_borrow(|context| {
+            context
+                .as_ref()
+                .is_some_and(|context| context.pass_on(key, down))
         });
+        if swallow {
+            return LRESULT(1);
+        }
     }
     // SAFETY: the arguments are passed on as they came.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }

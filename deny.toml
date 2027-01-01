@@ -1,0 +1,45 @@
+[graph]
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+]
+all-features = true
+
+# Anything not listed fails, so GPL, AGPL and non-commercial licences cannot get in.
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+    "bzip2-1.0.6",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { crate = "sherpa-onnx:<2.0.0", reason = "1.x pulls in GPL espeak-ng" },
+    { crate = "tauri-plugin-sentry", reason = "sends browser events past our filter" },
+]
+
+# `tools/checks/pins.mjs` also refuses tinyasr from crates.io, which has the same version number.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+required-git-spec = "rev"
+allow-git = ["https://github.com/dkaraush/tinyasr"]

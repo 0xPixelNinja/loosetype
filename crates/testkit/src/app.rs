@@ -1,0 +1,548 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use loosetype_contracts::*;
+
+use crate::{FakeAudio, FakeDesktop, FakePacks, MemoryStore, WavCodec, installed, samples};
+
+/// What the next dictations run into.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scene {
+    #[default]
+    Normal,
+    /// Setup is not done and nothing is installed or saved.
+    FirstRun,
+    WindowChanged,
+    NoAccess,
+    NoMicrophone,
+    LanguageMissing,
+    PasswordField,
+    EngineCrash,
+}
+
+impl Scene {
+    /// The names for `LOOSETYPE_SCENE`.
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "normal" => Self::Normal,
+            "first_run" => Self::FirstRun,
+            "window_changed" => Self::WindowChanged,
+            "no_access" => Self::NoAccess,
+            "no_microphone" => Self::NoMicrophone,
+            "language_missing" => Self::LanguageMissing,
+            "password_field" => Self::PasswordField,
+            "engine_crash" => Self::EngineCrash,
+            _ => return None,
+        })
+    }
+}
+
+const ORIGINAL: &str = "um so the meeting with Priya moved to thursday at three, can you uh bring \
+                        the signed copies";
+const CLEANED: &str =
+    "The meeting with Priya moved to Thursday at three. Can you bring the signed copies?";
+const WORK_MS: u64 = 950;
+const SHOW_RESULT_MS: u64 = 3_500;
+
+/// The whole app without a microphone, an engine or a disk. Every command works and every event
+/// is sent, so screens can be built on it.
+pub struct FakeApp(Arc<Inner>);
+
+struct Inner {
+    scene: Scene,
+    store: MemoryStore,
+    packs: FakePacks,
+    desktop: FakeDesktop,
+    bar: Mutex<BarState>,
+    listeners: Mutex<Vec<Sender<AppEvent>>>,
+    /// Goes up with each dictation, so that a late thread knows it is no longer wanted.
+    run: AtomicU64,
+}
+
+impl FakeApp {
+    pub fn new(scene: Scene) -> Self {
+        let packs = FakePacks::new(catalog()).with_installed("example-vad");
+        let app = Self(Arc::new(Inner {
+            scene,
+            store: MemoryStore::default(),
+            packs: if scene == Scene::FirstRun {
+                packs
+            } else {
+                packs.with_installed("example-en-uk")
+            },
+            desktop: FakeDesktop::default(),
+            bar: Mutex::default(),
+            listeners: Mutex::default(),
+            run: AtomicU64::new(0),
+        }));
+        if scene == Scene::FirstRun {
+            return app;
+        }
+        if scene == Scene::NoAccess {
+            for capability in [Capability::SendPaste, Capability::ReadContext] {
+                app.0.desktop.set_grant(capability, Grant::Denied);
+            }
+        }
+        app.0.add_history();
+        let words = [("Priya Raman", None), ("Reykjavík", Some("rake ya vick"))];
+        for (term, sounds_like) in words {
+            let draft = DictionaryDraft {
+                term: term.into(),
+                sounds_like: sounds_like.map(Private::from),
+                language: None,
+            };
+            app.0.store.add_word(&draft, now()).unwrap();
+        }
+        let mut settings = app.0.store.settings().unwrap();
+        settings.setup_done = true;
+        settings.dictation_languages = vec![LanguageTag::parse("en").unwrap()];
+        app.0.store.save_settings(&settings).unwrap();
+        app
+    }
+}
+
+fn now() -> i64 {
+    SystemClock::default().now_ms()
+}
+
+fn catalog() -> Vec<Pack> {
+    let mut packs = crate::example_manifest().packs;
+    let others: [(&str, &[&str]); 5] = [
+        ("example-es-it-pt", &["es", "it", "pt"]),
+        ("example-fr-de", &["fr", "de"]),
+        ("example-ar", &["ar"]),
+        ("example-ja", &["ja"]),
+        ("example-hi", &["hi"]),
+    ];
+    for (id, languages) in others {
+        let mut pack = packs[1].clone();
+        pack.id = id.into();
+        pack.languages = languages
+            .iter()
+            .map(|l| LanguageTag::parse(l).unwrap())
+            .collect();
+        packs.push(pack);
+    }
+    packs
+}
+
+impl Inner {
+    fn emit(&self, event: AppEvent) {
+        self.listeners
+            .lock()
+            .unwrap()
+            .retain(|l| l.send(event.clone()).is_ok());
+    }
+
+    fn set_bar(&self, state: BarState) {
+        *self.bar.lock().unwrap() = state.clone();
+        self.emit(AppEvent::Bar { state });
+    }
+
+    fn is_current(&self, run: u64) -> bool {
+        self.run.load(Ordering::SeqCst) == run
+    }
+
+    fn is_listening(&self) -> bool {
+        matches!(*self.bar.lock().unwrap(), BarState::Listening { .. })
+    }
+
+    fn save(&self, started_at: i64, app: &str, original: &str, cleaned: &str) -> DictationId {
+        let new = NewDictation {
+            id: DictationId::generate(),
+            started_at,
+            app_id: Some(Private::new(format!("org.example.{}", app.to_lowercase()))),
+            app_name: Some(app.into()),
+            error: None,
+        };
+        let audio = WavCodec.encode(&samples::speech_like(3_000)).unwrap();
+        self.store
+            .save_recording(&new, &audio, self.settings().retention_days)
+            .unwrap();
+        let transcript = Transcript {
+            text: original.into(),
+            language: LanguageTag::parse("en").unwrap(),
+            took_ms: 150,
+        };
+        let pack = installed(catalog().remove(1));
+        self.store
+            .save_transcript(&new.id, &transcript, Some(&cleaned.into()), &pack)
+            .unwrap();
+        new.id
+    }
+
+    fn add_history(&self) {
+        let hour = 3_600_000;
+        let rows = [
+            (
+                200,
+                "Documents",
+                "the trains to uh Gdańsk were late",
+                "The trains to Gdańsk were late.",
+            ),
+            (
+                30,
+                "Chat",
+                "um see you at the station",
+                "See you at the station.",
+            ),
+            (2, "Mail", ORIGINAL, CLEANED),
+        ];
+        for (hours_ago, app, original, cleaned) in rows {
+            let id = self.save(now() - hours_ago * hour, app, original, cleaned);
+            self.store.save_delivery(&id, Delivery::Read).unwrap();
+            let context = ContextResult::Text {
+                before: "Hi Priya Raman, ".into(),
+                selected: "".into(),
+                after: "".into(),
+            };
+            self.store.save_context(&id, &context).unwrap();
+        }
+        let id = self.save(now() - 50 * hour, "Notes", "", "");
+        self.store
+            .save_failure(&id, ErrorCode::MicrophoneLost)
+            .unwrap();
+    }
+
+    fn settings(&self) -> Settings {
+        self.store.settings().unwrap()
+    }
+
+    fn language(&self) -> LanguageTag {
+        let chosen = self.settings().dictation_languages.into_iter().next();
+        chosen.unwrap_or_else(|| LanguageTag::parse("en").unwrap())
+    }
+
+    /// Waits without holding anything, then shows the idle bar if nothing newer happened.
+    fn rest(self: &Arc<Self>, run: u64) {
+        thread::sleep(Duration::from_millis(SHOW_RESULT_MS));
+        if self.is_current(run) {
+            self.set_bar(BarState::Idle);
+        }
+    }
+
+    fn send_levels(&self, run: u64) {
+        let mut step = 0.0_f32;
+        while self.is_current(run) && self.is_listening() {
+            let wave = (step * 0.37).sin() * 40.0 + (step * 0.61).sin() * 30.0 + 35.0;
+            self.emit(AppEvent::Level {
+                percent: wave.clamp(0.0, 100.0) as u8,
+            });
+            step += 1.0;
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn finish(self: &Arc<Self>, run: u64) {
+        thread::sleep(Duration::from_millis(WORK_MS));
+        if !self.is_current(run) {
+            return;
+        }
+        let id = self.save(now(), "Mail", ORIGINAL, CLEANED);
+        let delivery = match self.scene {
+            Scene::WindowChanged => Delivery::CopiedOnly {
+                reason: CopyReason::WindowChanged,
+            },
+            Scene::NoAccess => Delivery::CopiedOnly {
+                reason: CopyReason::NoAccess,
+            },
+            Scene::EngineCrash => Delivery::Failed {
+                code: ErrorCode::EngineCrashed,
+            },
+            _ => Delivery::Read,
+        };
+        match delivery {
+            Delivery::Failed { code } => self.store.save_failure(&id, code).unwrap(),
+            _ => self.store.save_delivery(&id, delivery).unwrap(),
+        }
+        let can_use_original = self.settings().cleanup == Cleanup::Light;
+        self.set_bar(BarState::after(delivery, id, can_use_original));
+        self.emit(AppEvent::HistoryChanged);
+        self.rest(run);
+    }
+}
+
+impl AppService for FakeApp {
+    fn subscribe(&self) -> Receiver<AppEvent> {
+        let (sender, receiver) = unbounded();
+        self.0.listeners.lock().unwrap().push(sender);
+        receiver
+    }
+
+    fn app_info(&self) -> Result<AppInfo> {
+        let platform = Platform::current();
+        Ok(AppInfo {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            api_version: APP_API_VERSION,
+            platform,
+            suggested_shortcuts: platform.suggested_shortcuts(),
+            memory_mb: 8_192,
+        })
+    }
+
+    fn settings(&self) -> Result<Settings> {
+        self.0.store.settings()
+    }
+
+    fn change_setting(&self, change: SettingChange) -> Result<Settings> {
+        let mut settings = self.0.store.settings()?;
+        settings.apply(change);
+        self.0.store.save_settings(&settings)?;
+        self.0.store.set_retention(settings.retention_days)?;
+        self.0.emit(AppEvent::Settings {
+            settings: settings.clone(),
+        });
+        Ok(settings)
+    }
+
+    fn bar_state(&self) -> Result<BarState> {
+        Ok(self.0.bar.lock().unwrap().clone())
+    }
+
+    fn place_bar(&self, _placement: BarPlacement) -> Result<()> {
+        Ok(())
+    }
+
+    fn start_dictation(&self, press_to_stop: bool) -> Result<()> {
+        if matches!(
+            self.bar_state()?,
+            BarState::Listening { .. } | BarState::Working
+        ) {
+            return Err(ErrorCode::Busy.into());
+        }
+        let app = Arc::clone(&self.0);
+        let run = app.run.fetch_add(1, Ordering::SeqCst) + 1;
+        let language = app.language();
+        let refused = match app.scene {
+            Scene::NoMicrophone => Some(BarState::NoMicrophone),
+            Scene::LanguageMissing => Some(BarState::LanguageMissing {
+                language: language.clone(),
+            }),
+            Scene::PasswordField => Some(BarState::PasswordField),
+            _ => None,
+        };
+        let listening = BarState::Listening {
+            language,
+            press_to_stop,
+        };
+        app.set_bar(refused.clone().unwrap_or(listening));
+        thread::spawn(move || {
+            if refused.is_some() {
+                app.rest(run)
+            } else {
+                app.send_levels(run)
+            }
+        });
+        Ok(())
+    }
+
+    fn keep_listening(&self) -> Result<()> {
+        if let BarState::Listening { language, .. } = self.bar_state()? {
+            self.0.set_bar(BarState::Listening {
+                language,
+                press_to_stop: true,
+            });
+        }
+        Ok(())
+    }
+
+    fn stop_dictation(&self) -> Result<()> {
+        if self.0.is_listening() {
+            let app = Arc::clone(&self.0);
+            let run = app.run.load(Ordering::SeqCst);
+            app.set_bar(BarState::Working);
+            thread::spawn(move || app.finish(run));
+        }
+        Ok(())
+    }
+
+    fn cancel_dictation(&self) -> Result<()> {
+        self.0.run.fetch_add(1, Ordering::SeqCst);
+        self.0.set_bar(BarState::Idle);
+        Ok(())
+    }
+
+    fn use_original(&self, id: DictationId) -> Result<()> {
+        self.0.store.dictation(&id)?;
+        self.0.set_bar(BarState::Typed {
+            id,
+            can_use_original: false,
+        });
+        Ok(())
+    }
+
+    fn history(&self, query: HistoryQuery) -> Result<HistoryPage> {
+        self.0.store.history(&query)
+    }
+
+    fn dictation(&self, id: DictationId) -> Result<Dictation> {
+        self.0.store.dictation(&id)
+    }
+
+    fn copy_text(&self, id: DictationId, _version: TextVersion) -> Result<()> {
+        self.0.store.dictation(&id).map(|_| ())
+    }
+
+    fn retry_dictation(&self, id: DictationId) -> Result<()> {
+        let delivery = Delivery::CopiedOnly {
+            reason: CopyReason::Requested,
+        };
+        self.0.store.save_delivery(&id, delivery)?;
+        self.0.emit(AppEvent::HistoryChanged);
+        Ok(())
+    }
+
+    fn delete_dictation(&self, id: DictationId) -> Result<()> {
+        self.0.store.delete(&id, now())?;
+        self.0.emit(AppEvent::HistoryChanged);
+        Ok(())
+    }
+
+    fn undo_delete(&self, id: DictationId) -> Result<()> {
+        self.0.store.undo_delete(&id)?;
+        self.0.emit(AppEvent::HistoryChanged);
+        Ok(())
+    }
+
+    fn delete_history(&self) -> Result<()> {
+        self.0.store.delete_all()?;
+        self.0.emit(AppEvent::HistoryChanged);
+        Ok(())
+    }
+
+    fn context_read(&self, id: DictationId) -> Result<Option<ContextResult>> {
+        self.0.store.context(&id)
+    }
+
+    fn count_expired(&self, retention_days: u16) -> Result<u32> {
+        self.0.store.count_expired(retention_days, now())
+    }
+
+    fn recording(&self, id: DictationId) -> Result<EncodedAudio> {
+        self.0.store.audio(&id)
+    }
+
+    fn dictionary(&self) -> Result<Vec<DictionaryEntry>> {
+        self.0.store.dictionary()
+    }
+
+    fn add_word(&self, draft: DictionaryDraft) -> Result<DictionaryEntry> {
+        let entry = self.0.store.add_word(&draft, now())?;
+        self.0.emit(AppEvent::DictionaryChanged);
+        Ok(entry)
+    }
+
+    fn change_word(&self, id: i64, draft: DictionaryDraft) -> Result<DictionaryEntry> {
+        let entry = self.0.store.change_word(id, &draft)?;
+        self.0.emit(AppEvent::DictionaryChanged);
+        Ok(entry)
+    }
+
+    fn remove_word(&self, id: i64) -> Result<()> {
+        self.0.store.remove_word(id)?;
+        self.0.emit(AppEvent::DictionaryChanged);
+        Ok(())
+    }
+
+    fn packs(&self) -> Result<Vec<PackView>> {
+        let info = self.app_info()?;
+        let languages = self.0.settings().dictation_languages;
+        let recommended = self.0.packs.recommend(&languages, info.memory_mb.into());
+        self.0
+            .packs
+            .catalog()
+            .into_iter()
+            .filter(|p| p.kind == PackKind::Speech)
+            .map(|pack| {
+                Ok(PackView {
+                    status: self.0.packs.status(&pack.id)?,
+                    download_bytes: pack.download_bytes(),
+                    recommended: recommended.contains(&pack.id),
+                    pack,
+                })
+            })
+            .collect()
+    }
+
+    fn recommend_packs(&self, languages: Vec<LanguageTag>) -> Result<Vec<PackId>> {
+        Ok(self
+            .0
+            .packs
+            .recommend(&languages, self.app_info()?.memory_mb.into()))
+    }
+
+    fn download_pack(&self, id: PackId) -> Result<()> {
+        let (sender, receiver) = unbounded();
+        self.0.packs.install(&id, sender)?;
+        let app = Arc::clone(&self.0);
+        thread::spawn(move || {
+            for progress in receiver {
+                app.emit(AppEvent::Pack { progress });
+                thread::sleep(Duration::from_millis(400));
+            }
+        });
+        Ok(())
+    }
+
+    fn cancel_download(&self, id: PackId) -> Result<()> {
+        self.0.packs.cancel(&id)
+    }
+
+    fn import_pack(&self) -> Result<Option<PackId>> {
+        Ok(None)
+    }
+
+    fn remove_pack(&self, id: PackId) -> Result<()> {
+        self.0.packs.remove(&id)?;
+        let progress = PackProgress {
+            id,
+            status: PackStatus::Available,
+        };
+        self.0.emit(AppEvent::Pack { progress });
+        Ok(())
+    }
+
+    fn microphones(&self) -> Result<Vec<Device>> {
+        let headset = Device {
+            id: "usb-headset".into(),
+            name: "USB headset".into(),
+            is_default: false,
+            is_bluetooth: false,
+            is_built_in: false,
+        };
+        Ok(vec![FakeAudio::device(), headset])
+    }
+
+    fn permissions(&self) -> Result<Vec<PermissionStatus>> {
+        let check = |capability| PermissionStatus {
+            capability,
+            grant: self.0.desktop.check(capability, None),
+        };
+        Ok(Capability::ALL.map(check).into())
+    }
+
+    fn request_permission(&self, capability: Capability) -> Result<()> {
+        self.0.desktop.set_grant(capability, Grant::Granted);
+        self.0.emit(AppEvent::PermissionsChanged);
+        Ok(())
+    }
+
+    fn open_permission_settings(&self, capability: Capability) -> Result<()> {
+        self.request_permission(capability)
+    }
+
+    fn open_screen(&self, screen: Screen) -> Result<()> {
+        self.0.emit(AppEvent::Open { screen });
+        Ok(())
+    }
+
+    fn sent_reports(&self) -> Result<Vec<SentReport>> {
+        Ok(Vec::new())
+    }
+
+    fn report_fault(&self, _fault: ScreenFault) -> Result<()> {
+        Ok(())
+    }
+}

@@ -3,7 +3,7 @@ target/
 dist/
 node_modules/
 *.tsbuildinfo
-gen/schemas/
+app/src-tauri/gen/
 
 # installers and signing material
 *.exe
@@ -23,8 +23,8 @@ gen/schemas/
 *.local
 
 # speech packs, recordings, local data
-packs/
-recordings/
+/packs/
+/recordings/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

@@ -20,11 +20,26 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      windows: ${{ steps.changed.outputs.windows }}
+      mac: ${{ steps.changed.outputs.mac }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Windows and Mac minutes cost more: on a pull request they run only when they can matter.
+      - id: changed
+        env:
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          shared='^(Cargo\.|rust-toolchain|\.cargo/|\.github/|justfile|tools/vendor/|third_party/|crates/(contracts|audio|engine-host)/|workers/|app/src-tauri/)'
+          for system in windows:win mac:mac; do
+            if [ "$PULL_REQUEST" = false ] ||
+              git diff --name-only origin/main...HEAD | grep -qE "$shared|^crates/[a-z]+-${system#*:}/"; then
+              echo "${system%:*}=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
       - run: >-
           sudo apt-get update && sudo apt-get install -y
           libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
@@ -38,6 +53,7 @@ jobs:
 
   windows:
     needs: linux
+    if: needs.linux.outputs.windows == 'true'
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -51,6 +67,7 @@ jobs:
 
   mac:
     needs: linux
+    if: needs.linux.outputs.mac == 'true'
     runs-on: macos-15
     timeout-minutes: 90
     steps:

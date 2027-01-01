@@ -643,30 +643,45 @@ fn an_engine_that_stops_reading_cannot_block_the_host() {
     assert_eq!(host.starts(), 2);
 }
 
-#[test]
-fn a_killed_host_leaves_no_engine() {
+/// Kills a process of its own that runs `program` as its engine, and waits for `program` to end.
+fn kill_a_host(program: &Path, argument: &str) {
     let scratch = Scratch::new();
-    let exe = scratch.engine("engine");
     let ready = scratch.path("ready");
     let mut host = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "a_host_to_be_killed", "--ignored"])
-        .env("HOST_ENGINE", &exe)
+        .env("HOST_ENGINE", program)
+        .env("HOST_ARGUMENT", argument)
         .env("HOST_READY", &ready)
-        // Found here, so that the other process does not have to build anything.
-        .env(
-            "HOST_ARGUMENT",
-            &arguments(EngineFault::Slow(2000), None)[0],
-        )
         .spawn()
         .unwrap();
     wait_for("the other host is at work", || ready.exists());
-    assert!(running(&exe));
+    wait_for("its engine runs", || running(program));
     host.kill().unwrap();
     host.wait().unwrap();
-    wait_for("the engine ends", || !running(&exe));
+    wait_for("the engine ends", || !running(program));
 }
 
-/// Run by the test above, in a process of its own.
+#[test]
+fn a_killed_host_leaves_no_engine() {
+    let scratch = Scratch::new();
+    // Found here, so that the other process does not have to build anything.
+    let argument = &arguments(EngineFault::Slow(2000), None)[0];
+    kill_a_host(&scratch.engine("engine"), argument);
+}
+
+/// Here an engine that does not leave by itself has to be ended by the system.
+#[cfg(windows)]
+#[test]
+fn a_killed_host_leaves_no_deaf_engine() {
+    let scratch = Scratch::new();
+    let deaf = scratch.own(Path::new(r"C:\Windows\System32\PING.EXE"), "deaf");
+    kill_a_host(&deaf, DEAF);
+}
+
+/// Stands for an engine that never reads, so does not see that its input has closed.
+const DEAF: &str = "deaf";
+
+/// Run by the tests above, in a process of its own.
 #[test]
 #[ignore = "waits to be killed"]
 fn a_host_to_be_killed() {
@@ -678,12 +693,20 @@ fn a_host_to_be_killed() {
     };
     let exe = PathBuf::from(exe);
     let argument = std::env::var("HOST_ARGUMENT").unwrap();
+    let deaf = argument == DEAF;
     let host = Host::with(patient(), move |_| {
+        #[cfg(windows)]
+        if deaf {
+            let line = format!("\"{}\" -n 120 127.0.0.1 >nul", exe.display());
+            return Some(shell(&line));
+        }
         Some(engine_command(&exe, std::slice::from_ref(&argument)))
     });
-    host.transcribe().unwrap();
+    if !deaf {
+        host.transcribe().unwrap();
+    }
     let _answer = host.transcribe_aside();
-    thread::sleep(Duration::from_millis(500));
+    thread::sleep(Duration::from_secs(2));
     fs::write(ready, b"").unwrap();
     thread::sleep(PATIENCE);
 }

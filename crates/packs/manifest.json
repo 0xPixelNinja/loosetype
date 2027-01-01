@@ -68,7 +68,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-en-es-it-pt",
@@ -105,7 +105,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-fr-de",
@@ -141,7 +141,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-pl-cs-sk",
@@ -177,7 +177,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-nl-sv-no-da-is-af",
@@ -219,7 +219,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-ro-sq",
@@ -255,7 +255,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-hu-fi-et",
@@ -292,7 +292,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-el",
@@ -327,7 +327,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-bg-sr-hr-bs-sl-mk",
@@ -366,7 +366,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-be",
@@ -401,7 +401,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-lt-lv",
@@ -437,7 +437,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-hi-mr-ur",
@@ -473,7 +473,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-bn",
@@ -508,7 +508,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-gu-bn-pa-si-or-as",
@@ -547,7 +547,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-ta-te-kn-ml",
@@ -585,7 +585,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-zh",
@@ -619,7 +619,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-ja",
@@ -654,7 +654,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-yue",
@@ -689,7 +689,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-ko",
@@ -724,7 +724,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-ar",
@@ -758,7 +758,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-fa",
@@ -792,7 +792,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-am",
@@ -827,7 +827,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-ku",
@@ -861,7 +861,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-he",
@@ -896,7 +896,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-id-ms",
@@ -931,7 +931,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-vi",
@@ -965,7 +965,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-th-lo",
@@ -1000,7 +1000,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-my",
@@ -1035,7 +1035,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-en-km",
@@ -1070,7 +1070,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-tr-az",
@@ -1105,7 +1105,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-uz",
@@ -1139,7 +1139,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-kk-ky",
@@ -1174,7 +1174,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-tg",
@@ -1208,7 +1208,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-tk",
@@ -1243,7 +1243,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-mn",
@@ -1278,7 +1278,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-tt-ba",
@@ -1313,7 +1313,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-ka-hy",
@@ -1349,7 +1349,7 @@
       ],
       "memory_mb": 200,
       "licence": "Apache-2.0",
-      "credit": null
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "parakeet-v3",

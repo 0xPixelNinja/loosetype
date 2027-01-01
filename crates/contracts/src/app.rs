@@ -96,8 +96,20 @@ pub trait AppService: Send + Sync {
     fn cancel_dictation(&self) -> Result<()>;
     /// Brings a cancelled recording back and processes it. The text is copied, never pasted.
     fn undo_cancel(&self, id: DictationId) -> Result<()>;
-    /// Works for the last dictation even when nothing is kept. Replaces the text just typed with the original, or copies it when that is not safe.
+    /// Replaces the text just typed with the original, or copies it when that is not safe. Works for
+    /// the last dictation even when nothing is kept.
     fn use_original(&self, id: DictationId) -> Result<()>;
+    /// Copies the final text of the newest dictation that has one, and the bar shows `Copied` with
+    /// `Requested`. Like `use_original`, it remembers the last dictation of this run when nothing is
+    /// kept, until the user deletes it or the history. `NotFound` when there is none.
+    fn copy_last(&self) -> Result<()>;
+    /// Shows the native menu at the pointer, for a right-click on the bar. It must never give our
+    /// window the focus: the user is typing in another app.
+    ///
+    /// The tray shows the same entries: Microphone (each device), Language (each of
+    /// `dictation_languages`; a choice moves it to the front), Copy last, History, Settings. The
+    /// tray adds Update and Quit.
+    fn open_bar_menu(&self) -> Result<()>;
 
     fn history(&self, query: HistoryQuery) -> Result<HistoryPage>;
     fn dictation(&self, id: DictationId) -> Result<Dictation>;
@@ -134,6 +146,9 @@ pub trait AppService: Send + Sync {
     fn open_permission_settings(&self, capability: Capability) -> Result<()>;
 
     fn open_screen(&self, screen: Screen) -> Result<()>;
+    /// Opens the public issue form in the browser, with the app version and the system filled in and
+    /// nothing else. It sends nothing itself.
+    fn report_problem(&self) -> Result<()>;
     fn sent_reports(&self) -> Result<Vec<SentReport>>;
     fn report_fault(&self, fault: ScreenFault) -> Result<()>;
 }

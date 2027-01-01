@@ -322,3 +322,43 @@ fn the_language_can_change_while_talking() {
     };
     assert_eq!(app.dictation(id).unwrap().language, Some(german));
 }
+
+#[test]
+fn the_last_text_can_be_copied_even_when_nothing_is_kept() {
+    let app = FakeApp::new(Scene::FirstRun);
+    assert_eq!(app.copy_last().unwrap_err().code, ErrorCode::NotFound);
+    app.change_setting(SettingChange::RetentionDays(0)).unwrap();
+    let events = app.subscribe();
+    app.start_dictation(false).unwrap();
+    app.stop_dictation().unwrap();
+    let id = loop {
+        if let BarState::Typed { id, .. } = next_bar(&events) {
+            break id;
+        }
+    };
+    assert_eq!(
+        app.dictation(id.clone()).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    app.use_original(id.clone()).unwrap();
+    app.copy_last().unwrap();
+    let reason = CopyReason::Requested;
+    assert_eq!(app.bar_state().unwrap(), BarState::Copied { id, reason });
+    let copied = app.desktop().clipboard().unwrap();
+    assert!(copied.expose().starts_with("The meeting with Priya"));
+
+    app.delete_history().unwrap();
+    assert_eq!(app.copy_last().unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[test]
+fn the_last_text_comes_from_history_after_a_start() {
+    let app = FakeApp::new(Scene::Normal);
+    let newest = app
+        .history(HistoryQuery::default())
+        .unwrap()
+        .items
+        .remove(0);
+    app.copy_last().unwrap();
+    assert_eq!(app.desktop().clipboard(), newest.cleaned);
+}

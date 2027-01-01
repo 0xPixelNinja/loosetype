@@ -30,6 +30,8 @@ forward! {
     cancel_dictation() -> ();
     undo_cancel(id: DictationId) -> ();
     use_original(id: DictationId) -> ();
+    copy_last() -> ();
+    open_bar_menu() -> ();
     history(query: HistoryQuery) -> HistoryPage;
     dictation(id: DictationId) -> Dictation;
     copy_text(id: DictationId, version: TextVersion) -> ();
@@ -54,6 +56,7 @@ forward! {
     request_permission(capability: Capability) -> ();
     open_permission_settings(capability: Capability) -> ();
     open_screen(screen: Screen) -> ();
+    report_problem() -> ();
     sent_reports() -> Vec<SentReport>;
     report_fault(fault: ScreenFault) -> ();
 }

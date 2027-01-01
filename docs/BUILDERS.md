@@ -15,6 +15,8 @@ just generate   # after a contract change: types, schemas, example files
 just check-windows, just check-mac   # type-check the other systems from Linux
 ```
 
+Linux cannot build a working Windows program: linking for `windows-gnu` is switched off. Build and test Windows parts on Windows with the MSVC tools.
+
 To test one part: `cargo test -p loosetype-store`, or `pnpm test history` in `app`.
 
 Browser addresses take `?scene=window_changed&platform=mac&lang=ar&theme=dark`. Scenes are listed in `app/ui/api/fake.ts`. `lang=en-XA` shows long, marked text. For `just app`, set `LOOSETYPE_SCENE`.

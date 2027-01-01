@@ -1,14 +1,19 @@
 # Notes on each part
 
+Windows programs and tests are built on Windows with `x86_64-pc-windows-msvc`. A `windows-gnu` program built on Linux crashes at start on real Windows, even if it runs under Wine. From Linux, only type-check.
+
 Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 
 ## Shortcuts
 - The system's shortcut service (`global-hotkey`) handles a normal key with modifiers. A modifier held alone needs a key listener (`Shortcut::needs_listener`).
-- Windows: default is right Ctrl. Windows drops a slow keyboard hook without telling us, so give it a thread that does nothing else, and poll the key state. AltGr sends a false left Ctrl. No keys arrive while an administrator window has focus. Re-arm after sleep and unlock.
+- Windows: default is right Ctrl. Windows drops a slow keyboard hook without telling us, so give it a thread that does nothing else, and poll the key state. This pair worked on a real PC. AltGr sends a false left Ctrl. No keys arrive while an administrator window has focus. Re-arm after sleep and unlock.
+- Windows: the administrator prompt and a locked screen look the same to `OpenInputDesktop`. Report both as `InputDesktopUnavailable` and never say "locked".
 - Mac: default is Option+Space, which needs no permission. `handy-keys` is not a dependency there: its event tap also catches the mouse. In secure input, key events stop but modifier changes still arrive.
 - Never change bindings while a key is down. A release must be seen within 300 ms or reported as `Lost`.
 
 ## Paste
+- Proven on a real Windows PC: delayed rendering with read receipts, a byte-for-byte restore, and copying instead of pasting when the window changed or belongs to an administrator.
+- `GetForegroundWindow` is the truth about the window in front.
 - Publish the text as a promise (Windows delayed rendering, Mac pasteboard provider). A read after our paste keys gives `Delivery::Read`.
 - Save every clipboard format as raw bytes. Put it back after 200 ms of quiet, 8 s at most, only if nobody else changed the clipboard, and never when `Delivery::leaves_text_on_clipboard`.
 - Wait until the user's own modifiers are up. Remove trailing line breaks. In a terminal a line break can run a command.
@@ -23,7 +28,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Skip terminals and password managers.
 
 ## Bar window
-- It must never take focus. Keep the window as small as what is drawn. Nothing moves while idle.
+- It must never take focus. Test that with `GetForegroundWindow`: after the first click Tauri sends one `Focused(true)` although the other app keeps the focus and every key. Do not act on that event. Keep the window as small as what is drawn. Nothing moves while idle.
 - Windows: use `HWND_TOPMOST` with `SWP_NOACTIVATE` and physical pixels. Make the window again after a display change or sleep: a transparent one can turn black.
 - Mac: a non-activating panel on all spaces. Tauri's `focusable: false` alone still takes focus on a click.
 - A screen reader cannot find the bar, so send each state through `OverlayHost::announce`.

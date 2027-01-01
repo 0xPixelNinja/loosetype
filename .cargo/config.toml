@@ -1,0 +1,4 @@
+# A windows-gnu program crashes at start on real Windows. This breaks linking on purpose and
+# leaves `cargo check` and clippy working.
+[target.x86_64-pc-windows-gnu]
+linker = "build-windows-programs-on-windows-with-msvc"

@@ -5,7 +5,8 @@
       "../../target/sidecars/loosetype-worker-tinyasr"
     ],
     "windows": {
-      "webviewInstallMode": { "type": "embedBootstrapper" }
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": { "installerHooks": "../../tools/installer/hooks.nsh" }
     },
     "macOS": { "entitlements": "../../tools/installer/entitlements.plist" }
   }

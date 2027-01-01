@@ -1,15 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { I18nextProvider } from "react-i18next";
 import { expect, test } from "vitest";
 import { ApiProvider } from "../api";
 import { createFake } from "../api/fake";
+import type { Settings } from "../generated/bindings";
 import { createI18n, LONG, languages } from "../i18n";
 import { Main } from "./main";
 
-function open(language: string, setup_done = true) {
-  const api = createFake({ pace: 0, settings: { setup_done } });
+function open(language: string, setup_done = true, settings: Partial<Settings> = {}) {
+  const api = createFake({ pace: 0, settings: { setup_done, ...settings } });
   const view = render(
     <ApiProvider value={api}>
       <I18nextProvider i18n={createI18n(language)}>
@@ -43,4 +44,23 @@ test("shows setup until it is done", async () => {
   await screen.findByRole("heading", { name: "Setup" });
   await api.changeSetting({ name: "setup_done", value: true });
   await screen.findByRole("heading", { name: "History" });
+});
+
+test("the menu names the key, as it is pressed", async () => {
+  const { api } = open("en");
+  await screen.findByText("Ready");
+  expect(screen.getByRole("banner").textContent).toContain("Hold and talk: Right Ctrl");
+  await api.changeSetting({ name: "press_mode", value: "toggle" });
+  await waitFor(() =>
+    expect(screen.getByRole("banner").textContent).toContain(
+      "Press Right Ctrl. Press again to type",
+    ),
+  );
+});
+
+test("without a language the menu says so and leads to it", async () => {
+  open("en", true, { dictation_languages: ["ja"] });
+  await screen.findByText("Not ready");
+  await userEvent.click(screen.getByRole("button", { name: "Add a language" }));
+  await screen.findByRole("heading", { name: "Languages" });
 });

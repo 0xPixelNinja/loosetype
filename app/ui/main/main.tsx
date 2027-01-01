@@ -1,13 +1,14 @@
-import "./main.css";
 import { type ComponentType, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type Api, useAppEvent, useLoaded } from "../api";
 import { Dictionary } from "../dictionary";
 import type { Screen } from "../generated/bindings";
 import { History } from "../history";
+import { AppFrame, type IconName, SideMenu } from "../kit";
 import { Packs } from "../packs";
 import { Settings } from "../settings";
 import { Setup } from "../setup";
+import { useReadiness } from "./readiness";
 
 const SCREENS: Record<Screen, ComponentType> = {
   history: History,
@@ -17,7 +18,12 @@ const SCREENS: Record<Screen, ComponentType> = {
   setup: Setup,
 };
 
-const RAIL = ["history", "dictionary", "packs", "settings"] as const;
+const MENU: readonly { id: Screen; icon: IconName }[] = [
+  { id: "history", icon: "history" },
+  { id: "dictionary", icon: "dictionary" },
+  { id: "packs", icon: "languages" },
+  { id: "settings", icon: "settings" },
+];
 
 const loadSettings = (api: Api) => api.settings();
 
@@ -28,26 +34,23 @@ export function Main() {
   useAppEvent((event) => {
     if (event.kind === "open") choose(event.screen);
   });
+  const status = useReadiness(settings, () => choose("packs"));
   if (!settings) return null;
   if (!settings.setup_done) return <Setup />;
   const Current = SCREENS[chosen];
   return (
-    <div className="main">
-      <nav className="rail" aria-label={t("screens")}>
-        {RAIL.map((screen) => (
-          <button
-            key={screen}
-            type="button"
-            aria-current={screen === chosen ? "page" : undefined}
-            onClick={() => choose(screen)}
-          >
-            {t(screen)}
-          </button>
-        ))}
-      </nav>
-      <main>
-        <Current />
-      </main>
-    </div>
+    <AppFrame
+      menu={
+        <SideMenu
+          label={t("screens")}
+          items={MENU.map((item) => ({ ...item, label: t(item.id) }))}
+          value={chosen}
+          onChange={choose}
+          {...(status ? { status } : {})}
+        />
+      }
+    >
+      <Current />
+    </AppFrame>
   );
 }

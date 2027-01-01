@@ -108,8 +108,11 @@ fn check(conn: &Connection) -> Result<()> {
 }
 
 fn configure(conn: &Connection) -> Result<()> {
+    // The cache, in KiB, holds a long history whole: reading it from the system at every search
+    // is too slow on Windows. Only what the database needs is ever used.
     conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
+        "PRAGMA cache_size = -65536;
+         PRAGMA journal_mode = WAL;
          PRAGMA synchronous = FULL;
          PRAGMA fullfsync = ON;
          PRAGMA foreign_keys = ON;

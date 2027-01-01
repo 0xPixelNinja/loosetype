@@ -5,12 +5,11 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type Api, ApiProvider } from "../api";
 import { createFake } from "../api/fake";
-import type { AppEvent, Settings } from "../generated/bindings";
+import type { AppEvent, BarState, Settings } from "../generated/bindings";
 import { createI18n, direction, LONG, languages } from "../i18n";
 import { Bar } from "./bar";
 import { states } from "./gallery/states";
 import { nearestSpot } from "./press";
-import type { BarState } from "./states";
 
 const WIDE = 200.4;
 
@@ -68,6 +67,7 @@ async function open(settings: Partial<Settings> = {}, language = "en") {
     keepListening: note("keep"),
     stopDictation: note("stop"),
     cancelDictation: note("cancel"),
+    undoCancel: note("undo"),
     useOriginal: note("original"),
     openScreen: note("open"),
     downloadPack: note("download"),
@@ -92,7 +92,7 @@ async function open(settings: Partial<Settings> = {}, language = "en") {
   });
   const show = (state: BarState) =>
     act(() => {
-      for (const listener of listeners) listener({ kind: "bar", state } as AppEvent);
+      for (const listener of listeners) listener({ kind: "bar", state });
     });
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   await wait(400);
@@ -272,6 +272,12 @@ test("lines are long until the first result and small after it", async () => {
 
 test.each([
   [{ kind: "typed", id: "a", can_use_original: true }, "Use original", 'original "a"'],
+  [{ kind: "cancelled", id: "a" }, "Undo", 'undo "a"'],
+  [
+    { ...listening, hint: { kind: "no_sound", microphone: "USB headset" } },
+    "Choose",
+    'open "settings"',
+  ],
   [{ kind: "no_microphone" }, "Choose", 'open "settings"'],
   [{ kind: "language_missing", language: "ja" }, "Download", 'download "example-ja"'],
   [{ kind: "language_missing", language: "xx" }, "Download", 'open "packs"'],
@@ -309,4 +315,28 @@ test("no language is offered under a pointer that holds the bar", async () => {
   expect(screen.queryByRole("button", { name: /Switch/ })).toBeNull();
   fireEvent.pointerUp(talk, mouse);
   expect(screen.getByRole("button", { name: /Switch/ })).toBeTruthy();
+});
+
+test("no sound names the microphone that is open", async () => {
+  const { show } = await open();
+  show({ ...listening, hint: { kind: "no_sound", microphone: "USB headset" } });
+  expect(screen.getByRole("status").textContent).toBe("No sound. USB headset");
+});
+
+test("the next language is shown in the recording that goes on", async () => {
+  const api = createFake({ pace: 0, settings: { dictation_languages: ["en", "de"] } });
+  render(
+    <ApiProvider value={api}>
+      <I18nextProvider i18n={createI18n("en")}>
+        <Bar />
+      </I18nextProvider>
+    </ApiProvider>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10);
+    await api.startDictation(true);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Switch to German" }));
+  await act(() => vi.advanceTimersByTimeAsync(10));
+  expect(screen.getByRole("button", { name: "Switch to English" })).toBeTruthy();
 });

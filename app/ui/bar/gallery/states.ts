@@ -1,4 +1,4 @@
-import type { BarState } from "../states";
+import type { BarState } from "../../generated/bindings";
 
 const id = "fake-000001";
 const listening = { kind: "listening", language: "en", press_to_stop: false } as const;

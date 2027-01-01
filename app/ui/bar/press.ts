@@ -1,7 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { type Api, useApi } from "../api";
-import type { BarSpot, PressMode } from "../generated/bindings";
-import type { BarState } from "./states";
+import type { BarSpot, BarState, PressMode } from "../generated/bindings";
 
 /** A press that lasts longer is hold-to-talk. A shorter one is press-again-to-type. */
 const LONG_PRESS = 320;

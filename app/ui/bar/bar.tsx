@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { type Api, useApi, useAppEvent, useLoaded } from "../api";
+import type { BarState } from "../generated/bindings";
 import { direction, useFormat } from "../i18n";
 import { pasteShortcut, useShortcutName } from "../kit/key-cap";
 import { sortPath } from "../kit/sort";
@@ -18,7 +19,6 @@ import { LineView } from "./line-view";
 import { type Before, lookBefore, moveFrom } from "./motion";
 import { usePlace } from "./place";
 import { usePress } from "./press";
-import type { BarState } from "./states";
 
 const loadSettings = (api: Api) => api.settings();
 const loadInfo = (api: Api) => api.appInfo();
@@ -71,7 +71,7 @@ async function download(api: Api, language: string) {
 function act(api: Api, action: LineAction) {
   const { useOriginal: putOriginal } = api;
   if (action.kind === "original") void putOriginal(action.id);
-  else if (action.kind === "undo") void api.undoDelete(action.id);
+  else if (action.kind === "undo") void api.undoCancel(action.id);
   else if (action.kind === "open") void api.openScreen(action.screen);
   else void download(api, action.language);
 }

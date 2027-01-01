@@ -1,7 +1,6 @@
 import type { TFunction } from "i18next";
-import type { CopyReason, Screen } from "../generated/bindings";
+import type { BarState, CopyReason, Screen } from "../generated/bindings";
 import type { MarkKind } from "./marks";
-import type { BarState } from "./states";
 
 /** What pressing the button on the line does. */
 export type LineAction =

@@ -2425,6 +2425,7 @@ version = "0.1.0"
 dependencies = [
  "loosetype-contracts",
  "loosetype-testkit",
+ "reqwest",
  "sentry",
  "serde_json",
  "tempfile",

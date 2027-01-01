@@ -1,10 +1,11 @@
 import "./base.css";
 import { type ReactNode, StrictMode, useCallback, useEffect, useState } from "react";
+import { I18nProvider } from "react-aria-components/I18nProvider";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { type Api, ApiProvider, connect, useAppEvent } from "../api";
 import type { Settings, Theme } from "../generated/bindings";
-import { createI18n, pickLanguage, showLanguage } from "../i18n";
+import { createI18n, numerals, pickLanguage, showLanguage } from "../i18n";
 
 const darkSystem = "(prefers-color-scheme: dark)";
 
@@ -32,7 +33,11 @@ function Frame({ start, children }: { start: Settings; children: ReactNode }) {
     system.addEventListener("change", follow);
     return () => system.removeEventListener("change", follow);
   }, [i18n, pick, settings]);
-  return <I18nextProvider i18n={i18n}>{children}</I18nextProvider>;
+  return (
+    <I18nextProvider i18n={i18n}>
+      <I18nProvider locale={numerals(pick(settings))}>{children}</I18nProvider>
+    </I18nextProvider>
+  );
 }
 
 /** Starts one window. */

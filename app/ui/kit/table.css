@@ -1,0 +1,29 @@
+.k-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.k-table :is(th, td) {
+  padding-block: 11px;
+  padding-inline: 0 14px;
+  border-block-end: 1.5px solid var(--seam);
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.k-table thead th {
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.k-table tbody .k-table-main {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.k-table .k-table-action {
+  text-align: end;
+  white-space: nowrap;
+}

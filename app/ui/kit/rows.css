@@ -1,0 +1,56 @@
+.k-row-more {
+  display: block;
+  max-inline-size: 62ch;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.k-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  padding-block: 13px;
+}
+
+.k-setting-text {
+  flex: 1 1 300px;
+}
+
+.k-setting-text b {
+  display: block;
+  font-weight: 600;
+}
+
+.k-item {
+  display: flex;
+  align-items: center;
+  gap: 4px 20px;
+  padding-block: 13px;
+}
+
+.k-item-text {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.k-item-text b {
+  font-size: 16px;
+}
+
+.k-row-more[role="alert"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.k-facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-block: 5px;
+}
+
+.k-facts .k-icon {
+  margin-block-start: 1px;
+}

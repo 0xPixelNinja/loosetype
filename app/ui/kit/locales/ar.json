@@ -1,0 +1,19 @@
+{
+  "undo": "تراجع",
+  "cancel": "إلغاء",
+  "clear_search": "مسح البحث",
+  "step_of": "الخطوة {{number}} من {{count}}:",
+  "step_done": "تمت",
+  "bar_spot": "مكان الشريط",
+  "top_left": "أعلى اليسار",
+  "top_right": "أعلى اليمين",
+  "bottom_left": "أسفل اليسار",
+  "bottom_center": "أسفل الوسط",
+  "bottom_right": "أسفل اليمين",
+  "key_right": "{{key}} الأيمن",
+  "key_left": "{{key}} الأيسر",
+  "key_ctrl": "Ctrl",
+  "key_shift": "Shift",
+  "key_space": "Space",
+  "key_caps_lock": "Caps Lock"
+}

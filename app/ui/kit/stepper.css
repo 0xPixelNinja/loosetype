@@ -1,0 +1,36 @@
+.k-stepper {
+  display: inline-flex;
+  border: 1.5px solid var(--edge);
+  background: var(--bg);
+}
+
+.k-stepper button {
+  inline-size: 40px;
+  min-block-size: 37px;
+  display: grid;
+  place-items: center;
+}
+
+.k-stepper button[data-hovered] {
+  background: var(--tint2);
+}
+
+.k-stepper button[data-disabled] {
+  background: none;
+  color: var(--edge);
+  cursor: not-allowed;
+}
+
+.k-stepper input {
+  inline-size: 92px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.k-stepper :focus-visible {
+  outline-offset: -3px;
+}

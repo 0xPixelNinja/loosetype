@@ -1,0 +1,81 @@
+.k-status {
+  min-block-size: 1.6em;
+  font-weight: 600;
+}
+
+.k-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 2px solid var(--ink);
+  background: var(--bg);
+}
+
+.k-notice div {
+  flex: 1 1 240px;
+}
+
+.k-notice b {
+  display: block;
+}
+
+.k-empty {
+  min-block-size: 100%;
+  max-inline-size: 620px;
+  margin: auto;
+  padding: 40px;
+  display: grid;
+  place-content: center;
+  justify-items: start;
+  gap: 12px;
+}
+
+.k-empty .k-mark {
+  inline-size: 112px;
+  block-size: 112px;
+}
+
+.k-empty h2 {
+  font-size: 30px;
+}
+
+.k-empty-text {
+  display: grid;
+  gap: 12px;
+  color: var(--ink);
+}
+
+.k-empty p {
+  max-inline-size: 48ch;
+  color: var(--soft);
+  font-size: 16px;
+}
+
+.k-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding-block: 16px;
+}
+
+.k-none .k-mark {
+  inline-size: 42px;
+  block-size: 42px;
+}
+
+.k-none .k-empty-text {
+  flex: 1;
+  display: block;
+}
+
+.k-none b {
+  font-size: 16px;
+}
+
+.k-none p {
+  color: var(--soft);
+  font-size: 14px;
+}

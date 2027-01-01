@@ -1,0 +1,56 @@
+import "./select.css";
+import { Button as AriaButton } from "react-aria-components/Button";
+import { Label } from "react-aria-components/Label";
+import { ListBox, ListBoxItem } from "react-aria-components/ListBox";
+import { Popover } from "react-aria-components/Popover";
+import { Select as AriaSelect, SelectValue } from "react-aria-components/Select";
+import { Icon } from "./icon";
+import { useNaming } from "./row-label";
+
+export type SelectOption<T extends string> = { value: T; label: string; lang?: string };
+
+export type SelectProps<T extends string> = {
+  /** Shown above the list. Leave out inside a `SettingRow`. */
+  label?: string;
+  options: readonly SelectOption<T>[];
+  value: T | null;
+  onChange: (value: T) => void;
+  placeholder?: string;
+  isDisabled?: boolean;
+  /** As wide as the space around it. */
+  wide?: boolean;
+};
+
+export function Select<T extends string>(props: SelectProps<T>) {
+  const { label, options, value, onChange, placeholder = "", isDisabled = false, wide } = props;
+  const naming = useNaming(undefined);
+  return (
+    <AriaSelect
+      {...(label === undefined ? naming : {})}
+      className={`k-select${wide ? " k-select-wide" : ""}`}
+      value={value}
+      isDisabled={isDisabled}
+      placeholder={placeholder}
+      onChange={(chosen) => {
+        const option = options.find((o) => o.value === chosen);
+        if (option) onChange(option.value);
+      }}
+    >
+      {label !== undefined && <Label>{label}</Label>}
+      <AriaButton className="k-select-button">
+        <SelectValue className="k-select-value" />
+        <Icon name="down" />
+      </AriaButton>
+      <Popover className="k-select-list" offset={4}>
+        <ListBox items={options.map((option) => ({ ...option, id: option.value }))}>
+          {(option) => (
+            <ListBoxItem className="k-select-option" textValue={option.label}>
+              <span lang={option.lang}>{option.label}</span>
+              <Icon name="check" />
+            </ListBoxItem>
+          )}
+        </ListBox>
+      </Popover>
+    </AriaSelect>
+  );
+}

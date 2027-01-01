@@ -1,0 +1,60 @@
+.k-picks {
+  outline: none;
+}
+
+.k-picks-title {
+  padding: 22px 12px 8px;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.k-pick {
+  display: block;
+  padding: 12px;
+  cursor: pointer;
+}
+
+.k-pick[data-hovered] {
+  background: var(--tint2);
+}
+
+.k-pick[data-selected] {
+  background: var(--pick-soft);
+}
+
+.k-pick[data-focus-visible] {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.k-pick-title {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-pick-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-block-start: 4px;
+  color: var(--soft);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.k-pick-meta b {
+  margin-inline-start: auto;
+  color: var(--ink);
+}
+
+@media (forced-colors: active) {
+  .k-pick[data-selected] {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+}

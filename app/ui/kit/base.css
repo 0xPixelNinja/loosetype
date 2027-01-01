@@ -14,6 +14,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: 400 15px / 1.5 var(--text);
+  -webkit-font-smoothing: antialiased;
 }
 
 [lang="ar"] {
@@ -78,12 +79,56 @@ button {
   outline-offset: 3px;
 }
 
+/* Shapes mirror with the reading direction. Letters never do. */
+[dir="rtl"] .k-mirror {
+  transform: scaleX(-1);
+  transform-origin: center;
+  transform-box: view-box;
+}
+
+/* Read aloud, not shown. */
+.k-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A block with one nick in its foot, at the side where reading starts. */
+.k-nick {
+  --nick-at: 14px;
+  --nick-wide: 10px;
+  --nick-deep: 6px;
+  --nick-from: var(--nick-at);
+  --nick-to: calc(var(--nick-from) + var(--nick-wide));
+  --nick-top: calc(100% - var(--nick-deep));
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    var(--nick-to) 100%,
+    var(--nick-to) var(--nick-top),
+    var(--nick-from) var(--nick-top),
+    var(--nick-from) 100%,
+    0 100%
+  );
+}
+
+[dir="rtl"] .k-nick {
+  --nick-from: calc(100% - var(--nick-at) - var(--nick-wide));
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    transition: none;
-    animation: none;
-    scroll-behavior: auto;
+    /* biome-ignore lint/complexity/noImportantStyles: no component may override this choice */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: no component may override this choice */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: no component may override this choice */
+    scroll-behavior: auto !important;
   }
 }

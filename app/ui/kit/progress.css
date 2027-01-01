@@ -1,0 +1,35 @@
+.k-progress-line {
+  display: block;
+  block-size: 34px;
+  max-inline-size: 560px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  forced-color-adjust: none;
+}
+
+.k-progress-line i {
+  display: block;
+  inline-size: var(--done);
+  block-size: 100%;
+  background: var(--act);
+  transition: inline-size 0.2s linear;
+}
+
+/* Nobody knows how long: one loose block waits in the slot. */
+.k-progress:not([aria-valuenow]) .k-progress-line {
+  display: flex;
+  align-items: center;
+  padding-inline: 10px;
+}
+
+.k-progress:not([aria-valuenow]) i {
+  inline-size: 16px;
+  block-size: 16px;
+  transform: rotate(-16deg);
+}
+
+.k-progress-text {
+  display: block;
+  margin-block-start: 10px;
+  font-weight: 600;
+}

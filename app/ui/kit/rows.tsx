@@ -45,7 +45,7 @@ export type ItemRowProps = {
   isWrong?: boolean;
   /** A picture at the start, such as a `LanguageBlock`. */
   mark?: ReactNode;
-  /** A button at the end. */
+  /** Buttons at the end. An `IconButton` or a `Menu` shows on pointing and on focus. */
   action?: ReactNode;
 };
 

@@ -7,7 +7,7 @@ export type TableColumn<T> = {
   cell: (row: T) => ReactNode;
   /** The large first column that names the row. */
   isMain?: boolean;
-  /** Buttons at the end. The title is only read aloud. */
+  /** Icon buttons at the end, shown on pointing and on focus. The title is only read aloud. */
   isAction?: boolean;
 };
 

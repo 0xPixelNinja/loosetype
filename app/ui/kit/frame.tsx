@@ -2,6 +2,7 @@ import "./frame.css";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 import { Logo } from "./logo";
+import { Menu, type MenuItem } from "./menu";
 import { Messages } from "./messages";
 
 export type SideMenuProps<T extends string> = {
@@ -11,10 +12,12 @@ export type SideMenuProps<T extends string> = {
   onChange: (id: T) => void;
   /** At the foot: whether the app is ready, and which key to hold. */
   status?: { title: string; children: ReactNode };
+  /** A quiet menu under it. */
+  help?: { label: string; items: readonly MenuItem[] };
 };
 
 export function SideMenu<T extends string>(props: SideMenuProps<T>) {
-  const { label, items, value, onChange, status } = props;
+  const { label, items, value, onChange, status, help } = props;
   return (
     <header className="k-menu">
       <Logo />
@@ -31,12 +34,15 @@ export function SideMenu<T extends string>(props: SideMenuProps<T>) {
           </button>
         ))}
       </nav>
-      {status && (
-        <div className="k-menu-status">
-          <b>{status.title}</b>
-          {status.children}
-        </div>
-      )}
+      <div className="k-menu-foot">
+        {status && (
+          <div className="k-menu-status">
+            <b>{status.title}</b>
+            {status.children}
+          </div>
+        )}
+        {help && <Menu {...help} showsLabel />}
+      </div>
     </header>
   );
 }

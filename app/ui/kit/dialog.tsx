@@ -14,29 +14,29 @@ export type DialogProps = {
   children?: ReactNode;
   /** Buttons, the main one last. */
   actions: ReactNode;
-  /** A question that must be answered: a press outside does not close it. */
-  isQuestion?: boolean;
 };
 
-type FrameProps = Omit<DialogProps, "actions" | "isQuestion"> & {
-  role?: "dialog" | "alertdialog";
+type FrameProps = Omit<DialogProps, "actions"> & {
+  /** Only its buttons close it. */
+  isQuestion?: boolean;
   /** A press outside closes it. */
   closesOutside?: boolean;
 };
 
 function DialogFrame(props: FrameProps) {
-  const { title, isOpen, onClose, children, role = "dialog", closesOutside = false } = props;
+  const { title, isOpen, onClose, children, isQuestion = false, closesOutside = false } = props;
   return (
     <ModalOverlay
       className="k-dialog-back"
       isOpen={isOpen}
       isDismissable={closesOutside}
+      isKeyboardDismissDisabled={isQuestion}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
       <Modal className="k-dialog">
-        <AriaDialog role={role}>
+        <AriaDialog role={isQuestion ? "alertdialog" : "dialog"}>
           <Heading slot="title">{title}</Heading>
           {children}
         </AriaDialog>
@@ -45,13 +45,9 @@ function DialogFrame(props: FrameProps) {
   );
 }
 
-export function Dialog({ children, actions, isQuestion = false, ...frame }: DialogProps) {
+export function Dialog({ children, actions, ...frame }: DialogProps) {
   return (
-    <DialogFrame
-      {...frame}
-      role={isQuestion ? "alertdialog" : "dialog"}
-      closesOutside={!isQuestion}
-    >
+    <DialogFrame {...frame} closesOutside>
       <div className="k-dialog-text">{children}</div>
       <div className="k-dialog-actions">{actions}</div>
     </DialogFrame>
@@ -61,6 +57,7 @@ export function Dialog({ children, actions, isQuestion = false, ...frame }: Dial
 export type ConfirmDialogProps = {
   title: string;
   isOpen: boolean;
+  /** Called by both buttons. */
   onClose: () => void;
   children?: ReactNode;
   /** Names the action: `Delete all`, never `Yes`. */
@@ -68,30 +65,27 @@ export type ConfirmDialogProps = {
   onConfirm: () => void;
 };
 
+/** Asks before something that cannot be undone. Starts on the safe button. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { confirm, onConfirm, onClose, ...rest } = props;
+  const { confirm, onConfirm, onClose, children, ...frame } = props;
   const { t } = useTranslation("kit");
   return (
-    <Dialog
-      {...rest}
-      isQuestion
-      onClose={onClose}
-      actions={
-        <>
-          <Button look="quiet" autoFocus onPress={onClose}>
-            {t("cancel")}
-          </Button>
-          <Button
-            onPress={() => {
-              onConfirm();
-              onClose();
-            }}
-          >
-            {confirm}
-          </Button>
-        </>
-      }
-    />
+    <DialogFrame {...frame} isQuestion onClose={onClose}>
+      <div className="k-dialog-text">{children}</div>
+      <div className="k-dialog-actions">
+        <Button look="quiet" autoFocus onPress={onClose}>
+          {t("cancel")}
+        </Button>
+        <Button
+          onPress={() => {
+            onConfirm();
+            onClose();
+          }}
+        >
+          {confirm}
+        </Button>
+      </div>
+    </DialogFrame>
   );
 }
 

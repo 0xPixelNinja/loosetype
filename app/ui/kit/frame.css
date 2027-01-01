@@ -58,7 +58,10 @@
   forced-color-adjust: none;
 }
 
-.k-menu-status {
+.k-menu-foot {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
   margin-block-start: auto;
   padding: 20px 8px 0;
   font-size: 14px;
@@ -68,6 +71,17 @@
 .k-menu-status b {
   display: block;
   font-weight: 700;
+}
+
+/* The quiet menu. */
+.k-menu-foot > .k-button-link {
+  color: inherit;
+  text-decoration-color: transparent;
+}
+
+.k-menu-foot > .k-button-link[data-hovered] {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1.5px;
 }
 
 .k-page {
@@ -154,6 +168,10 @@
     gap: 8px;
     padding-inline: 8px;
     font-size: 14px;
+  }
+
+  .k-menu-foot {
+    padding-block-start: 8px;
   }
 
   .k-menu-status {

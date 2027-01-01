@@ -80,7 +80,7 @@ function Row({ onRemove }: { onRemove: () => void }) {
       <Menu
         label="More for Priya"
         items={[
-          { id: "retry", label: "Try again", isDisabled: true, onAction: onRemove },
+          { id: "retry", label: "Try again", blocked: "No recording", onAction: onRemove },
           { id: "copy", label: "Copy text", onAction: () => {} },
           {
             id: "remove",
@@ -284,6 +284,10 @@ test("a question starts on the safe answer and gives the focus back", async () =
   const dialog = screen.getByRole("alertdialog", { name: "Delete every dictation?" });
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
   await userEvent.keyboard("{Escape}");
+  const back = document.querySelector(".k-dialog-back");
+  if (back) await userEvent.click(back);
+  expect(screen.getByRole("alertdialog")).toBe(dialog);
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(confirm).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Delete all"));
@@ -355,10 +359,11 @@ test("a menu is used with the keyboard and a question after it gives the focus b
   await userEvent.keyboard("{Enter}");
   expect(screen.getByRole("menu", { name: "More for Priya" })).toBeTruthy();
   expect(document.activeElement?.textContent).toBe("Copy text");
+  expect(screen.getByRole("menuitem", { name: "Try again" }).textContent).toContain("No recording");
   await userEvent.keyboard("{ArrowDown}{Enter}");
   expect(screen.queryByRole("menu")).toBeNull();
   expect(screen.getByRole("alertdialog", { name: "Delete Priya?" })).toBeTruthy();
-  await userEvent.keyboard("{Escape}");
+  await userEvent.keyboard("{Enter}");
   expect(remove).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(document.activeElement).toBe(more));
 });

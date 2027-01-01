@@ -89,6 +89,13 @@
   color: var(--act-ink);
 }
 
+/* In a row they show on pointing and on focus, and keep their place. With a finger always. */
+@media (hover: hover) and (not (any-pointer: coarse)) {
+  :is(.k-item, .k-table tr):not(:hover, :focus-within) .k-icon-button:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+
 @media (forced-colors: active) {
   .k-button:not(.k-button-link),
   .k-icon-button-big {

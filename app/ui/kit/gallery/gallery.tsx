@@ -114,7 +114,7 @@ function Controls() {
       <SettingRow title={texts.settings}>
         <SpotPicker value={spot} onChange={setSpot} />
       </SettingRow>
-      <SettingRow title={texts.microphone}>
+      <SettingRow title={texts.microphone} description={texts.lost}>
         <Select value={null} onChange={setKey} options={[]} placeholder={texts.choose} isDisabled />
       </SettingRow>
     </Section>
@@ -279,7 +279,7 @@ function Overlays() {
   const isKnown = word.trim().toLowerCase() === "priya";
   const items = [
     { id: "copy", label: texts.copy, icon: "copy", onAction: () => showMessage(texts.copied) },
-    { id: "retry", label: texts.retry, isDisabled: true, icon: "history", onAction: () => {} },
+    { id: "retry", label: texts.retry, blocked: texts.locked, icon: "history", onAction: () => {} },
     {
       id: "remove",
       label: texts.remove,
@@ -292,7 +292,7 @@ function Overlays() {
     <Block>
       <Actions>
         <Menu label={texts.more} items={items} />
-        <Menu label={texts.more} items={items} isDisabled />
+        <Menu label={texts.more} items={items} showsLabel />
         <Popover label={texts.keep} trigger={<Button look="link">{texts.keep}</Button>}>
           {texts.keep_more}
         </Popover>

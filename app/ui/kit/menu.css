@@ -30,6 +30,12 @@
   cursor: not-allowed;
 }
 
+.k-action-reason {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+
 /* There is no warning colour. A line and full ink set it apart. */
 .k-action-destructive:not(:first-child) {
   border-block-start: 1.5px solid var(--seam);

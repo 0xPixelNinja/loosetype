@@ -1,0 +1,209 @@
+use loosetype_contracts::{BindingId, HotkeyEvent, LostReason, Modifier};
+
+use super::*;
+
+const DICTATE: BindingId = BindingId::Dictate;
+const CANCEL: BindingId = BindingId::Cancel;
+const RCTRL: u16 = 0xA3;
+const LCTRL: u16 = 0xA2;
+const SPACE: u16 = 0x20;
+const ESCAPE: u16 = 0x1B;
+
+fn bound(id: BindingId, vk: u16, modifiers: &[Modifier], listen_only: bool) -> Bound {
+    Bound {
+        id,
+        vk,
+        modifiers: modifiers.to_vec(),
+        listen_only,
+    }
+}
+
+fn tracker(bindings: Vec<Bound>) -> Tracker {
+    let mut tracker = Tracker::default();
+    tracker.set(bindings, |_| false);
+    tracker
+}
+
+fn right_ctrl() -> Tracker {
+    tracker(vec![
+        bound(DICTATE, RCTRL, &[], true),
+        bound(CANCEL, ESCAPE, &[], true),
+    ])
+}
+
+fn ctrl_space() -> Tracker {
+    tracker(vec![bound(DICTATE, SPACE, &[Modifier::Ctrl], false)])
+}
+
+fn event(vk: u16, down: bool, modifiers: &[u16]) -> KeyEvent {
+    KeyEvent {
+        vk,
+        down,
+        injected: false,
+        modifiers: modifiers.iter().fold(0, |set, k| set | modifier_bit(*k)),
+        at_ms: 5,
+    }
+}
+
+fn pressed(id: BindingId) -> Vec<HotkeyEvent> {
+    vec![HotkeyEvent::Pressed { id, at_ms: 5 }]
+}
+
+fn released(id: BindingId) -> Vec<HotkeyEvent> {
+    vec![HotkeyEvent::Released { id, at_ms: 5 }]
+}
+
+fn lost(reason: LostReason) -> Change {
+    Change::Lost(HotkeyEvent::Lost { reason })
+}
+
+#[test]
+fn a_held_key_is_pressed_and_released_once() {
+    let mut keys = right_ctrl();
+    assert_eq!(keys.key(event(RCTRL, true, &[])), pressed(DICTATE));
+    assert_eq!(keys.key(event(RCTRL, true, &[RCTRL])), []);
+    assert_eq!(keys.key(event(RCTRL, false, &[RCTRL])), released(DICTATE));
+    assert_eq!(keys.key(event(RCTRL, false, &[])), []);
+}
+
+#[test]
+fn escape_cancels_while_the_dictation_key_is_held() {
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert_eq!(keys.key(event(ESCAPE, true, &[RCTRL])), pressed(CANCEL));
+}
+
+#[test]
+fn only_bound_keys_are_kept() {
+    let mut keys = right_ctrl();
+    assert_eq!(keys.key(event(0x41, true, &[])), []);
+    assert_eq!(keys.watched().collect::<Vec<_>>(), [ESCAPE, RCTRL]);
+}
+
+#[test]
+fn a_registered_shortcut_wants_exactly_its_modifiers() {
+    let mut keys = ctrl_space();
+    assert_eq!(keys.key(event(SPACE, true, &[])), []);
+    keys.key(event(SPACE, false, &[]));
+    assert_eq!(keys.key(event(SPACE, true, &[LCTRL, 0xA0])), []);
+    keys.key(event(SPACE, false, &[]));
+    assert_eq!(keys.key(event(SPACE, true, &[RCTRL])), pressed(DICTATE));
+}
+
+#[test]
+fn a_modifier_pressed_after_the_key_does_not_start_anything() {
+    let mut keys = ctrl_space();
+    keys.key(event(SPACE, true, &[]));
+    keys.key(event(LCTRL, true, &[]));
+    assert_eq!(keys.key(event(SPACE, true, &[LCTRL])), []);
+}
+
+#[test]
+fn letting_go_of_a_modifier_releases_once() {
+    let mut keys = ctrl_space();
+    keys.key(event(LCTRL, true, &[]));
+    keys.key(event(SPACE, true, &[LCTRL]));
+    assert_eq!(keys.key(event(LCTRL, false, &[LCTRL])), released(DICTATE));
+    assert_eq!(keys.key(event(SPACE, false, &[])), []);
+}
+
+#[test]
+fn the_other_side_of_a_modifier_keeps_the_shortcut_down() {
+    let mut keys = ctrl_space();
+    keys.key(event(SPACE, true, &[LCTRL]));
+    assert_eq!(keys.key(event(LCTRL, false, &[LCTRL, RCTRL])), []);
+    assert_eq!(keys.key(event(RCTRL, false, &[RCTRL])), released(DICTATE));
+}
+
+#[test]
+fn a_modifier_chord_needs_the_modifier_first() {
+    let mut keys = tracker(vec![bound(DICTATE, 0x5B, &[Modifier::Ctrl], true)]);
+    assert_eq!(keys.key(event(0x5B, true, &[])), []);
+    keys.key(event(0x5B, false, &[]));
+    assert_eq!(keys.key(event(0x5B, true, &[LCTRL])), pressed(DICTATE));
+}
+
+#[test]
+fn injected_keys_and_the_altgr_ctrl_are_ignored() {
+    let mut keys = tracker(vec![bound(DICTATE, LCTRL, &[], true)]);
+    let injected = KeyEvent {
+        injected: true,
+        ..event(LCTRL, true, &[])
+    };
+    assert_eq!(keys.key(injected), []);
+    assert!(!keys.poll(&[(LCTRL, true)], 0));
+    assert!(!keys.poll(&[(LCTRL, true)], 10_000));
+    assert_eq!(keys.is_down(DICTATE, |_| true), Some(false));
+    assert!(!keys.busy(|_| true));
+}
+
+#[test]
+fn a_release_the_hook_did_not_see_is_noticed_within_the_limit() {
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert!(!keys.poll(&[(RCTRL, true)], 0));
+    assert!(!keys.poll(&[(RCTRL, false)], 100));
+    assert!(keys.poll(&[(RCTRL, false)], 100 + HOOK_GRACE_MS));
+}
+
+#[test]
+fn a_press_the_hook_did_not_see_is_noticed() {
+    let mut keys = right_ctrl();
+    assert!(!keys.poll(&[(RCTRL, true)], 0));
+    assert!(keys.poll(&[(RCTRL, true)], HOOK_GRACE_MS));
+}
+
+#[test]
+fn a_late_event_is_not_a_removed_hook() {
+    let mut keys = right_ctrl();
+    assert!(!keys.poll(&[(RCTRL, true)], 0));
+    keys.key(event(RCTRL, true, &[]));
+    assert!(!keys.poll(&[(RCTRL, true)], 1_000));
+}
+
+#[test]
+fn losing_the_desktop_ends_the_press_and_reports_it_once() {
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert_eq!(
+        keys.desktop(false),
+        lost(LostReason::InputDesktopUnavailable)
+    );
+    assert_eq!(keys.desktop(false), Change::Nothing);
+    assert_eq!(keys.key(event(RCTRL, false, &[])), []);
+    assert_eq!(keys.is_down(DICTATE, |_| false), None);
+    assert!(!keys.poll(&[(RCTRL, false)], 10_000));
+    assert_eq!(keys.desktop(true), Change::Back);
+    keys.resync(|_| false);
+    assert_eq!(keys.key(event(RCTRL, true, &[])), pressed(DICTATE));
+}
+
+#[test]
+fn sleep_ends_the_press_and_waking_installs_again() {
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert_eq!(keys.suspend(), lost(LostReason::Sleep));
+    assert_eq!(keys.suspend(), Change::Nothing);
+    assert_eq!(keys.resume(), Change::Back);
+    assert!(!keys.busy(|_| false));
+}
+
+#[test]
+fn a_key_held_through_a_reinstall_is_not_pressed_again() {
+    let mut keys = right_ctrl();
+    keys.resync(|vk| vk == RCTRL);
+    assert_eq!(keys.key(event(RCTRL, true, &[RCTRL])), []);
+}
+
+#[test]
+fn busy_and_down_follow_the_bound_keys() {
+    let keys = ctrl_space();
+    assert!(!keys.busy(|vk| vk == LCTRL));
+    assert!(keys.busy(|vk| vk == SPACE));
+    assert_eq!(keys.is_down(DICTATE, |vk| vk == SPACE), Some(false));
+    assert_eq!(
+        keys.is_down(DICTATE, |vk| vk == SPACE || vk == RCTRL),
+        Some(true)
+    );
+    assert_eq!(keys.is_down(CANCEL, |_| true), None);
+}

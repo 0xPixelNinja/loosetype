@@ -1,0 +1,153 @@
+//! The low-level keyboard hook, on a thread that does nothing else: Windows silently removes a
+//! hook that is slow to answer.
+
+use std::cell::{Cell, RefCell};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use loosetype_contracts::{Clock, Error, ErrorCode, Result, Sender, bounded};
+use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, PostThreadMessageW,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_QUIT, WM_SYSKEYDOWN,
+};
+
+use super::system;
+use super::worker::Message;
+use crate::keys::{MODIFIER_KEYS, modifier_bit};
+use crate::tracker::KeyEvent;
+
+const LEFT_CTRL: u16 = 0xA2;
+/// The scan code of the left Ctrl that Windows makes up around AltGr.
+const ALTGR_CTRL_SCAN: u32 = 0x21D;
+
+/// The bound keys, one bit for each virtual key code. The hook passes on nothing else.
+#[derive(Default)]
+pub(super) struct Watched([AtomicU64; 4]);
+
+impl Watched {
+    pub fn set(&self, keys: impl Iterator<Item = u16>) {
+        let mut bits = [0_u64; 4];
+        for vk in keys.filter(|vk| *vk < 256) {
+            bits[usize::from(vk / 64)] |= 1 << (vk % 64);
+        }
+        for (slot, value) in self.0.iter().zip(bits) {
+            slot.store(value, Ordering::Release);
+        }
+    }
+
+    fn contains(&self, vk: u16) -> bool {
+        vk < 256 && self.0[usize::from(vk / 64)].load(Ordering::Acquire) & (1 << (vk % 64)) != 0
+    }
+}
+
+struct Context {
+    messages: Sender<Message>,
+    watched: Arc<Watched>,
+    clock: Arc<dyn Clock>,
+    altgr_ctrl: Cell<bool>,
+}
+
+thread_local! {
+    static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
+}
+
+impl Context {
+    fn pass_on(&self, key: &KBDLLHOOKSTRUCT, down: bool) {
+        let vk = key.vkCode as u16;
+        let made_up = vk == LEFT_CTRL && key.scanCode == ALTGR_CTRL_SCAN;
+        if vk == LEFT_CTRL {
+            self.altgr_ctrl.set(made_up && down);
+        }
+        if !self.watched.contains(vk) {
+            return;
+        }
+        let mut modifiers = MODIFIER_KEYS
+            .iter()
+            .filter(|k| system::key_down(**k))
+            .fold(0, |set, k| set | modifier_bit(*k));
+        if self.altgr_ctrl.get() {
+            modifiers &= !modifier_bit(LEFT_CTRL);
+        }
+        let _ = self.messages.send(Message::Key(KeyEvent {
+            vk,
+            down,
+            injected: made_up || key.flags.contains(LLKHF_INJECTED),
+            modifiers,
+            at_ms: self.clock.mono_ms(),
+        }));
+    }
+}
+
+unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        // SAFETY: for a keyboard hook with this code, `lparam` points to a `KBDLLHOOKSTRUCT`.
+        let key = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+        let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+        CONTEXT.with_borrow(|context| {
+            if let Some(context) = context {
+                context.pass_on(key, down);
+            }
+        });
+    }
+    // SAFETY: the arguments are passed on as they came.
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+/// Dropping it tells the thread to remove the hook. It does not wait: a hook is replaced when
+/// its thread has stopped answering.
+pub(super) struct Hook {
+    thread_id: u32,
+}
+
+impl Hook {
+    pub fn install(
+        messages: Sender<Message>,
+        watched: Arc<Watched>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
+        let (ready, installed) = bounded(1);
+        std::thread::Builder::new()
+            .name("hotkey-hook".into())
+            .spawn(move || {
+                CONTEXT.set(Some(Context {
+                    messages,
+                    watched,
+                    clock,
+                    altgr_ctrl: Cell::new(false),
+                }));
+                system::raise_priority();
+                // SAFETY: `keyboard` lives as long as the program, and a low-level hook needs
+                // no module.
+                let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), None, 0) };
+                let hook = match hook {
+                    Ok(hook) => hook,
+                    Err(e) => {
+                        let _ = ready.send(Err(Error::with_detail(ErrorCode::Internal, e)));
+                        return;
+                    }
+                };
+                // SAFETY: takes no arguments.
+                let _ = ready.send(Ok(unsafe { GetCurrentThreadId() }));
+                let mut message = MSG::default();
+                // SAFETY: `message` is valid for writes, and `hook` is removed exactly once.
+                unsafe {
+                    while GetMessageW(&mut message, None, 0, 0).0 > 0 {}
+                    let _ = UnhookWindowsHookEx(hook);
+                }
+            })
+            .map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
+        let thread_id = installed.recv().map_err(|_| ErrorCode::Internal)??;
+        Ok(Self { thread_id })
+    }
+}
+
+impl Drop for Hook {
+    fn drop(&mut self) {
+        // SAFETY: posting to a thread has no memory requirements.
+        unsafe {
+            let _ = PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
+        }
+    }
+}

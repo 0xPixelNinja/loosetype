@@ -1,0 +1,208 @@
+//! One thread owns the bindings, the registered shortcuts and the hook, and checks the key
+//! state and the desktop between events.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use loosetype_contracts::{
+    BindOutcome, Binding, BindingId, Clock, ErrorCode, HotkeyEvent, LostReason, Receiver, Result,
+    Sender,
+};
+
+use super::hook::{Hook, Watched};
+use super::system::{self, Claim, PowerWatch};
+use crate::keys::{self, Code};
+use crate::tracker::{Bound, Change, KeyEvent, Tracker};
+
+/// Short enough to report a missed release well within `MAX_RELEASE_DELAY_MS`.
+const TICK: Duration = Duration::from_millis(25);
+
+pub(super) enum Message {
+    Key(KeyEvent),
+    Suspend,
+    Resume,
+    Listen(Sender<HotkeyEvent>),
+    Bind(Vec<Binding>, Sender<Result<Vec<BindOutcome>>>),
+    PollDown(BindingId, Sender<Option<bool>>),
+    Quit,
+}
+
+struct Worker {
+    messages: Sender<Message>,
+    clock: Arc<dyn Clock>,
+    watched: Arc<Watched>,
+    tracker: Tracker,
+    claims: Vec<Claim>,
+    hook: Option<Hook>,
+    events: Option<Sender<HotkeyEvent>>,
+}
+
+pub(super) fn run(
+    messages: Sender<Message>,
+    inbox: Receiver<Message>,
+    clock: Arc<dyn Clock>,
+    ready: Sender<Result<()>>,
+) {
+    system::raise_priority();
+    let watched = Arc::new(Watched::default());
+    let hook = match Hook::install(messages.clone(), watched.clone(), clock.clone()) {
+        Ok(hook) => hook,
+        Err(e) => {
+            let _ = ready.send(Err(e));
+            return;
+        }
+    };
+    let _power = PowerWatch::new(messages.clone());
+    if _power.is_none() {
+        tracing::warn!("sleep cannot be watched");
+    }
+    let mut worker = Worker {
+        messages,
+        clock,
+        watched,
+        tracker: Tracker::default(),
+        claims: Vec::new(),
+        hook: Some(hook),
+        events: None,
+    };
+    let _ = ready.send(Ok(()));
+
+    loop {
+        let first = inbox.recv_timeout(TICK).ok();
+        // Read before the queue is emptied: the event for a change is always queued before the
+        // state shows it.
+        let state: Vec<_> = worker
+            .tracker
+            .watched()
+            .map(|vk| (vk, system::key_down(vk)))
+            .collect();
+        let queued: Vec<_> = first.into_iter().chain(inbox.try_iter()).collect();
+        // Checked after the state, which reads as "up" once the desktop is gone.
+        let open = system::input_desktop_open();
+        let change = worker.tracker.desktop(open);
+        worker.apply(change);
+        for message in queued {
+            if !worker.handle(message) {
+                return;
+            }
+        }
+        system::discard_messages();
+        if worker.tracker.poll(&state, worker.clock.mono_ms()) {
+            tracing::warn!("the keyboard hook stopped answering");
+            let lost = worker.tracker.lose(LostReason::HookRemoved);
+            worker.send(lost);
+            worker.reinstall();
+        } else if worker.hook.is_none() {
+            worker.reinstall();
+        }
+    }
+}
+
+impl Worker {
+    fn handle(&mut self, message: Message) -> bool {
+        match message {
+            Message::Key(key) => {
+                for event in self.tracker.key(key) {
+                    self.send(event);
+                }
+            }
+            Message::Suspend => {
+                let change = self.tracker.suspend();
+                self.apply(change);
+            }
+            Message::Resume => {
+                let change = self.tracker.resume();
+                self.apply(change);
+            }
+            Message::Listen(events) => self.events = Some(events),
+            Message::Bind(bindings, reply) => {
+                let _ = reply.send(self.bind(&bindings));
+            }
+            Message::PollDown(id, reply) => {
+                let _ = reply.send(self.tracker.is_down(id, system::key_down));
+            }
+            Message::Quit => return false,
+        }
+        true
+    }
+
+    fn send(&self, event: HotkeyEvent) {
+        if let Some(events) = &self.events {
+            let _ = events.send(event);
+        }
+    }
+
+    fn apply(&mut self, change: Change) {
+        match change {
+            Change::Nothing => {}
+            Change::Lost(event) => self.send(event),
+            Change::Back => self.reinstall(),
+        }
+    }
+
+    fn reinstall(&mut self) {
+        self.hook = None;
+        match Hook::install(
+            self.messages.clone(),
+            self.watched.clone(),
+            self.clock.clone(),
+        ) {
+            Ok(hook) => self.hook = Some(hook),
+            Err(_) => tracing::warn!("the keyboard hook could not be installed"),
+        }
+        self.tracker.resync(system::key_down);
+    }
+
+    fn bind(&mut self, bindings: &[Binding]) -> Result<Vec<BindOutcome>> {
+        if self.tracker.busy(system::key_down) {
+            return Err(ErrorCode::Busy.into());
+        }
+        self.claims.clear();
+        let mut bound: Vec<Bound> = Vec::new();
+        let outcomes = bindings
+            .iter()
+            .map(|binding| BindOutcome {
+                id: binding.id,
+                error: self.add(binding, &mut bound).err(),
+            })
+            .collect();
+        // Watched before the state is read, so that no press falls between the two.
+        self.watched.set(bound.iter().flat_map(Bound::keys));
+        self.tracker.set(bound, system::key_down);
+        Ok(outcomes)
+    }
+
+    fn add(
+        &mut self,
+        binding: &Binding,
+        bound: &mut Vec<Bound>,
+    ) -> std::result::Result<(), ErrorCode> {
+        let shortcut = &binding.shortcut;
+        let vk = match keys::lookup(&shortcut.key) {
+            Some(Code::Key(vk)) => vk,
+            Some(Code::Scan(scan)) => system::key_at(scan),
+            None => 0,
+        };
+        if vk == 0 {
+            return Err(ErrorCode::ShortcutUnsupported);
+        }
+        if bound
+            .iter()
+            .any(|b| b.vk == vk && b.modifiers == shortcut.modifiers)
+        {
+            return Err(ErrorCode::ShortcutTaken);
+        }
+        let listen_only = keys::listen_only(shortcut);
+        if !listen_only {
+            let id = self.claims.len() as i32 + 1;
+            self.claims.push(Claim::new(id, &shortcut.modifiers, vk)?);
+        }
+        bound.push(Bound {
+            id: binding.id,
+            vk,
+            modifiers: shortcut.modifiers.clone(),
+            listen_only,
+        });
+        Ok(())
+    }
+}

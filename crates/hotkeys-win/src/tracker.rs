@@ -1,0 +1,249 @@
+//! What the key events, the key state and the system mean. Only bound keys are ever kept.
+
+use loosetype_contracts::{BindingId, HotkeyEvent, LostReason, Modifier};
+
+use crate::keys::{ALL_MODIFIERS, MODIFIER_KEYS, modifier_bit, sides};
+
+/// How long the key state may disagree with the events before the hook counts as gone.
+/// The hook runs before the state changes, so a working hook is never this far behind.
+const HOOK_GRACE_MS: u64 = 60;
+
+pub(crate) struct Bound {
+    pub id: BindingId,
+    pub vk: u16,
+    pub modifiers: Vec<Modifier>,
+    pub listen_only: bool,
+}
+
+impl Bound {
+    /// The keys to watch: the key itself and both sides of each modifier.
+    pub fn keys(&self) -> impl Iterator<Item = u16> + '_ {
+        let modifiers = self.modifiers.iter().fold(0, |set, m| set | sides(*m));
+        MODIFIER_KEYS
+            .into_iter()
+            .filter(move |k| modifier_bit(*k) & modifiers != 0)
+            .chain([self.vk])
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct KeyEvent {
+    pub vk: u16,
+    pub down: bool,
+    /// Made by a program, or the false left Ctrl that comes with AltGr.
+    pub injected: bool,
+    /// The modifier keys that were down, as bits of `MODIFIER_KEYS`.
+    pub modifiers: u8,
+    pub at_ms: u64,
+}
+
+struct Key {
+    vk: u16,
+    down: bool,
+    injected: bool,
+    differs_since: Option<u64>,
+}
+
+#[derive(Default)]
+pub(crate) struct Tracker {
+    bound: Vec<Bound>,
+    keys: Vec<Key>,
+    pressed: Vec<BindingId>,
+    desktop_away: bool,
+    asleep: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Change {
+    Nothing,
+    Lost(HotkeyEvent),
+    /// The hook has to be installed again.
+    Back,
+}
+
+impl Tracker {
+    /// `down` is the key state now, so a key that is already held does not count as a press.
+    pub fn set(&mut self, bound: Vec<Bound>, down: impl Fn(u16) -> bool) {
+        let mut watched: Vec<u16> = bound.iter().flat_map(Bound::keys).collect();
+        watched.sort_unstable();
+        watched.dedup();
+        self.keys = watched
+            .into_iter()
+            .map(|vk| Key {
+                vk,
+                down: down(vk),
+                injected: false,
+                differs_since: None,
+            })
+            .collect();
+        self.bound = bound;
+        self.pressed.clear();
+    }
+
+    pub fn watched(&self) -> impl Iterator<Item = u16> + '_ {
+        self.keys.iter().map(|k| k.vk)
+    }
+
+    fn available(&self) -> bool {
+        !self.desktop_away && !self.asleep
+    }
+
+    pub fn key(&mut self, event: KeyEvent) -> Vec<HotkeyEvent> {
+        let mut out = Vec::new();
+        if !self.available() {
+            return out;
+        }
+        let Some(key) = self.keys.iter_mut().find(|k| k.vk == event.vk) else {
+            return out;
+        };
+        key.injected = event.injected;
+        if event.injected {
+            return out;
+        }
+        let repeat = event.down && key.down;
+        key.down = event.down;
+        key.differs_since = None;
+        if repeat {
+            return out;
+        }
+        let own = modifier_bit(event.vk);
+        let held = event.modifiers & !own;
+        let at_ms = event.at_ms;
+        if event.down {
+            for binding in self.bound.iter().filter(|b| b.vk == event.vk) {
+                if matches(binding, held) && !self.pressed.contains(&binding.id) {
+                    self.pressed.push(binding.id);
+                    out.push(HotkeyEvent::Pressed {
+                        id: binding.id,
+                        at_ms,
+                    });
+                }
+            }
+        } else {
+            let bound = &self.bound;
+            self.pressed.retain(|id| {
+                let released = bound.iter().any(|b| {
+                    b.id == *id
+                        && (b.vk == event.vk
+                            || b.modifiers
+                                .iter()
+                                .any(|m| sides(*m) & own != 0 && sides(*m) & held == 0))
+                });
+                if released {
+                    out.push(HotkeyEvent::Released { id: *id, at_ms });
+                }
+                !released
+            });
+        }
+        out
+    }
+
+    /// Compares the events with the key state. True when the hook missed something.
+    pub fn poll(&mut self, state: &[(u16, bool)], now_ms: u64) -> bool {
+        if !self.available() {
+            return false;
+        }
+        let mut missed = false;
+        for key in &mut self.keys {
+            let Some(&(_, down)) = state.iter().find(|(vk, _)| *vk == key.vk) else {
+                continue;
+            };
+            if !down && !key.down {
+                key.injected = false;
+            }
+            // A missed release is always checked: stopping is the safe direction.
+            if (key.down && !down) || (down && !key.down && !key.injected) {
+                let since = *key.differs_since.get_or_insert(now_ms);
+                missed |= now_ms.saturating_sub(since) >= HOOK_GRACE_MS;
+            } else {
+                key.differs_since = None;
+            }
+        }
+        missed
+    }
+
+    pub fn lose(&mut self, reason: LostReason) -> HotkeyEvent {
+        self.pressed.clear();
+        HotkeyEvent::Lost { reason }
+    }
+
+    /// Takes the key state as the truth, after events may have been missed.
+    pub fn resync(&mut self, down: impl Fn(u16) -> bool) {
+        for key in &mut self.keys {
+            key.down = down(key.vk);
+            key.injected = false;
+            key.differs_since = None;
+        }
+    }
+
+    /// The administrator prompt, the lock screen and another user's session take the desktop.
+    pub fn desktop(&mut self, available: bool) -> Change {
+        if self.desktop_away != available {
+            return Change::Nothing;
+        }
+        self.desktop_away = !available;
+        if available {
+            Change::Back
+        } else {
+            Change::Lost(self.lose(LostReason::InputDesktopUnavailable))
+        }
+    }
+
+    pub fn suspend(&mut self) -> Change {
+        if self.asleep {
+            return Change::Nothing;
+        }
+        self.asleep = true;
+        Change::Lost(self.lose(LostReason::Sleep))
+    }
+
+    /// Windows can report a wake without a sleep. The hook is installed again either way.
+    pub fn resume(&mut self) -> Change {
+        self.asleep = false;
+        Change::Back
+    }
+
+    /// True while a bound key is down.
+    pub fn busy(&self, down: impl Fn(u16) -> bool) -> bool {
+        !self.pressed.is_empty() || self.bound.iter().any(|b| self.held(b.vk, &down))
+    }
+
+    /// `None` when the shortcut is not bound or the keyboard cannot be seen.
+    pub fn is_down(&self, id: BindingId, down: impl Fn(u16) -> bool) -> Option<bool> {
+        let binding = self.bound.iter().find(|b| b.id == id)?;
+        self.available().then(|| {
+            self.held(binding.vk, &down)
+                && binding.modifiers.iter().all(|m| {
+                    MODIFIER_KEYS
+                        .iter()
+                        .any(|k| modifier_bit(*k) & sides(*m) != 0 && self.held(*k, &down))
+                })
+        })
+    }
+
+    /// Down according to the system, and not only because a program says so.
+    fn held(&self, vk: u16, down: &impl Fn(u16) -> bool) -> bool {
+        down(vk)
+            && self
+                .keys
+                .iter()
+                .any(|k| k.vk == vk && (k.down || !k.injected))
+    }
+}
+
+/// A registered shortcut wants exactly its modifiers, as Windows does. A watched key may have
+/// more held, so that `Escape` still cancels while the dictation key is down.
+fn matches(binding: &Bound, held: u8) -> bool {
+    ALL_MODIFIERS.iter().all(|m| {
+        let wanted = binding.modifiers.contains(m);
+        let down = held & sides(*m) != 0;
+        if binding.listen_only {
+            down || !wanted
+        } else {
+            down == wanted
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests;

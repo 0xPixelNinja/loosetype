@@ -19,6 +19,10 @@ const TICK: Duration = Duration::from_millis(25);
 
 pub(super) enum Message {
     Key(KeyEvent),
+    /// A key that is not bound went down while a lone modifier was held.
+    OtherKey {
+        at_ms: u64,
+    },
     Suspend,
     Resume,
     Listen(Sender<HotkeyEvent>),
@@ -106,6 +110,11 @@ impl Worker {
                     self.send(event);
                 }
             }
+            Message::OtherKey { at_ms } => {
+                if let Some(event) = self.tracker.other_key(None, at_ms) {
+                    self.send(event);
+                }
+            }
             Message::Suspend => {
                 let change = self.tracker.suspend();
                 self.apply(change);
@@ -167,8 +176,11 @@ impl Worker {
             })
             .collect();
         // Watched before the state is read, so that no press falls between the two.
-        self.watched.set(bound.iter().flat_map(Bound::keys));
+        self.watched.bound.set(bound.iter().flat_map(Bound::keys));
         self.tracker.set(bound, system::key_down);
+        self.watched
+            .lone_modifiers
+            .set(self.tracker.lone_modifiers());
         Ok(outcomes)
     }
 
@@ -202,6 +214,7 @@ impl Worker {
             vk,
             modifiers: shortcut.modifiers.clone(),
             listen_only,
+            lone_modifier: shortcut.is_lone_modifier(),
         });
         Ok(())
     }

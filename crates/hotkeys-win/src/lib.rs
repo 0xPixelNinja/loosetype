@@ -4,6 +4,9 @@
 //! bindings are the same. It answers `ShortcutUnsupported` for `Fn`, `PrintScreen`, `Pause`,
 //! `NumpadEnter` and any other name that has no Windows key here.
 //!
+//! While a modifier that is bound alone is held, `OtherKey` says that another key went down,
+//! never which one.
+//!
 //! `Lost` is sent with `HookRemoved`, `Sleep` or `InputDesktopUnavailable`. Windows has no
 //! secure input and no permission to take away.
 

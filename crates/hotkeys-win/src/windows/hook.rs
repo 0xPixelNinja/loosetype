@@ -22,11 +22,11 @@ const LEFT_CTRL: u16 = 0xA2;
 /// The scan code of the left Ctrl that Windows makes up around AltGr.
 const ALTGR_CTRL_SCAN: u32 = 0x21D;
 
-/// The bound keys, one bit for each virtual key code. The hook passes on nothing else.
+/// A set of virtual key codes, one bit each.
 #[derive(Default)]
-pub(super) struct Watched([AtomicU64; 4]);
+pub(super) struct Keys([AtomicU64; 4]);
 
-impl Watched {
+impl Keys {
     pub fn set(&self, keys: impl Iterator<Item = u16>) {
         let mut bits = [0_u64; 4];
         for vk in keys.filter(|vk| *vk < 256) {
@@ -40,6 +40,20 @@ impl Watched {
     fn contains(&self, vk: u16) -> bool {
         vk < 256 && self.0[usize::from(vk / 64)].load(Ordering::Acquire) & (1 << (vk % 64)) != 0
     }
+
+    fn any_down(&self) -> bool {
+        self.0.iter().zip(0_u16..).any(|(slot, word)| {
+            let bits = slot.load(Ordering::Acquire);
+            (0..64).any(|bit| bits & (1 << bit) != 0 && system::key_down(word * 64 + bit))
+        })
+    }
+}
+
+/// What the hook looks for. Of any other key it passes on, at most, that one went down.
+#[derive(Default)]
+pub(super) struct Watched {
+    pub bound: Keys,
+    pub lone_modifiers: Keys,
 }
 
 struct Context {
@@ -60,7 +74,13 @@ impl Context {
         if vk == LEFT_CTRL {
             self.altgr_ctrl.set(made_up && down);
         }
-        if !self.watched.contains(vk) {
+        let injected = made_up || key.flags.contains(LLKHF_INJECTED);
+        if !self.watched.bound.contains(vk) {
+            if down && !injected && self.watched.lone_modifiers.any_down() {
+                let _ = self.messages.send(Message::OtherKey {
+                    at_ms: self.clock.mono_ms(),
+                });
+            }
             return;
         }
         let mut modifiers = MODIFIER_KEYS
@@ -73,7 +93,7 @@ impl Context {
         let _ = self.messages.send(Message::Key(KeyEvent {
             vk,
             down,
-            injected: made_up || key.flags.contains(LLKHF_INJECTED),
+            injected,
             modifiers,
             at_ms: self.clock.mono_ms(),
         }));

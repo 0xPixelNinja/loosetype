@@ -13,6 +13,7 @@ pub(crate) struct Bound {
     pub vk: u16,
     pub modifiers: Vec<Modifier>,
     pub listen_only: bool,
+    pub lone_modifier: bool,
 }
 
 impl Bound {
@@ -49,6 +50,8 @@ pub(crate) struct Tracker {
     bound: Vec<Bound>,
     keys: Vec<Key>,
     pressed: Vec<BindingId>,
+    /// `OtherKey` was already sent for this hold.
+    other_sent: bool,
     desktop_away: bool,
     asleep: bool,
 }
@@ -107,6 +110,9 @@ impl Tracker {
         if repeat {
             return out;
         }
+        if event.down {
+            out.extend(self.other_key(Some(event.vk), event.at_ms));
+        }
         let own = modifier_bit(event.vk);
         let held = event.modifiers & !own;
         let at_ms = event.at_ms;
@@ -114,6 +120,9 @@ impl Tracker {
             for binding in self.bound.iter().filter(|b| b.vk == event.vk) {
                 if matches(binding, held) && !self.pressed.contains(&binding.id) {
                     self.pressed.push(binding.id);
+                    if binding.lone_modifier {
+                        self.other_sent = false;
+                    }
                     out.push(HotkeyEvent::Pressed {
                         id: binding.id,
                         at_ms,
@@ -137,6 +146,25 @@ impl Tracker {
             });
         }
         out
+    }
+
+    /// A key went down. `vk` is `None` for a key that is not bound: which one it is stays
+    /// unknown.
+    pub fn other_key(&mut self, vk: Option<u16>, at_ms: u64) -> Option<HotkeyEvent> {
+        let held = self
+            .bound
+            .iter()
+            .any(|b| b.lone_modifier && Some(b.vk) != vk && self.pressed.contains(&b.id));
+        if !held || self.other_sent || !self.available() {
+            return None;
+        }
+        self.other_sent = true;
+        Some(HotkeyEvent::OtherKey { at_ms })
+    }
+
+    /// The modifiers that are bound alone.
+    pub fn lone_modifiers(&self) -> impl Iterator<Item = u16> + '_ {
+        self.bound.iter().filter(|b| b.lone_modifier).map(|b| b.vk)
     }
 
     /// Compares the events with the key state. True when the hook missed something.

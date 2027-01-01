@@ -15,6 +15,7 @@ fn bound(id: BindingId, vk: u16, modifiers: &[Modifier], listen_only: bool) -> B
         vk,
         modifiers: modifiers.to_vec(),
         listen_only,
+        lone_modifier: listen_only && modifiers.is_empty() && vk != ESCAPE,
     }
 }
 
@@ -64,13 +65,6 @@ fn a_held_key_is_pressed_and_released_once() {
     assert_eq!(keys.key(event(RCTRL, true, &[RCTRL])), []);
     assert_eq!(keys.key(event(RCTRL, false, &[RCTRL])), released(DICTATE));
     assert_eq!(keys.key(event(RCTRL, false, &[])), []);
-}
-
-#[test]
-fn escape_cancels_while_the_dictation_key_is_held() {
-    let mut keys = right_ctrl();
-    keys.key(event(RCTRL, true, &[]));
-    assert_eq!(keys.key(event(ESCAPE, true, &[RCTRL])), pressed(CANCEL));
 }
 
 #[test]
@@ -218,4 +212,41 @@ fn busy_and_down_follow_the_bound_keys() {
         Some(true)
     );
     assert_eq!(keys.is_down(CANCEL, |_| true), None);
+}
+
+const OTHER: Option<HotkeyEvent> = Some(HotkeyEvent::OtherKey { at_ms: 9 });
+
+#[test]
+fn another_key_during_a_lone_modifier_is_reported_once_for_each_hold() {
+    let mut keys = right_ctrl();
+    assert_eq!(keys.other_key(None, 9), None);
+    keys.key(event(RCTRL, true, &[]));
+    assert_eq!(keys.other_key(None, 9), OTHER);
+    assert_eq!(keys.other_key(None, 9), None);
+    keys.key(event(RCTRL, false, &[RCTRL]));
+    assert_eq!(keys.other_key(None, 9), None);
+    keys.key(event(RCTRL, true, &[]));
+    assert_eq!(keys.other_key(None, 9), OTHER);
+}
+
+#[test]
+fn escape_cancels_while_the_dictation_key_is_held_and_counts_as_another_key() {
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    let mut expected = vec![HotkeyEvent::OtherKey { at_ms: 5 }];
+    expected.extend(pressed(CANCEL));
+    assert_eq!(keys.key(event(ESCAPE, true, &[RCTRL])), expected);
+}
+
+#[test]
+fn a_shortcut_with_a_normal_key_reports_no_other_key() {
+    let mut keys = ctrl_space();
+    keys.key(event(SPACE, true, &[LCTRL]));
+    assert_eq!(keys.other_key(None, 9), None);
+}
+
+#[test]
+fn the_hook_looks_for_other_keys_only_around_lone_modifiers() {
+    assert_eq!(right_ctrl().lone_modifiers().collect::<Vec<_>>(), [RCTRL]);
+    assert_eq!(ctrl_space().lone_modifiers().count(), 0);
 }

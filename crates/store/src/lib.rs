@@ -5,6 +5,7 @@ mod dictations;
 mod files;
 mod library;
 mod recover;
+mod salvage;
 mod search;
 mod spool;
 #[cfg(test)]
@@ -45,8 +46,9 @@ impl SqliteStore {
     }
 
     /// For a damaged database, and only when the user asks for it. Moves the database and its
-    /// log to a dated name in `dir` and returns that path. The next `open` starts a fresh one and
-    /// lists every kept recording as not yet transcribed. Gets `Busy` while a store is open.
+    /// log to a dated name in `dir` and returns that path. The next `open` starts a fresh one,
+    /// takes over the settings and words that can still be read, and lists every kept recording
+    /// as not yet transcribed. Gets `Busy` while a store is open.
     pub fn set_aside(dir: &Path) -> Result<PathBuf> {
         recover::set_aside(dir)
     }

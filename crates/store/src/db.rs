@@ -52,7 +52,9 @@ impl Db {
             dir: dir.to_owned(),
             _lock: lock,
         };
-        // First, because a spool knows more about a recording than its file does.
+        // The settings come first: they say how long what is recovered is kept.
+        db.salvage()?;
+        // Then the spools, because a spool knows more about a recording than its file does.
         db.recover_spools()?;
         db.adopt_after_set_aside()?;
         db.repair()?;

@@ -1,13 +1,13 @@
 //! The dictionary, the settings and the list of installed packs.
 
 use loosetype_contracts::*;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::db::{Db, json, sql};
 use crate::search;
 
 const SETTINGS: &str = "settings";
-const WORD_COLUMNS: &str = "id, term, sounds_like, language, source, created_at";
+pub(crate) const WORD_COLUMNS: &str = "id, term, sounds_like, language, source, created_at";
 
 impl Db {
     pub fn dictionary(&self) -> Result<Vec<DictionaryEntry>> {
@@ -85,19 +85,7 @@ impl Db {
     }
 
     pub fn settings(&self) -> Result<Settings> {
-        let stored: Option<String> = self
-            .conn
-            .query_row(
-                "SELECT value FROM setting WHERE key = ?1",
-                [SETTINGS],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(sql)?;
-        stored.map_or_else(
-            || Ok(Settings::default()),
-            |text| Settings::from_json(&text),
-        )
+        Ok(stored_settings(&self.conn)?.unwrap_or_default())
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {
@@ -160,6 +148,19 @@ impl Db {
     }
 }
 
+/// `None` when none were saved yet.
+pub(crate) fn stored_settings(conn: &Connection) -> Result<Option<Settings>> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value FROM setting WHERE key = ?1",
+            [SETTINGS],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(sql)?;
+    stored.map(|text| Settings::from_json(&text)).transpose()
+}
+
 fn term_key(draft: &DictionaryDraft) -> Result<String> {
     let key = search::key(draft.term.expose().trim());
     if key.is_empty() {
@@ -180,7 +181,7 @@ fn word_error(error: rusqlite::Error) -> Error {
     }
 }
 
-fn read_word(row: &Row<'_>) -> Result<DictionaryEntry> {
+pub(crate) fn read_word(row: &Row<'_>) -> Result<DictionaryEntry> {
     let sounds_like: Option<String> = row.get(2).map_err(sql)?;
     let language: String = row.get(3).map_err(sql)?;
     let source: String = row.get(4).map_err(sql)?;

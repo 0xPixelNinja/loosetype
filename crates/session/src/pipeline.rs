@@ -1,5 +1,5 @@
-//! Transcribe, clean and deliver. One of these jobs runs at a time, in the order the
-//! recordings were spoken.
+//! Transcribe and clean, then deliver. The two are separate jobs, so that delivery can wait
+//! while the engine goes on. Each is done in the order the recordings were spoken.
 
 use std::sync::Arc;
 
@@ -28,6 +28,17 @@ struct Loaded {
     copy: Option<CopyReason>,
 }
 
+/// Text ready for delivery.
+pub(crate) struct Prepared {
+    id: DictationId,
+    text: Private<String>,
+    /// Where the user began to talk.
+    target: Target,
+    /// Set when it is only copied, which never has to wait for the keys to be up.
+    pub copy: Option<CopyReason>,
+    can_use_original: bool,
+}
+
 enum Halt {
     Cancelled,
     Failed(ErrorCode),
@@ -49,7 +60,7 @@ struct Kept {
 }
 
 impl Pipeline {
-    pub fn run(self, speech: Speech) {
+    pub fn prepare(self, speech: Speech) {
         let _guard = Guard::new(self.run, &self.inbox, true);
         let mut kept = Kept::default();
         if let Err(Halt::Failed(code)) = self.work(speech, &mut kept) {
@@ -82,9 +93,15 @@ impl Pipeline {
         if cleaned.expose().trim().is_empty() {
             return Err(Halt::Failed(ErrorCode::NoSpeech));
         }
-        self.report(Step::Cleaned);
-
-        self.deliver(&speech, &cleaned, changed.is_some())
+        let can_use_original = changed.is_some();
+        self.report(Step::Cleaned(Box::new(Prepared {
+            id: speech.id,
+            text: cleaned,
+            target: speech.target,
+            copy: speech.copy,
+            can_use_original,
+        })));
+        Ok(())
     }
 
     fn load(&self, speech: Speech, kept: &mut Kept) -> Attempt<Loaded> {
@@ -160,21 +177,19 @@ impl Pipeline {
                 dictionary: self.dictionary(),
                 before,
                 after,
+                single_line: speech.target.is_single_line(),
             },
         )
     }
 
-    fn deliver(
-        &self,
-        speech: &Loaded,
-        text: &Private<String>,
-        can_use_original: bool,
-    ) -> Attempt<()> {
+    /// Looks at the window, the permission and the field now, not when the text was ready.
+    pub fn deliver(self, prepared: Prepared) {
+        let _guard = Guard::new(self.run, &self.inbox, false);
         let services = &self.services;
-        let mode = match speech.copy {
+        let mode = match prepared.copy {
             Some(reason) => DeliverMode::CopyOnly { reason },
             None => {
-                let target = &speech.target;
+                let target = &prepared.target;
                 let now = services.probe.snapshot();
                 let same = services.probe.is_same(target);
                 let grant = services
@@ -184,19 +199,20 @@ impl Pipeline {
             }
         };
         if !self.gate.commit() {
-            return Err(Halt::Cancelled);
+            return;
         }
-        let delivery = services.delivery.deliver(text, &speech.target, mode);
-        if let Err(error) = services.store.save_delivery(&speech.id, delivery) {
+        let delivery = services
+            .delivery
+            .deliver(&prepared.text, &prepared.target, mode);
+        if let Err(error) = services.store.save_delivery(&prepared.id, delivery) {
             tracing::warn!(code = %error.code, "delivery not saved");
         }
         let _ = self.inbox.send(Msg::HistoryChanged);
         self.report(Step::Delivered {
-            id: speech.id.clone(),
+            id: prepared.id,
             delivery,
-            can_use_original,
+            can_use_original: prepared.can_use_original,
         });
-        Ok(())
     }
 
     fn dictionary(&self) -> Vec<DictionaryEntry> {

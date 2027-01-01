@@ -37,6 +37,10 @@ pub(crate) struct Capture {
     pub holder: Holder,
     /// When the key went down, for a dictation the key began.
     pub pressed_at: Option<u64>,
+    /// No sound until this has passed, see `cue_started`.
+    pub quiet_until: Option<u64>,
+    /// Whether the started sound was played.
+    pub sounded: bool,
     id: DictationId,
     started_at: i64,
     /// When the current phase of the recording began.
@@ -65,6 +69,8 @@ impl Capture {
         Self {
             holder,
             pressed_at,
+            quiet_until: None,
+            sounded: false,
             id: DictationId::generate(),
             started_at,
             since: now,
@@ -120,7 +126,12 @@ impl Core {
         let now = self.now();
         let started_at = self.services.clock.now_ms();
         let mut dictation = Dictation::new(run);
-        dictation.capture = Some(Box::new(Capture::new(holder, pressed_at, started_at, now)));
+        let mut capture = Capture::new(holder, pressed_at, started_at, now);
+        if self.settings.shortcut.is_lone_modifier() {
+            let quiet = u64::from(limits::OTHER_KEY_CANCEL_MS);
+            capture.quiet_until = pressed_at.map(|at| at + quiet);
+        }
+        dictation.capture = Some(Box::new(capture));
         self.dictations.push(dictation);
         self.step(run, SessionInput::Start);
 
@@ -199,7 +210,7 @@ impl Core {
         if reason == StopReason::MicrophoneLost {
             capture.error = Some(ErrorCode::MicrophoneLost);
         }
-        self.show(BarState::Working);
+        self.show_current();
         if reason == StopReason::PasswordField {
             self.close_for_password(run);
         } else {
@@ -393,6 +404,7 @@ impl Core {
             if elapsed >= u64::from(limits::MAX_DICTATION_MS) {
                 self.stop(StopReason::TimeLimit);
             } else {
+                self.cue_started(run, now);
                 self.look(run, now);
                 self.spool(run, now);
                 self.hint(run, now);
@@ -541,6 +553,7 @@ impl Core {
         if let Some(state) = self.listening_state() {
             self.show(state);
         }
+        self.cue_started(run, now);
     }
 
     /// Hands the recording on to be saved. The phase stays until it is on disk.
@@ -554,6 +567,10 @@ impl Core {
         let Some(capture) = dictation.capture.take() else {
             return;
         };
+        // Silent for a password field, and while a later recording has the microphone.
+        if capture.sounded && capture.copy.is_none() && self.microphone_run == run {
+            self.play(Cue::Stopped);
+        }
         if capture.samples.is_empty() {
             let code = if capture.copy.is_some() {
                 ErrorCode::PasswordField
@@ -565,6 +582,9 @@ impl Core {
             return;
         }
         let long = Recording::is_long(capture.samples.len());
+        let Some(dictation) = self.dictation(run) else {
+            return;
+        };
         dictation.handed_on = Some((capture.id().clone(), long));
         let gate = Arc::clone(&dictation.gate);
         self.save(run, gate, capture.into_recording());

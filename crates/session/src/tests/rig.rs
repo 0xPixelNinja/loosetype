@@ -119,6 +119,8 @@ pub struct Notes {
     pub context_deadlines: Vec<u32>,
     /// The text around the cursor that each cleanup was told.
     pub around: Vec<Around>,
+    /// Whether each cleanup was told to keep to one line.
+    pub single_line: Vec<bool>,
     pub cancels: u32,
     pub deliveries: Vec<(Option<u64>, DeliverMode)>,
 }
@@ -128,6 +130,7 @@ pub struct Parts {
     pub desktop: FakeDesktop,
     pub engine: FakeTranscriber,
     pub store: Arc<MemoryStore>,
+    pub sounds: FakeSounds,
     pub stall: Stall,
     pub notes: Arc<Mutex<Notes>>,
 }
@@ -171,6 +174,7 @@ impl Transcriber for Parts {
     }
 
     fn cancel(&self) {
+        self.stall.pass("cancel");
         self.notes.lock().unwrap().cancels += 1;
     }
 
@@ -191,7 +195,11 @@ impl TextProcessor for Parts {
     fn clean(&self, raw: &Private<String>, options: &CleanOptions) -> Private<String> {
         self.stall.pass("clean");
         let around = (options.before.clone(), options.after.clone());
-        self.notes.lock().unwrap().around.push(around);
+        {
+            let mut notes = self.notes.lock().unwrap();
+            notes.around.push(around);
+            notes.single_line.push(options.single_line);
+        }
         FakeText.clean(raw, options)
     }
 }
@@ -267,6 +275,7 @@ pub fn fakes(text: &str) -> (FakeHotkeys, FakeAudio, FakePacks, FakeClock, Parts
         desktop: FakeDesktop::default(),
         engine: FakeTranscriber::answering(text),
         store: Arc::default(),
+        sounds: FakeSounds::default(),
         stall: Stall::default(),
         notes: Arc::default(),
     };
@@ -311,6 +320,7 @@ pub fn wiring(
         context: shared.clone(),
         delivery: shared.clone(),
         permissions: Arc::new(parts.desktop.clone()),
+        sounds: Arc::new(parts.sounds.clone()),
         transcriber: shared.clone(),
         packs: Arc::new(packs.clone()),
         text: shared,

@@ -267,3 +267,15 @@ fn a_cancel_without_a_word_leaves_the_message_before_it() {
     rig.settle();
     assert_eq!(rig.core.bar, typed);
 }
+
+#[test]
+fn cleanup_keeps_to_one_line_where_the_field_does() {
+    let mut rig = Rig::new();
+    rig.dictate();
+    rig.desktop.focus(Target {
+        multiline: Known::No,
+        ..FakeDesktop::window(1)
+    });
+    rig.dictate();
+    assert_eq!(rig.notes.lock().unwrap().single_line, [false, true]);
+}

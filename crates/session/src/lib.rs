@@ -4,7 +4,8 @@
 //! the microphone has a thread of its own, and everything else that can wait runs as a job.
 //!
 //! Each dictation has its own `Phase`. A new one starts while earlier ones are processed; they
-//! are processed one at a time and delivered in the order they were spoken. Only one records.
+//! are transcribed one at a time and delivered in the order they were spoken. Only one records.
+//! While a held key records it, nothing is pasted: the paste would meet the held keys.
 //!
 //! A press of the dictation key:
 //! - while nothing records, starts a recording, unless `limits::MAX_WAITING` wait: the bar then
@@ -20,6 +21,7 @@
 mod capture;
 mod controls;
 mod core;
+mod cues;
 mod gate;
 mod handle;
 mod lookups;

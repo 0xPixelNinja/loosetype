@@ -123,6 +123,12 @@ fn any_order_of_events_ends_at_rest() {
         let mut rig = Rig::new();
         for step in 0..STEPS {
             act(&mut rig, &mut dice);
+            let played = rig.sounds.played();
+            let count = |wanted| played.iter().filter(|cue| **cue == wanted).count();
+            assert!(
+                count(Cue::Stopped) <= count(Cue::Started),
+                "seed {seed}, step {step}"
+            );
             let recording = rig.core.recording().is_some();
             let phase = rig.phase();
             assert!(

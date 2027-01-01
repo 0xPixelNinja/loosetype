@@ -20,6 +20,8 @@ pub(crate) struct Core {
     pub bar: BarState,
     /// When the message on the bar has been shown long enough.
     bar_until: Option<u64>,
+    /// News of an earlier dictation that came while the user was talking.
+    pub held: Option<BarState>,
     /// Goes up with each dictation.
     pub run: u64,
     /// The dictation the microphone was last opened for.
@@ -31,6 +33,8 @@ pub(crate) struct Core {
     pub dictations: Vec<Dictation>,
     /// The one being processed, also if it was cancelled and its job is not over.
     pub processing: Option<u64>,
+    /// A call that cancels the engine has not returned.
+    pub cancelling: bool,
 }
 
 impl Core {
@@ -59,12 +63,14 @@ impl Core {
             settings,
             bar: BarState::Idle,
             bar_until: None,
+            held: None,
             run: 0,
             microphone_run: 0,
             #[cfg(test)]
             newest: Phase::Idle,
             dictations: Vec::new(),
             processing: None,
+            cancelling: false,
         })
     }
 
@@ -94,6 +100,7 @@ impl Core {
             Msg::CancelKept { id } => self.announce(BarState::Cancelled { id }),
             Msg::Progress { run, step } => self.progress(run, step),
             Msg::Done { run } => self.done(run),
+            Msg::EngineCancelled => self.engine_cancelled(),
             Msg::HistoryChanged => self.emit(AppEvent::HistoryChanged),
             Msg::Shutdown => self.release_microphone(),
         }
@@ -107,6 +114,7 @@ impl Core {
         }
         self.tick_recording(now);
         self.tick_finishing(now);
+        self.advance();
     }
 
     /// Whether anything can change without a message.
@@ -135,6 +143,8 @@ impl Core {
     pub fn show_current(&mut self) {
         let state = if let Some(listening) = self.listening_state() {
             listening
+        } else if let Some(held) = self.held.take() {
+            held
         } else if self.waiting() > 0 {
             BarState::Working
         } else {
@@ -143,10 +153,20 @@ impl Core {
         self.show(state);
     }
 
-    /// A message about an earlier dictation. While the user talks, the bar stays theirs.
+    /// A message about an earlier dictation. While the user talks, the bar stays theirs: what
+    /// they may have to act on waits, and a plain success is dropped.
     pub fn announce(&mut self, state: BarState) {
         if self.listening_state().is_none() {
             self.show(state);
+        } else if matches!(
+            state,
+            BarState::Copied { .. }
+                | BarState::Failed { .. }
+                | BarState::NoMicrophone
+                | BarState::LanguageMissing { .. }
+                | BarState::PasswordField
+        ) {
+            self.held = Some(state);
         }
     }
 
@@ -172,8 +192,10 @@ impl Core {
             Step::Transcribed => {
                 self.step(run, SessionInput::Transcribed);
             }
-            Step::Cleaned => {
-                self.step(run, SessionInput::Cleaned);
+            Step::Cleaned(prepared) => {
+                if let Some(dictation) = self.dictation(run) {
+                    dictation.prepared = Some(prepared);
+                }
             }
             Step::Delivered {
                 id,

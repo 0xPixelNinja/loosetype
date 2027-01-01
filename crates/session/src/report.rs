@@ -37,3 +37,12 @@ impl Drop for Guard {
         }
     }
 }
+
+/// Says that the call cancelling the engine is over, even when it panicked.
+pub(crate) struct CancelReturns(pub Sender<Msg>);
+
+impl Drop for CancelReturns {
+    fn drop(&mut self) {
+        let _ = self.0.send(Msg::EngineCancelled);
+    }
+}

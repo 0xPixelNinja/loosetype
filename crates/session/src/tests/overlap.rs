@@ -50,6 +50,7 @@ fn a_press_while_processing_records_and_delivers_in_spoken_order() {
 #[test]
 fn the_bar_stays_with_the_recording_while_an_earlier_result_arrives() {
     let (mut rig, first) = held_up();
+    rig.core.settings.press_mode = PressMode::Toggle;
     rig.keys.press(BindingId::Dictate, 0);
     rig.deliver_messages();
     rig.audio.play(&samples::speech_like(500));
@@ -67,8 +68,9 @@ fn a_result_gives_way_to_working_while_more_wait() {
     talk(&mut rig, 500);
     rig.run_job();
     first.release_and_join();
-    // Handles what the first job said, and starts no other.
     rig.deliver_messages();
+    // The delivery of the first, and no more.
+    rig.run_job();
     assert!(matches!(rig.core.bar, BarState::Typed { .. }));
     rig.clock.advance(u64::from(limits::BAR_DONE_MS));
     rig.core.tick();
@@ -124,10 +126,11 @@ fn a_cancel_then_takes_the_newest_being_processed() {
     talk(&mut rig, 1_500);
     rig.run_job();
     rig.core.command(Command::Cancel).unwrap();
+    rig.run_job();
+    rig.cancelled();
     first.finish(&mut rig);
     assert_eq!(rig.notes.lock().unwrap().transcribed, [SECOND]);
     assert_eq!(rig.history().len(), 1);
-    rig.cancelled();
     assert_eq!(rig.notes.lock().unwrap().cancels, 0);
 }
 

@@ -23,4 +23,5 @@ pub struct Services {
     pub packs: Arc<dyn PackManager>,
     pub text: Arc<dyn TextProcessor>,
     pub store: Arc<dyn Store>,
+    pub sounds: Arc<dyn Sounds>,
 }

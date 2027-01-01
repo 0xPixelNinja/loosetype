@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use loosetype_contracts::*;
 
-use crate::capture::Capture;
+use crate::capture::{Capture, Holder};
 use crate::core::Core;
 use crate::gate::Gate;
-use crate::pipeline::Pipeline;
+use crate::pipeline::{Pipeline, Prepared};
+use crate::report::CancelReturns;
 use crate::save::{self, Recording, Speech};
 
 pub(crate) struct Dictation {
@@ -20,6 +21,8 @@ pub(crate) struct Dictation {
     pub settings: Option<Settings>,
     /// On disk and waiting for its turn to be processed.
     pub ready: Option<Speech>,
+    /// Transcribed and cleaned, waiting to be delivered.
+    pub prepared: Option<Box<Prepared>>,
     /// Set once a new recording is handed on, and never for one from history: the id, and
     /// whether it is long enough to offer an undo.
     pub handed_on: Option<(DictationId, bool)>,
@@ -34,6 +37,7 @@ impl Dictation {
             capture: None,
             settings: None,
             ready: None,
+            prepared: None,
             handed_on: None,
         }
     }
@@ -88,7 +92,6 @@ impl Core {
 
     pub fn remove(&mut self, run: u64) {
         self.dictations.retain(|d| d.run != run);
-        self.process_next();
     }
 
     pub fn fail(&mut self, run: u64, code: ErrorCode, id: Option<DictationId>) {
@@ -111,24 +114,62 @@ impl Core {
         if let Some(dictation) = self.dictation(run) {
             dictation.ready = Some(speech);
         }
-        self.process_next();
     }
 
     pub fn done(&mut self, run: u64) {
         if self.processing == Some(run) {
             self.processing = None;
-            self.process_next();
         }
     }
 
-    /// Starts the oldest one, if it is ready and nothing else is being processed.
-    fn process_next(&mut self) {
-        if self.processing.is_some() {
-            return;
-        }
+    pub fn engine_cancelled(&mut self) {
+        self.cancelling = false;
+    }
+
+    /// Starts whatever can start now. Called after every change.
+    pub fn advance(&mut self) {
+        self.deliver_next();
+        self.process_next();
+    }
+
+    /// Only the oldest is delivered, and not into the keys the user holds to record the next.
+    fn deliver_next(&mut self) {
+        let key_held = self
+            .recording()
+            .and_then(|d| d.capture.as_ref())
+            .is_some_and(|c| c.holder == Holder::Key);
         let Some(dictation) = self.dictations.first_mut() else {
             return;
         };
+        let waits = dictation
+            .prepared
+            .as_ref()
+            .is_some_and(|p| key_held && p.copy.is_none());
+        if waits {
+            return;
+        }
+        let Some(prepared) = dictation.prepared.take() else {
+            return;
+        };
+        let (run, gate) = (dictation.run, Arc::clone(&dictation.gate));
+        // The language no longer matters, and delivery reads no setting.
+        let pipeline = self.pipeline(run, gate, self.settings.clone());
+        self.step(run, SessionInput::Cleaned);
+        self.runtime
+            .work(Box::new(move || pipeline.deliver(*prepared)));
+    }
+
+    /// Transcribes the oldest one that has not been, if it is on disk and the engine is free.
+    fn process_next(&mut self) {
+        // A cancel still on its way could hit the next one.
+        if self.processing.is_some() || self.cancelling {
+            return;
+        }
+        let next = self
+            .dictations
+            .iter_mut()
+            .find(|d| d.prepared.is_none() && d.phase != Phase::Delivering);
+        let Some(dictation) = next else { return };
         if dictation.ready.is_none() {
             return;
         }
@@ -136,15 +177,21 @@ impl Core {
         else {
             return;
         };
-        self.processing = Some(dictation.run);
-        let pipeline = Pipeline {
+        let (run, gate) = (dictation.run, Arc::clone(&dictation.gate));
+        self.processing = Some(run);
+        let pipeline = self.pipeline(run, gate, settings);
+        self.runtime
+            .work(Box::new(move || pipeline.prepare(speech)));
+    }
+
+    fn pipeline(&self, run: u64, gate: Arc<Gate>, settings: Settings) -> Pipeline {
+        Pipeline {
             services: self.services.clone(),
             settings,
-            run: dictation.run,
-            gate: Arc::clone(&dictation.gate),
+            run,
+            gate,
             inbox: self.inbox.clone(),
-        };
-        self.runtime.work(Box::new(move || pipeline.run(speech)));
+        }
     }
 
     /// The recording under way, or else the newest one being processed.
@@ -179,7 +226,12 @@ impl Core {
         }
         if phase == Phase::Transcribing && self.processing == Some(run) {
             let transcriber = Arc::clone(&self.services.transcriber);
-            self.runtime.work(Box::new(move || transcriber.cancel()));
+            let returns = CancelReturns(self.inbox.clone());
+            self.cancelling = true;
+            self.runtime.work(Box::new(move || {
+                transcriber.cancel();
+                drop(returns);
+            }));
         }
         self.step(run, SessionInput::Cancel);
         self.remove(run);
@@ -209,6 +261,12 @@ impl Core {
         restore: bool,
     ) -> Result<()> {
         self.room()?;
+        if matches!(&self.held, Some(
+            BarState::Copied { id: held, .. } | BarState::Failed { id: Some(held), .. }
+        ) if *held == id)
+        {
+            self.held = None;
+        }
         self.run += 1;
         let mut settings = self.settings.clone();
         if let Some(language) = language {
@@ -222,7 +280,6 @@ impl Core {
         self.dictations.insert(place, dictation);
         self.step(self.run, SessionInput::Retry);
         self.announce(BarState::Working);
-        self.process_next();
         Ok(())
     }
 }

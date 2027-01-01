@@ -1,0 +1,34 @@
+//! The sounds that tell the user what the microphone does.
+
+use std::sync::Arc;
+
+use loosetype_contracts::*;
+
+use crate::core::Core;
+
+impl Core {
+    /// Once for a recording, when it listens. After a lone modifier it waits until the press can
+    /// no longer turn out to be part of a normal shortcut.
+    pub fn cue_started(&mut self, run: u64, now: u64) {
+        if !self.settings.sounds {
+            return;
+        }
+        let Some(capture) = self.capture(run) else {
+            return;
+        };
+        if capture.sounded || capture.quiet_until.is_some_and(|until| now <= until) {
+            return;
+        }
+        capture.sounded = true;
+        self.play(Cue::Started);
+    }
+
+    pub fn play(&mut self, cue: Cue) {
+        if !self.settings.sounds {
+            return;
+        }
+        let sounds = Arc::clone(&self.services.sounds);
+        // On the microphone's lane, which keeps the two cues in order.
+        self.runtime.microphone(Box::new(move || sounds.play(cue)));
+    }
+}

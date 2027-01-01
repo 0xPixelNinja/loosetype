@@ -1,5 +1,6 @@
 use loosetype_contracts::*;
 
+use crate::pipeline::Prepared;
 use crate::save::Speech;
 
 /// Everything that reaches the session's thread. `run` names the dictation it belongs to, so a
@@ -60,6 +61,8 @@ pub(crate) enum Msg {
     Done {
         run: u64,
     },
+    /// The call that cancels the engine returned.
+    EngineCancelled,
     HistoryChanged,
     Shutdown,
 }
@@ -80,7 +83,7 @@ pub(crate) enum Command {
 
 pub(crate) enum Step {
     Transcribed,
-    Cleaned,
+    Cleaned(Box<Prepared>),
     Delivered {
         id: DictationId,
         delivery: Delivery,

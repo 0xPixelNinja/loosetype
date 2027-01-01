@@ -93,6 +93,42 @@ fn a_slow_part_never_blocks_the_keys_or_the_buttons() {
     }
 }
 
+/// A driver that does not come back from opening the microphone.
+struct Hanging(FakeAudio, Stall);
+
+impl AudioSource for Hanging {
+    fn devices(&self) -> Result<Vec<Device>> {
+        self.0.devices()
+    }
+
+    fn start(&mut self, config: &CaptureConfig) -> Result<Receiver<AudioEvent>> {
+        self.1.pass("open");
+        self.0.start(config)
+    }
+
+    fn stop(&mut self) {
+        self.0.stop();
+    }
+
+    fn abort(&mut self) {
+        self.0.abort();
+    }
+}
+
+#[test]
+fn a_hung_audio_driver_does_not_keep_the_session_open() {
+    let (keys, audio, packs, clock, parts) = fakes("hello");
+    let (mut devices, services) = wiring(&keys, &audio, &packs, &clock, &parts);
+    devices.audio = Box::new(Hanging(audio, parts.stall.clone()));
+    let (reached, release) = parts.stall.arm("open");
+    let session = Session::start(devices, services, unbounded().0).unwrap();
+    session.start_dictation(true).unwrap();
+    reached.recv().unwrap();
+    // Would never return if it waited for the driver.
+    drop(session);
+    release.send(()).unwrap();
+}
+
 #[test]
 fn closing_the_session_closes_the_microphone() {
     let app = running();

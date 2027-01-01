@@ -1,5 +1,6 @@
 use std::panic::{self, AssertUnwindSafe};
-use std::thread::{self, JoinHandle};
+use std::thread;
+use std::time::Duration;
 
 use loosetype_contracts::*;
 
@@ -17,23 +18,37 @@ pub(crate) trait Runtime: Send {
     fn listen(&mut self, run: u64, events: Receiver<AudioEvent>);
 }
 
-/// A thread that runs its jobs in order. Dropping it waits for the last one.
-struct Lane(Option<(Sender<Job>, JoinHandle<()>)>);
+/// How long quitting waits for the microphone, whose driver may hang.
+const MICROPHONE_CLOSE: Duration = Duration::from_secs(1);
+
+/// A thread that runs its jobs in order. Dropping it waits for the last one, at most `patience`.
+struct Lane {
+    jobs: Option<Sender<Job>>,
+    /// Disconnects when the thread is done.
+    ended: Receiver<()>,
+    patience: Option<Duration>,
+}
 
 impl Lane {
-    fn new() -> Self {
+    fn new(patience: Option<Duration>) -> Self {
         let (jobs, queue) = unbounded::<Job>();
-        let thread = thread::spawn(move || {
+        let (running, ended) = bounded::<()>(0);
+        thread::spawn(move || {
+            let _running = running;
             for job in queue {
                 // The job reports its own panic; the next one must still run.
                 let _ = panic::catch_unwind(AssertUnwindSafe(job));
             }
         });
-        Self(Some((jobs, thread)))
+        Self {
+            jobs: Some(jobs),
+            ended,
+            patience,
+        }
     }
 
     fn run(&self, job: Job) {
-        if let Some((jobs, _)) = &self.0 {
+        if let Some(jobs) = &self.jobs {
             let _ = jobs.send(job);
         }
     }
@@ -41,9 +56,11 @@ impl Lane {
 
 impl Drop for Lane {
     fn drop(&mut self) {
-        if let Some((jobs, thread)) = self.0.take() {
-            drop(jobs);
-            let _ = thread.join();
+        self.jobs = None;
+        // Either returns at once when the thread is done, as nothing is ever sent.
+        match self.patience {
+            Some(patience) => drop(self.ended.recv_timeout(patience)),
+            None => drop(self.ended.recv()),
         }
     }
 }
@@ -58,8 +75,8 @@ impl Threads {
     pub fn new(inbox: Sender<Msg>) -> Self {
         Self {
             inbox,
-            microphone: Lane::new(),
-            disk: Lane::new(),
+            microphone: Lane::new(Some(MICROPHONE_CLOSE)),
+            disk: Lane::new(None),
         }
     }
 }

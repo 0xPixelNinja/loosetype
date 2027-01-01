@@ -67,5 +67,17 @@
   {
     "name": "usage_counts",
     "value": "no"
+  },
+  {
+    "name": "start_at_login",
+    "value": false
+  },
+  {
+    "name": "sounds",
+    "value": false
+  },
+  {
+    "name": "auto_update",
+    "value": false
   }
 ]

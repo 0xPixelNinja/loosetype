@@ -5,7 +5,7 @@ use crate::{
     BarPlacement, BarState, Capability, ContextResult, Device, Dictation, DictationId,
     DictionaryDraft, DictionaryEntry, EncodedAudio, HistoryPage, HistoryQuery, LanguageTag, Pack,
     PackId, PackProgress, PackStatus, PermissionStatus, Platform, Receiver, Result, ScreenFault,
-    SentReport, SettingChange, Settings, Shortcut,
+    SentReport, SettingChange, Settings, Shortcut, UpdateState,
 };
 
 /// Raise it when a command or event changes shape after the first release.
@@ -68,6 +68,9 @@ pub enum AppEvent {
     PermissionsChanged,
     Pack {
         progress: PackProgress,
+    },
+    Update {
+        state: UpdateState,
     },
     /// The main window should open this screen.
     Open {
@@ -146,6 +149,14 @@ pub trait AppService: Send + Sync {
     fn open_permission_settings(&self, capability: Capability) -> Result<()>;
 
     fn open_screen(&self, screen: Screen) -> Result<()>;
+    fn update_state(&self) -> Result<UpdateState>;
+    /// Looks for an update now and returns when the answer is known: `None`, or `Downloading` while
+    /// events report the rest. Fails with `Offline` without a connection.
+    fn check_for_update(&self) -> Result<UpdateState>;
+    /// Installs a `Ready` update and starts again. Fails with `Busy` during a dictation or while
+    /// results wait, and with `NotFound` when no update is ready. Installing on quit also waits for
+    /// those results.
+    fn restart_to_update(&self) -> Result<()>;
     /// Opens the public issue form in the browser, with the app version and the system filled in and
     /// nothing else. It sends nothing itself.
     fn report_problem(&self) -> Result<()>;

@@ -1,0 +1,17 @@
+[
+  {
+    "kind": "none"
+  },
+  {
+    "kind": "downloading",
+    "percent": 40
+  },
+  {
+    "kind": "ready",
+    "version": "0.2.0"
+  },
+  {
+    "kind": "failed",
+    "code": "download_failed"
+  }
+]

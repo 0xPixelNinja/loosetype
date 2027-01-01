@@ -78,6 +78,7 @@ proptest! {
     ) {
         let options = CleanOptions {
             language, cleanup: Cleanup::Light, dictionary, before: None, after: None,
+            single_line: false,
         };
         let once = clean(&raw, &options);
         prop_assert_eq!(&clean(&once, &options), &once);
@@ -95,6 +96,7 @@ proptest! {
             dictionary: Vec::new(),
             before: before.map(Private::new),
             after: after.map(Private::new),
+            single_line: false,
         };
         let mut said = spoken(&raw).into_iter();
         for word in spoken(&clean(&raw, &options)) {
@@ -124,6 +126,7 @@ proptest! {
             let options = CleanOptions {
                 language: language.clone(), cleanup, dictionary: dictionary.clone(),
                 before: Some(other.as_str().into()), after: Some(raw.as_str().into()),
+                single_line: false,
             };
             clean(&raw, &options);
         }

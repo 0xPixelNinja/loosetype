@@ -252,6 +252,9 @@ fn settings() {
         SettingChange::HideIdleBar(true),
         SettingChange::CrashReports(Consent::Yes),
         SettingChange::UsageCounts(Consent::No),
+        SettingChange::StartAtLogin(false),
+        SettingChange::Sounds(false),
+        SettingChange::AutoUpdate(false),
     ];
     let mut changed = Settings::for_platform(Platform::Windows);
     changes.iter().cloned().for_each(|c| changed.apply(c));
@@ -420,6 +423,9 @@ fn app() {
                     status: PackStatus::Checking,
                 },
             },
+            AppEvent::Update {
+                state: UpdateState::None,
+            },
             AppEvent::Open {
                 screen: Screen::Settings,
             },
@@ -446,4 +452,21 @@ fn errors() {
         Value::from_iter([("code", "storage_failed")])
     );
     assert!(!format!("{error} {error:?}").contains("user"));
+}
+
+#[test]
+fn updates() {
+    check(
+        "update_state",
+        vec![
+            UpdateState::None,
+            UpdateState::Downloading { percent: 40 },
+            UpdateState::Ready {
+                version: "0.2.0".into(),
+            },
+            UpdateState::Failed {
+                code: ErrorCode::DownloadFailed,
+            },
+        ],
+    );
 }

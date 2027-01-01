@@ -22,6 +22,8 @@ pub struct CleanOptions {
     /// spaces, capitals and the last full stop, and is never changed itself.
     pub before: Option<Private<String>>,
     pub after: Option<Private<String>>,
+    /// From `Target::is_single_line`. The result has no line breaks.
+    pub single_line: bool,
 }
 
 pub trait TextProcessor: Send + Sync {
@@ -31,6 +33,7 @@ pub trait TextProcessor: Send + Sync {
         dictionary: &[DictionaryEntry],
         context: &ContextResult,
     ) -> Vec<Private<String>>;
+    /// A spoken "new line" or "new paragraph" makes a break, or a space when `single_line` is true.
     /// Never adds words the user did not say. The same input always gives the same output.
     fn clean(&self, raw: &Private<String>, options: &CleanOptions) -> Private<String>;
 }

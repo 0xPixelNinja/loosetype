@@ -9,7 +9,7 @@ fn all_inputs() -> Vec<SessionInput> {
         StopReason::Button,
         StopReason::TimeLimit,
         StopReason::ShortcutLost,
-        StopReason::ScreenLocked,
+        StopReason::InputDesktopUnavailable,
         StopReason::Sleep,
         StopReason::MicrophoneLost,
         StopReason::PasswordField,

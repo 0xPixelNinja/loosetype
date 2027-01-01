@@ -67,7 +67,8 @@ pub enum LostReason {
     PermissionRemoved,
     SecureInput,
     Sleep,
-    SessionLocked,
+    /// See `StopReason::InputDesktopUnavailable`.
+    InputDesktopUnavailable,
 }
 
 /// `at_ms` is `Clock::mono_ms`. Repeats and our own injected keys are never reported.

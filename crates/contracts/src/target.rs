@@ -54,6 +54,8 @@ pub enum SameTarget {
     Unknown,
 }
 
+/// Asks the system which window is in front (`GetForegroundWindow` on Windows). Focus events from
+/// our own windows are not evidence: the bar can report focus while another app keeps it.
 pub trait TargetProbe: Send + Sync {
     /// Must answer within 50 ms and never on the window thread.
     fn snapshot(&self) -> Target;

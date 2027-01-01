@@ -33,7 +33,8 @@ pub enum StopReason {
     Button,
     TimeLimit,
     ShortcutLost,
-    ScreenLocked,
+    /// The screen is locked, or Windows shows its administrator prompt. They look the same.
+    InputDesktopUnavailable,
     Sleep,
     MicrophoneLost,
     /// Focus moved into a password field. What came before is kept and only copied.

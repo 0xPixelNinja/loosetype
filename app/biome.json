@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!src-tauri", "!ui/generated", "!pnpm-lock.yaml"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": {
+    "domains": { "react": "recommended", "test": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noConsole": "error" },
+      "correctness": { "noUnusedImports": "error" }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+.bar-window body {
+  background: none;
+  overflow: hidden;
+}
+
+.bar {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 48px;
+  block-size: 32px;
+  padding-inline: 14px;
+  background: var(--blue);
+  color: var(--white);
+  font-weight: 600;
+  white-space: nowrap;
+}

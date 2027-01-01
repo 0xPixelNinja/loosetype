@@ -3,5 +3,17 @@
   "history": "Verlauf",
   "dictionary": "Wörterbuch",
   "packs": "Sprachen",
-  "settings": "Einstellungen"
+  "settings": "Einstellungen",
+  "ready": "Bereit",
+  "hold": "Halten und reden: <key/>",
+  "press": "<key/> drücken. Erneut drücken zum Schreiben",
+  "not_ready": "Nicht bereit",
+  "add_language": "Sprache laden",
+  "help": "Hilfe",
+  "shortcut": "Tastenkürzel",
+  "microphone": "Mikrofon",
+  "about": "Info",
+  "about_title": "Über Loosetype",
+  "version": "Version {{version}}",
+  "close": "Schließen"
 }

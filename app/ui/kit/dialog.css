@@ -1,0 +1,72 @@
+.k-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: auto;
+  background: rgb(9 47 107 / 45%);
+  transition: opacity 0.12s;
+}
+
+[data-theme="dark"] .k-dialog-back {
+  background: rgb(3 12 32 / 65%);
+}
+
+.k-dialog-back:is([data-entering], [data-exiting]) {
+  opacity: 0;
+}
+
+.k-dialog {
+  inline-size: min(100%, 480px);
+  border: 2px solid var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+  transition: transform 0.24s var(--set);
+}
+
+/* Loose, then set. */
+.k-dialog[data-entering] {
+  transform: translateY(14px) rotate(-3deg);
+}
+
+.k-dialog section {
+  padding: 28px;
+  outline: none;
+}
+
+.k-dialog h2 {
+  font-size: 24px;
+}
+
+.k-dialog-text {
+  margin-block-start: 10px;
+  color: var(--soft);
+}
+
+.k-dialog-text:empty {
+  display: none;
+}
+
+.k-dialog-fields {
+  display: grid;
+  gap: 16px;
+  margin-block-start: 20px;
+}
+
+.k-dialog-error {
+  font-weight: 600;
+}
+
+.k-dialog-error:not(:empty) {
+  margin-block-start: 16px;
+}
+
+.k-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-block-start: 26px;
+}

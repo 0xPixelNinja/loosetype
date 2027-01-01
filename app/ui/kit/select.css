@@ -1,0 +1,96 @@
+.k-select {
+  inline-size: 210px;
+  max-inline-size: 100%;
+}
+
+.k-select-wide {
+  inline-size: 100%;
+}
+
+.k-select label {
+  display: block;
+  margin-block-end: 6px;
+  font-weight: 600;
+}
+
+.k-select-button {
+  inline-size: 100%;
+  min-block-size: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px 6px 16px;
+  border: 1.5px solid var(--edge);
+  background: var(--bg);
+}
+
+[dir="rtl"] .k-select-button {
+  padding: 6px 16px 6px 12px;
+}
+
+.k-select-button .k-icon {
+  inline-size: 14px;
+  block-size: 14px;
+  stroke-width: 3;
+}
+
+.k-select-button[data-hovered] {
+  background: var(--tint);
+}
+
+.k-select-button[data-disabled] {
+  background: var(--tint);
+  color: var(--soft);
+  cursor: not-allowed;
+}
+
+.k-select-value[data-placeholder] {
+  color: var(--soft);
+}
+
+.k-select-value .k-icon {
+  display: none;
+}
+
+.k-select-list {
+  inline-size: var(--trigger-width);
+  max-inline-size: calc(100vw - 24px);
+}
+
+.k-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-block-size: 40px;
+  padding: 6px 12px 6px 16px;
+  cursor: pointer;
+}
+
+[dir="rtl"] .k-select-option {
+  padding: 6px 16px 6px 12px;
+}
+
+.k-select-option .k-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  stroke-width: 2.6;
+  visibility: hidden;
+}
+
+.k-select-option[data-focused] {
+  background: var(--tint2);
+}
+
+.k-select-option[data-focus-visible] {
+  outline-offset: -3px;
+}
+
+.k-select-option[data-selected] {
+  font-weight: 700;
+}
+
+.k-select-option[data-selected] .k-icon {
+  visibility: visible;
+}

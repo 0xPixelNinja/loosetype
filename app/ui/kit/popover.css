@@ -1,0 +1,21 @@
+.k-popover {
+  overflow: auto;
+  border: 1.5px solid var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+  transition: transform 0.16s var(--set);
+}
+
+/* Loose, then set. */
+.k-popover[data-entering] {
+  transform: translateY(6px) rotate(-2deg);
+}
+
+.k-popover :is([role="menu"], [role="listbox"], [role="dialog"]) {
+  outline: none;
+}
+
+.k-popover-text {
+  max-inline-size: 320px;
+  padding: 14px 16px;
+}

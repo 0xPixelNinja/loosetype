@@ -1,0 +1,36 @@
+.k-messages {
+  position: fixed;
+  inset-block-end: 24px;
+  inset-inline-end: 24px;
+  z-index: 11;
+  max-inline-size: calc(100vw - 48px);
+  outline: none;
+}
+
+.k-message {
+  --focus: currentColor;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 20px 16px;
+  background: var(--act);
+  color: var(--act-ink);
+  font-weight: 700;
+  animation: k-message-in 0.24s var(--set);
+}
+
+.k-message .k-button-link {
+  color: inherit;
+  text-decoration-thickness: 2px;
+}
+
+/* The nick cuts off an outline, so the focus ring goes inside. */
+.k-message:focus-visible {
+  outline-offset: -5px;
+}
+
+@keyframes k-message-in {
+  from {
+    transform: translateY(14px) rotate(-5deg);
+  }
+}

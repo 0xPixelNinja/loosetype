@@ -1,0 +1,101 @@
+.k-input {
+  inline-size: 100%;
+  min-block-size: 40px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--ink);
+  caret-color: var(--link);
+}
+
+.k-input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+.k-input[data-invalid] {
+  border: 2.5px solid var(--ink);
+  padding: 5px 11px;
+}
+
+.k-input[data-disabled] {
+  background: var(--tint);
+  color: var(--soft);
+}
+
+.k-search .k-input {
+  padding-inline: 40px;
+  appearance: none;
+}
+
+.k-search .k-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* An empty field has no text to take a direction from. */
+.k-input:placeholder-shown {
+  text-align: start;
+}
+
+[dir="rtl"] .k-input:placeholder-shown {
+  direction: rtl;
+}
+
+.k-field {
+  display: grid;
+  gap: 5px;
+  font-size: 15px;
+}
+
+.k-field label {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.k-field-note {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.k-field-error {
+  font-weight: 600;
+}
+
+.k-search {
+  position: relative;
+}
+
+.k-search > .k-icon {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 11px;
+  color: var(--soft);
+  pointer-events: none;
+}
+
+.k-search-clear {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 2px;
+  inline-size: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+
+.k-search-clear[data-hovered] {
+  background: var(--tint2);
+  color: var(--ink);
+}
+
+.k-search[data-empty] .k-search-clear {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .k-search > .k-icon {
+    color: inherit;
+  }
+}

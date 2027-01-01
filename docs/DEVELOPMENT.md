@@ -1,6 +1,6 @@
 # Development
 
-[CONTRIBUTING.md](../CONTRIBUTING.md) has the rules for branches, commits and code. [ARCHITECTURE.md](ARCHITECTURE.md) shows how the parts fit together, and [PARTS.md](PARTS.md) has the facts that are easy to get wrong in each one.
+[CONTRIBUTING.md](../CONTRIBUTING.md) has the rules for branches, commits and code. [ARCHITECTURE.md](ARCHITECTURE.md) shows how the parts fit together, and [PARTS.md](PARTS.md) has the facts that are easy to get wrong in each one. [SCREENS.md](SCREENS.md) says where things go on a screen and how long texts may be.
 
 ## Start
 Needs Rust (rustup), Node 24 or newer, pnpm, [`just`](https://just.systems) and, on Linux, the [Tauri packages](https://v2.tauri.app/start/prerequisites/) and `libasound2-dev`. Run `just setup` before the first build: the sherpa engine needs libraries that it downloads and checks (25 MB on Linux, 130 MB on Windows).

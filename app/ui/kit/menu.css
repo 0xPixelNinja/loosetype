@@ -1,0 +1,52 @@
+.k-actions-menu {
+  min-inline-size: 180px;
+  max-inline-size: 320px;
+}
+
+.k-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 40px;
+  padding: 6px 16px 6px 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[dir="rtl"] .k-action {
+  padding: 6px 12px 6px 16px;
+}
+
+.k-action[data-focused] {
+  background: var(--tint2);
+}
+
+.k-action[data-focus-visible] {
+  outline-offset: -3px;
+}
+
+.k-action[data-disabled] {
+  color: var(--soft);
+  cursor: not-allowed;
+}
+
+.k-action-reason {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* There is no warning colour. A line and full ink set it apart. */
+.k-action-destructive:not(:first-child) {
+  border-block-start: 1.5px solid var(--seam);
+}
+
+.k-action-destructive[data-focused] {
+  --focus: var(--green);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+[data-theme="dark"] .k-action-destructive[data-focused] {
+  --focus: var(--blue);
+}

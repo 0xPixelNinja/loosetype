@@ -1,0 +1,19 @@
+{
+  "undo": "Undo",
+  "cancel": "Cancel",
+  "clear_search": "Clear search",
+  "step_of": "Step {{number}} of {{count}}:",
+  "step_done": "done",
+  "bar_spot": "Where the bar sits",
+  "top_left": "Top left",
+  "top_right": "Top right",
+  "bottom_left": "Bottom left",
+  "bottom_center": "Bottom centre",
+  "bottom_right": "Bottom right",
+  "key_right": "Right {{key}}",
+  "key_left": "Left {{key}}",
+  "key_ctrl": "Ctrl",
+  "key_shift": "Shift",
+  "key_space": "Space",
+  "key_caps_lock": "Caps Lock"
+}

@@ -1,0 +1,108 @@
+.k-letter {
+  --nick-at: 64px;
+  --nick-wide: 60px;
+  --nick-deep: 34px;
+  inline-size: 320px;
+  block-size: 340px;
+  padding-block-end: 30px;
+  display: grid;
+  place-items: center;
+  background: var(--act);
+  color: var(--act-ink);
+  font: 700 290px / 1 var(--display);
+  font-variation-settings: "wght" var(--w);
+  transition: transform 0.28s var(--set);
+}
+
+.k-letter[data-tall] {
+  padding-block-end: 110px;
+  font-size: 210px;
+}
+
+.k-letter[data-down] {
+  transform: rotate(180deg);
+}
+
+.k-language {
+  inline-size: 42px;
+  block-size: 42px;
+  flex: none;
+  overflow: visible;
+}
+
+.k-language-large {
+  inline-size: 300px;
+  block-size: 300px;
+}
+
+.k-language-frame {
+  fill: none;
+  stroke: var(--edge);
+}
+
+.k-language-large .k-language-frame {
+  stroke: var(--ink);
+}
+
+.k-language-body {
+  fill: var(--act);
+}
+
+.k-language-letter {
+  fill: var(--ink);
+  font-family: var(--display);
+  font-weight: 400;
+}
+
+.k-language-large .k-language-letter,
+.k-language-on {
+  font-weight: 600;
+}
+
+.k-language-on {
+  fill: var(--act-ink);
+}
+
+.k-mark {
+  inline-size: 34px;
+  block-size: 34px;
+  flex: none;
+}
+
+.k-mark-slot {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+.k-mark-body {
+  fill: var(--act);
+}
+
+.k-mark text {
+  fill: var(--act-ink);
+  font-family: var(--display);
+  font-weight: 600;
+}
+
+@media (width <= 860px) {
+  .k-letter {
+    --nick-at: 34px;
+    --nick-wide: 32px;
+    --nick-deep: 18px;
+    inline-size: 170px;
+    block-size: 180px;
+    padding-block-end: 14px;
+    font-size: 150px;
+  }
+
+  .k-letter[data-tall] {
+    padding-block-end: 56px;
+    font-size: 105px;
+  }
+
+  .k-language-large {
+    inline-size: 180px;
+    block-size: 180px;
+  }
+}

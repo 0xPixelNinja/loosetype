@@ -1,0 +1,65 @@
+.k-switch {
+  position: relative;
+  display: block;
+  inline-size: 52px;
+  block-size: 28px;
+  flex: none;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+  cursor: pointer;
+  transition: background-color 0.16s;
+  forced-color-adjust: none;
+}
+
+/* A larger place to press. */
+.k-switch::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.k-switch svg {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-start: 6px;
+  inline-size: 18px;
+  block-size: 18px;
+  fill: var(--edge);
+  transform: rotate(-16deg);
+  transition:
+    transform 0.18s var(--set),
+    fill 0.12s;
+}
+
+.k-switch[data-hovered] svg {
+  fill: var(--ink);
+}
+
+.k-switch[data-selected] {
+  background: var(--act);
+  box-shadow: none;
+}
+
+.k-switch[data-selected] svg {
+  transform: translateX(22px);
+  fill: var(--act-ink);
+}
+
+.k-switch[data-disabled] svg {
+  fill: var(--edge);
+}
+
+[dir="rtl"] .k-switch[data-selected] svg {
+  transform: translateX(-22px);
+}
+
+.k-switch[data-focus-visible] {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.k-switch[data-disabled] {
+  background: var(--tint2);
+  box-shadow: none;
+  cursor: not-allowed;
+}

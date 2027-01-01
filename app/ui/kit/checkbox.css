@@ -1,0 +1,62 @@
+.k-checkbox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 11px 4px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.k-checkbox-box {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+  color: transparent;
+  forced-color-adjust: none;
+}
+
+.k-checkbox-box .k-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  stroke-width: 3;
+  transform: rotate(-16deg);
+  transition: transform 0.18s var(--set);
+}
+
+.k-checkbox[data-hovered] .k-checkbox-box {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.k-checkbox[data-selected] .k-checkbox-box {
+  background: var(--act);
+  box-shadow: none;
+  color: var(--act-ink);
+}
+
+.k-checkbox[data-selected] .k-icon {
+  transform: none;
+}
+
+.k-checkbox[data-focus-visible] .k-checkbox-box {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.k-checkbox[data-disabled] {
+  color: var(--soft);
+  cursor: not-allowed;
+}
+
+.k-checkbox[data-disabled] .k-checkbox-box {
+  box-shadow: inset 0 0 0 1.5px var(--seam);
+}
+
+.k-checkbox[data-disabled][data-selected] .k-checkbox-box {
+  background: var(--tint2);
+  color: var(--ink);
+}

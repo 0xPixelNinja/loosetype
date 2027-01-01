@@ -1,0 +1,15 @@
+.k-icon {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.k-icon[data-solid] {
+  fill: currentColor;
+  stroke: none;
+}

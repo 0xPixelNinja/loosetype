@@ -1,45 +1,153 @@
 import "./bar.css";
-import { useEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { type Api, useApi, useLoaded } from "../api";
+import { type Api, useApi, useAppEvent, useLoaded } from "../api";
+import type { BarState } from "../generated/bindings";
+import { direction, useFormat } from "../i18n";
+import { pasteShortcut, useShortcutName } from "../kit/key-cap";
+import { sortPath } from "../kit/sort";
+import { type LineAction, lineFor, spoken } from "./line";
+import { LineView } from "./line-view";
+import { type Before, lookBefore, moveFrom } from "./motion";
+import { usePlace } from "./place";
+import { usePress } from "./press";
 
-const loadState = (api: Api) => api.barState();
 const loadSettings = (api: Api) => api.settings();
+const loadInfo = (api: Api) => api.appInfo();
+const IDLE = sortPath(2, 2, 11, 11);
 
-/** Shows each state as plain text. The window takes the size of what is drawn here. */
-export function Bar() {
-  const { t } = useTranslation("bar");
+type Shown = { state: BarState; small: boolean };
+
+/** The state to draw, and what was drawn before it. */
+function useShown(host: RefObject<HTMLElement | null>) {
   const api = useApi();
-  const state = useLoaded(loadState, ["bar"]).data;
-  const spot = useLoaded(loadSettings, ["settings"]).data?.bar_spot;
-  const button = useRef<HTMLButtonElement>(null);
-  const ready = state !== undefined;
+  const [shown, setShown] = useState<Shown>();
+  const before = useRef<Before>(undefined);
+  const hasResult = useRef(false);
+  const isNew = useRef(false);
 
+  const show = useCallback(
+    (state: BarState) => {
+      if (host.current) before.current = lookBefore(host.current);
+      setShown({ state, small: hasResult.current });
+      if (state.kind === "typed" || state.kind === "copied") hasResult.current = true;
+    },
+    [host],
+  );
   useEffect(() => {
-    const element = button.current;
-    if (!ready || !element || !spot) return;
-    const observer = new ResizeObserver(() => {
-      const { width, height } = element.getBoundingClientRect();
-      void api.placeBar({ spot, width: Math.ceil(width), height: Math.ceil(height) });
+    void api.barState().then((answer) => {
+      if (answer.status === "ok" && !isNew.current) show(answer.data);
     });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [api, ready, spot]);
+  }, [api, show]);
 
-  if (!state) return null;
-  const language =
-    "language" in state
-      ? new Intl.DisplayNames(document.documentElement.lang, { type: "language" }).of(
-          state.language,
-        )
-      : undefined;
-  const press = () => {
-    if (state.kind === "listening") void api.stopDictation();
-    else if (state.kind !== "working") void api.startDictation(true);
-  };
+  useAppEvent((event) => {
+    if (event.kind === "bar") {
+      isNew.current = true;
+      show(event.state);
+    } else if (event.kind === "level") {
+      host.current?.style.setProperty("--w", String(200 + 5 * event.percent));
+    }
+  });
+  return { shown, before };
+}
+
+async function download(api: Api, language: string) {
+  const packs = await api.recommendPacks([language]);
+  const ids = packs.status === "ok" ? packs.data : [];
+  const answers = await Promise.all(ids.map((id) => api.downloadPack(id)));
+  if (answers.length === 0 || answers.some((answer) => answer.status === "error")) {
+    await api.openScreen("packs");
+  }
+}
+
+function act(api: Api, action: LineAction) {
+  const { useOriginal: putOriginal } = api;
+  if (action.kind === "original") void putOriginal(action.id);
+  else if (action.kind === "undo") void api.undoCancel(action.id);
+  else if (action.kind === "open") void api.openScreen(action.screen);
+  else void download(api, action.language);
+}
+
+export function Bar() {
+  const { t, i18n } = useTranslation("bar");
+  const { languageName } = useFormat();
+  const nameOf = useShortcutName();
+  const api = useApi();
+  const host = useRef<HTMLDivElement>(null);
+  const settings = useLoaded(loadSettings, ["settings"]).data;
+  const platform = useLoaded(loadInfo).data?.platform ?? "windows";
+  const { shown, before } = useShown(host);
+  const kind = shown?.state.kind;
+  const { handlers, isHeld, pulledTo, tilt } = usePress({
+    kind,
+    mode: settings?.press_mode ?? "hold",
+  });
+
+  const pasteKey = nameOf(pasteShortcut(platform), platform);
+  const languages = settings?.dictation_languages ?? [];
+  /* No other language is offered under a pointer that holds the bar to talk. */
+  const offered = isHeld ? [] : languages;
+  const context = { t, languageName, languages: offered };
+  const line = shown ? lineFor(shown.state, shown.small, context) : null;
+  /* Small lines leave words out. A screen reader gets them all. */
+  const words = shown ? spoken(lineFor(shown.state, false, context), pasteKey) : "";
+  const shape = `${shown !== undefined} ${line?.shape ?? "idle"}`;
+  const rtl = direction(i18n.language) === "rtl";
+  const spot = pulledTo ?? settings?.bar_spot;
+  const isHidden = !line && !pulledTo && settings?.hide_idle_bar === true;
+
+  usePlace(host, { spot: shown && spot, isHidden, shape });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new shape moves
+  useLayoutEffect(() => {
+    if (host.current && before.current) return moveFrom(host.current, before.current, rtl);
+  }, [shape]);
+
+  if (!shown || !spot) return null;
   return (
-    <button ref={button} type="button" className="bar" data-state={state.kind} onClick={press}>
-      <span role="status">{t(state.kind, { language })}</span>
-    </button>
+    <div className="stage" data-spot={spot}>
+      <div
+        ref={host}
+        className={`host${isHidden ? " hidden" : ""}${pulledTo ? " pulled" : ""}`}
+        style={{ "--tilt": `${tilt}deg` } as CSSProperties}
+      >
+        <button
+          type="button"
+          className="talk"
+          aria-label={t(kind === "listening" ? "press_again" : "idle")}
+          {...handlers}
+        />
+        {line ? (
+          <LineView
+            key={line.shape}
+            line={line}
+            pasteKey={pasteKey}
+            onAction={(action) => act(api, action)}
+            onLanguage={(language) => {
+              const others = languages.filter((other) => other !== language);
+              const value = [language, ...others];
+              void api.changeSetting({ name: "dictation_languages", value });
+            }}
+          />
+        ) : (
+          <span className="idle">
+            <svg viewBox="0 0 15 15" aria-hidden="true">
+              <path className="k-mirror" d={IDLE} />
+            </svg>
+          </span>
+        )}
+      </div>
+      <span role="status" className="k-hidden">
+        {words}
+      </span>
+    </div>
   );
 }

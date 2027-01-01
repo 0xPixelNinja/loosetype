@@ -1,0 +1,67 @@
+.k-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.k-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 46px;
+  padding: 5px 12px 9px;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  transition: transform 0.22s var(--set);
+}
+
+.k-step .k-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  stroke-width: 2.6;
+}
+
+.k-step:not([data-state="done"]) {
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.k-step small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.k-step:hover:not([aria-disabled], [aria-current]) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.k-step[aria-disabled] {
+  cursor: not-allowed;
+}
+
+.k-step[aria-current] {
+  padding-inline: 14px;
+  background: var(--blue);
+  color: var(--white);
+  font-weight: 700;
+  transform: rotate(-3deg) translateY(-3px);
+  forced-color-adjust: none;
+}
+
+/* The nick cuts off an outline, so the focus ring goes inside. */
+.k-step[aria-current]:focus-visible {
+  outline-color: var(--white);
+  outline-offset: -5px;
+}
+
+@media (width <= 860px) {
+  .k-step {
+    padding-inline: 6px;
+    font-size: 13.5px;
+  }
+}

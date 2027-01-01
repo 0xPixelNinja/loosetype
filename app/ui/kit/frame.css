@@ -1,0 +1,198 @@
+.k-frame {
+  block-size: 100vh;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+
+.k-frame main {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.k-menu {
+  --focus: var(--rail-ink);
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 22px 14px 18px;
+  background: var(--rail);
+  color: var(--rail-ink);
+}
+
+.k-menu .k-logo {
+  padding-inline: 8px;
+  margin-block-end: 28px;
+}
+
+.k-menu nav {
+  display: grid;
+  gap: 4px;
+}
+
+.k-menu nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 42px;
+  padding-inline: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.k-menu nav button:hover {
+  background: var(--rail-hover);
+}
+
+.k-menu nav .k-icon {
+  box-sizing: content-box;
+  padding: 5px;
+}
+
+.k-menu nav button[aria-current] {
+  font-weight: 700;
+}
+
+.k-menu nav button[aria-current] .k-icon {
+  background: var(--rail-on);
+  color: var(--rail-on-ink);
+  forced-color-adjust: none;
+}
+
+.k-menu-foot {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-block-start: auto;
+  padding: 20px 8px 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.k-menu-status b {
+  display: block;
+  font-weight: 700;
+}
+
+/* The quiet menu. */
+.k-menu-foot > .k-button-link {
+  color: inherit;
+  text-decoration-color: transparent;
+}
+
+.k-menu-foot > .k-button-link[data-hovered] {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1.5px;
+}
+
+.k-page {
+  block-size: 100%;
+  overflow: auto;
+  padding: 44px 64px 64px;
+}
+
+.k-split {
+  block-size: 100%;
+  display: grid;
+  grid-template-columns: 352px minmax(0, 1fr);
+}
+
+.k-split-side {
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1.5px solid var(--seam);
+}
+
+.k-split-header {
+  display: grid;
+  gap: 14px;
+  padding: 26px 20px 14px;
+}
+
+.k-split-list {
+  flex: 1;
+  overflow: auto;
+  padding: 0 8px 16px;
+}
+
+.k-split-details {
+  min-block-size: 0;
+  overflow: auto;
+  padding: 44px 64px 56px;
+}
+
+.k-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (width <= 1180px) {
+  .k-split {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+}
+
+@media (width <= 1000px) {
+  .k-split {
+    grid-template-columns: 264px minmax(0, 1fr);
+  }
+
+  .k-page,
+  .k-split-details {
+    padding: 32px 32px 48px;
+  }
+}
+
+/* A small window, or a large zoom: one column that scrolls as a whole. */
+@media (width <= 820px) {
+  .k-frame {
+    display: block;
+    block-size: auto;
+  }
+
+  .k-menu {
+    padding: 12px;
+  }
+
+  .k-menu .k-logo {
+    margin-block-end: 10px;
+  }
+
+  .k-menu nav {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .k-menu nav button {
+    gap: 8px;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+
+  .k-menu-foot {
+    padding-block-start: 8px;
+  }
+
+  .k-menu-status {
+    display: none;
+  }
+
+  .k-split {
+    display: block;
+  }
+
+  .k-split-side {
+    border-inline-end: 0;
+  }
+
+  .k-split-list {
+    max-block-size: 300px;
+  }
+
+  .k-page,
+  .k-split-details {
+    block-size: auto;
+    padding: 24px 16px 40px;
+  }
+}

@@ -1,0 +1,46 @@
+.k-slider {
+  flex: 1;
+  min-inline-size: 80px;
+}
+
+.k-slider-track {
+  position: relative;
+  block-size: 28px;
+  margin-inline: 7px;
+  cursor: pointer;
+}
+
+.k-slider-track::before {
+  content: "";
+  position: absolute;
+  inset-block: 11px;
+  inset-inline: -7px;
+  background: linear-gradient(var(--act) 0 0) 0 / 7px 100% no-repeat var(--edge);
+}
+
+[dir="rtl"] .k-slider-track::before {
+  background-position: 100%;
+}
+
+.k-slider-fill {
+  background: linear-gradient(var(--act) 0 0) center / 100% 6px no-repeat;
+  forced-color-adjust: none;
+}
+
+.k-slider-thumb {
+  inset-block-start: 50%;
+  inline-size: 14px;
+  block-size: 22px;
+  background: var(--act);
+  box-shadow: 0 0 0 2px var(--bg);
+  forced-color-adjust: none;
+}
+
+.k-slider-thumb[data-focus-visible] {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.k-slider[data-disabled] {
+  --act: var(--edge);
+}

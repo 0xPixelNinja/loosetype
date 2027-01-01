@@ -3,5 +3,17 @@
   "history": "السجل",
   "dictionary": "القاموس",
   "packs": "اللغات",
-  "settings": "الإعدادات"
+  "settings": "الإعدادات",
+  "ready": "جاهز",
+  "hold": "اضغط وتكلّم: <key/>",
+  "press": "اضغط <key/>. اضغط مجددًا للكتابة",
+  "not_ready": "غير جاهز",
+  "add_language": "أضف لغة",
+  "help": "المساعدة",
+  "shortcut": "الاختصار",
+  "microphone": "الميكروفون",
+  "about": "حول التطبيق",
+  "about_title": "حول Loosetype",
+  "version": "الإصدار {{version}}",
+  "close": "إغلاق"
 }

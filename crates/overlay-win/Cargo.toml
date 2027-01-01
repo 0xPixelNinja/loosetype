@@ -7,9 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Empty so far. Use `[lints] workspace = true` instead once there is code.
-[lints.cargo]
-unused_dependencies = "allow"
+[lints]
+workspace = true
 
 [target.'cfg(windows)'.dependencies]
 loosetype-contracts.workspace = true
@@ -18,11 +17,10 @@ tauri.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
-    "Win32_System_Threading",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-
-[target.'cfg(windows)'.dev-dependencies]
-loosetype-testkit.workspace = true

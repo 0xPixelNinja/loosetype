@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { BarState, CopyReason, Screen } from "../generated/bindings";
+import type { BarState, Screen } from "../generated/bindings";
 import type { MarkKind } from "./marks";
 
 /** What pressing the button on the line does. */
@@ -9,12 +9,15 @@ export type LineAction =
   | { kind: "open"; screen: Screen }
   | { kind: "download"; language: string };
 
-/** Everything a line shows, in words. `null` is the small idle block. */
+/**
+ * What a line shows: at most five English words and one button. `null` is the small idle block.
+ */
 export type Line = {
   look: "blue" | "green" | "white";
   /** Changes when the line becomes another one and not only its numbers. */
   shape: string;
   title: string;
+  /** What to do next, or one fact that the title needs. */
   more?: string;
   mark?: MarkKind;
   language?: string;
@@ -24,11 +27,6 @@ export type Line = {
   showsPasteKey?: boolean;
   button?: { text: string; action: LineAction };
   small: boolean;
-};
-
-const COPIED: Partial<Record<CopyReason, string>> = {
-  window_changed: "copied_window_changed",
-  no_text_field: "copied_no_text_field",
 };
 
 export type Context = {
@@ -84,7 +82,6 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
           ...line,
           small: false,
           title: t("time_almost_up"),
-          more: t(press_to_stop ? "press_again" : "let_go_short"),
         };
       }
       const next = after(language, context.languages);
@@ -101,13 +98,20 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
               }
             : {}),
         },
-        press_to_stop ? t("press_again") : t("let_go", { language: languageName(language) }),
+        t(press_to_stop ? "press_again" : "let_go"),
       );
     }
     case "working":
       return blue({ shape: "working", mark: "working", title: t("working") });
     case "offline":
-      return blue({ shape: "offline", mark: "offline", title: t("offline") }, t("offline_help"));
+      return {
+        look: "blue",
+        small: false,
+        shape: "offline",
+        mark: "offline",
+        title: t("offline"),
+        more: t("offline_help"),
+      };
     case "typed":
       return {
         look: "green",
@@ -128,7 +132,7 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         shape: "copied",
         mark: "copied",
         title: t("copied"),
-        more: t(COPIED[state.reason] ?? "copied_paste_with"),
+        more: t("paste_with"),
         showsPasteKey: true,
       });
     case "cancelled":
@@ -139,13 +143,12 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         button: { text: t("undo"), action: { kind: "undo", id: state.id } },
       });
     case "busy":
-      return white({ shape: "busy", mark: "busy", title: t("busy"), more: t("busy_help") });
+      return white({ shape: "busy", mark: "busy", title: t("busy") });
     case "no_microphone":
       return white({
         shape: "no_microphone",
         mark: "silent",
         title: t("no_microphone"),
-        more: t("no_microphone_help"),
         button: { text: t("choose_microphone"), action: { kind: "open", screen: "settings" } },
       });
     case "language_missing":
@@ -153,7 +156,6 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         shape: "language_missing",
         mark: "missing",
         title: t("language_missing", { language: languageName(state.language) }),
-        more: t("language_missing_help"),
         button: {
           text: t("download"),
           action: { kind: "download", language: state.language },
@@ -167,19 +169,13 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         percent: state.percent,
       });
     case "password_field":
-      return white({
-        shape: "password_field",
-        mark: "paused",
-        title: t("password_field"),
-        more: t("password_field_help"),
-      });
+      return white({ shape: "password_field", mark: "paused", title: t("password_field") });
     case "failed":
       if (state.id) {
         return white({
           shape: "failed",
           mark: "silent",
           title: t("failed"),
-          more: t("failed_help"),
           button: { text: t("open_history"), action: { kind: "open", screen: "history" } },
         });
       }
@@ -194,8 +190,7 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
       return white({
         shape: "failed",
         mark: "silent",
-        title: t("failed"),
-        more: t("failed_nothing"),
+        title: t("failed_nothing"),
         ...(state.code.startsWith("microphone_")
           ? {
               button: {
@@ -208,9 +203,10 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
   }
 }
 
-/** The line as one sentence for a screen reader. */
-export function spoken(line: Line | null, pasteKey: string): string {
+/** The line as one sentence for a screen reader, with the language that the letter stands for. */
+export function spoken(line: Line | null, pasteKey: string, languageName: Context["languageName"]) {
   if (!line) return "";
-  const text = [line.title, line.more].filter(Boolean).join(". ");
+  const language = line.language && languageName(line.language);
+  const text = [line.title, language, line.more].filter(Boolean).join(". ");
   return line.showsPasteKey ? `${text} ${pasteKey}` : text;
 }

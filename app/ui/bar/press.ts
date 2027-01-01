@@ -79,8 +79,13 @@ export function usePress({ kind, mode }: Options) {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") latestCancel.current();
     };
+    const noBrowserMenu = (event: Event) => event.preventDefault();
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
+    addEventListener("contextmenu", noBrowserMenu);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("contextmenu", noBrowserMenu);
+    };
   }, []);
 
   const isTalkKey = (event: KeyboardEvent) => event.key === " " || event.key === "Enter";

@@ -293,6 +293,23 @@ test.each([
   expect(calls).not.toContain("start false");
 });
 
+test("a line has at most five words and one button", async () => {
+  const { show } = await open();
+  for (const state of states) {
+    show(state);
+    const say = [...(document.querySelector(".say")?.children ?? [])];
+    const words = say.flatMap((part) => (part.textContent ?? "").split(" "));
+    expect(words.length, words.join(" ")).toBeLessThanOrEqual(5);
+    expect(document.querySelectorAll(".do").length, state.kind).toBeLessThanOrEqual(1);
+  }
+});
+
+test("a right click does not open the menu of the browser", async () => {
+  const { calls, talk } = await open();
+  expect(fireEvent.contextMenu(talk, { button: 2 })).toBe(false);
+  expect(calls.filter((call) => !call.startsWith("place"))).toEqual([]);
+});
+
 test("one press goes on in the next language", async () => {
   const { calls, show, wait } = await open({ dictation_languages: ["en", "de", "ar"] });
   show(listening);
@@ -320,7 +337,7 @@ test("no language is offered under a pointer that holds the bar", async () => {
 test("no sound names the microphone that is open", async () => {
   const { show } = await open();
   show({ ...listening, hint: { kind: "no_sound", microphone: "USB headset" } });
-  expect(screen.getByRole("status").textContent).toBe("No sound. USB headset");
+  expect(screen.getByRole("status").textContent).toBe("No sound. English. USB headset");
 });
 
 test("the next language is shown in the recording that goes on", async () => {

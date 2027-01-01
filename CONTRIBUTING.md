@@ -1,9 +1,13 @@
 # Contributing
 
+For anything larger than a small fix, open an issue first, so that nobody does work that cannot be used. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how to build and test.
+
+Your contribution is published under [GPL-3.0-or-later](LICENSE).
+
 ## Branches
 - `main` always builds and passes every check. Nobody commits to it directly.
 - One branch per change, short-lived: `feat/history-search`, `fix/stuck-key`, `docs/build-guide`.
-- Open a pull request, pass the checks, get a review, squash and merge, delete the branch.
+- Open a pull request and say what you tested. A maintainer reviews it and squashes it into one commit.
 
 ## Commits
 [Conventional Commits](https://www.conventionalcommits.org): `type(scope): what changed`, in the imperative, lower case, no full stop, 72 characters or fewer.

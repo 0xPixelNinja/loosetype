@@ -62,6 +62,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Without `before`, the text starts a sentence. With it, add a space in front unless the script, a line start, an opening bracket or an existing space says otherwise.
 - In the middle of a sentence do not force a capital. Lower the first letter only for a word that is surely not a name, from a list of common short words for each language.
 - If `after` goes on in the same sentence, drop a single last full stop. Add a space behind when needed.
+- With cleanup off, only the spaces are added. Capitals, the full stop and the words stay as heard.
 
 ## Crash reports
 - Build a new event from `CrashReport`. Do not clean an existing one. No messages, breadcrumbs, paths, names or memory dumps.

@@ -2253,7 +2253,6 @@ dependencies = [
  "objc2-application-services",
  "objc2-core-foundation",
  "objc2-foundation",
- "tracing",
 ]
 
 [[package]]

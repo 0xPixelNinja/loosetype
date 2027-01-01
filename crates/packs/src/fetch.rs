@@ -184,10 +184,11 @@ fn read(answer: reqwest::Result<Response>, to: &SyncSender<Message>) {
     let mut response = match answer {
         Ok(response) => response,
         Err(e) => {
-            let code = if e.is_timeout() {
-                ErrorCode::DownloadStalled
-            } else if e.is_connect() {
+            // A connection that timed out is also a timeout, so ask about the connection first.
+            let code = if e.is_connect() {
                 ErrorCode::Offline
+            } else if e.is_timeout() {
+                ErrorCode::DownloadStalled
             } else {
                 ErrorCode::DownloadFailed
             };

@@ -242,7 +242,8 @@ impl Inner {
     fn run(&self) {
         // The stall limit is kept by `Fetch`. This one, later, only ends a read nobody waits for.
         let client = Client::builder()
-            .connect_timeout(self.options.stall_limit)
+            // Sooner than the stall limit, to tell no connection from a silent one.
+            .connect_timeout(self.options.stall_limit / 2)
             .timeout(self.options.stall_limit * 2)
             .build();
         loop {

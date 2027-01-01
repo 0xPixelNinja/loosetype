@@ -51,13 +51,15 @@ pub struct Settings {
     pub theme: Theme,
     pub shortcut: Shortcut,
     pub press_mode: PressMode,
-    /// Most used first.
+    /// Most used first. A dictation uses the first one at the moment its recording ends, so it can
+    /// be changed while talking.
     pub dictation_languages: Vec<LanguageTag>,
     pub model: ModelChoice,
     /// `None` picks one automatically.
     pub microphone: Option<DeviceId>,
     pub cleanup: Cleanup,
     pub read_nearby_text: bool,
+    /// 0 keeps nothing, see `expires_at`.
     pub retention_days: u16,
     pub bar_spot: BarSpot,
     pub hide_idle_bar: bool,
@@ -99,7 +101,7 @@ impl Settings {
             SettingChange::Cleanup(v) => self.cleanup = v,
             SettingChange::ReadNearbyText(v) => self.read_nearby_text = v,
             SettingChange::RetentionDays(v) => {
-                self.retention_days = v.clamp(1, limits::MAX_RETENTION_DAYS);
+                self.retention_days = v.min(limits::MAX_RETENTION_DAYS);
             }
             SettingChange::BarSpot(v) => self.bar_spot = v,
             SettingChange::HideIdleBar(v) => self.hide_idle_bar = v,

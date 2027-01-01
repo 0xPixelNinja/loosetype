@@ -6,6 +6,7 @@ import type {
   DictionaryEntry,
   ErrorCode,
   Grant,
+  ListeningHint,
   Pack,
   PackStatus,
   Platform,
@@ -26,6 +27,9 @@ const SCENES = [
   "password_field",
   "engine_crash",
   "offline",
+  "no_sound",
+  "time_almost_up",
+  "busy",
 ] as const;
 
 export type Scene = (typeof SCENES)[number];
@@ -39,7 +43,11 @@ type FakeOptions = {
 };
 
 const DAY = 86_400_000;
-const SHOW_RESULT = 3_500;
+/** As in the contracts: `BAR_DONE_MS`, `BAR_ACTION_MS`, `CANCEL_KEEP_MS`, `MAX_WAITING`. */
+const SHOW_DONE = 3_500;
+const SHOW_ACTION = 8_000;
+const CANCEL_KEEP = 1_000;
+const MAX_WAITING = 3;
 const ORIGINAL =
   "um so the meeting with Priya moved to thursday at three, can you uh bring the signed copies";
 const CLEANED =
@@ -148,7 +156,11 @@ export function createFake(options: FakeOptions = {}): Api {
     ...options.settings,
   };
   let bar: BarState = scene === "offline" ? { kind: "offline" } : { kind: "idle" };
-  let run = 0;
+  /** Goes up with each recording and each message, so that a late timer knows it is not wanted. */
+  let turn = 0;
+  let startedAt = 0;
+  /** Finished recordings that are not delivered yet. */
+  let waiting: number[] = [];
   let nextId = 10;
   const deleted = new Map<string, Dictation>();
   let rows: Dictation[] = nothing
@@ -193,24 +205,37 @@ export function createFake(options: FakeOptions = {}): Api {
   const emit = (event: AppEvent) => {
     for (const listener of listeners) listener(event);
   };
-  const after = (ms: number, mine: number, then: () => void) => {
-    setTimeout(() => mine === run && then(), ms * pace);
-  };
   const setBar = (state: BarState) => {
     bar = state;
     emit({ kind: "bar", state });
   };
-  const rest = (mine: number) => after(SHOW_RESULT, mine, () => setBar({ kind: "idle" }));
+  /** Shows a message, and after its time what comes next. */
+  const show = (state: BarState, time = SHOW_ACTION) => {
+    turn += 1;
+    const mine = turn;
+    setBar(state);
+    setTimeout(() => {
+      if (mine === turn) setBar({ kind: waiting.length > 0 ? "working" : "idle" });
+    }, time * pace);
+  };
   const setPack = (id: string, next: PackStatus) => {
     status.set(id, next);
     emit({ kind: "pack", progress: { id, status: next } });
   };
   const speak = (mine: number, step: number) => {
-    if (mine !== run || bar.kind !== "listening") return;
+    if (mine !== turn || bar.kind !== "listening") return;
     const wave = Math.sin(step * 0.37) * 40 + Math.sin(step * 0.61) * 30 + 35;
-    emit({ kind: "level", percent: Math.round(Math.min(100, Math.max(0, wave))) });
+    emit({
+      kind: "level",
+      percent: scene === "no_sound" ? 0 : Math.round(Math.min(100, Math.max(0, wave))),
+    });
     setTimeout(() => speak(mine, step + 1), 50);
   };
+  const hints: Partial<Record<Scene, ListeningHint>> = {
+    no_sound: { kind: "no_sound", microphone: "Built-in microphone" },
+    time_almost_up: { kind: "time_almost_up" },
+  };
+  const spokenLanguage = () => settings.dictation_languages[0] ?? "en";
   const findPack = (id: string) => packs.some((p) => p.id === id);
   const repeated = (draft: DictionaryDraft, except?: number) =>
     !draft.term.trim() ||
@@ -224,9 +249,11 @@ export function createFake(options: FakeOptions = {}): Api {
     ),
   ];
 
-  const finish = (mine: number) => {
+  const finish = (mine: number, language: string) => {
+    if (!waiting.includes(mine)) return;
+    waiting = waiting.filter((other) => other !== mine);
     nextId += 1;
-    const row = dictation(nextId, 0, "Mail", [ORIGINAL, CLEANED]);
+    const row = { ...dictation(nextId, 0, "Mail", [ORIGINAL, CLEANED]), language };
     const { id } = row;
     let state: BarState = {
       kind: "typed",
@@ -241,10 +268,9 @@ export function createFake(options: FakeOptions = {}): Api {
       state = { kind: "copied", id, reason: scene };
       row.delivery = { kind: "copied_only", reason: scene };
     }
-    rows = [row, ...rows];
-    setBar(state);
+    if (settings.retention_days > 0 || state.kind === "failed") rows = [row, ...rows];
+    if (bar.kind !== "listening") show(state, state.kind === "typed" ? SHOW_DONE : SHOW_ACTION);
     emit({ kind: "history_changed" });
-    rest(mine);
   };
 
   return {
@@ -267,23 +293,28 @@ export function createFake(options: FakeOptions = {}): Api {
     changeSetting(change: SettingChange) {
       settings = { ...settings, [change.name]: change.value };
       emit({ kind: "settings", settings });
+      if (bar.kind === "listening" && bar.language !== spokenLanguage()) {
+        setBar({ ...bar, language: spokenLanguage() });
+      }
       return ok(settings);
     },
     barState: () => ok(bar),
     startDictation(press_to_stop) {
-      if (bar.kind === "listening" || bar.kind === "working") return fail("busy");
-      run += 1;
-      const mine = run;
-      const language = settings.dictation_languages[0] ?? "en";
-      if (scene === "no_microphone" || scene === "password_field") {
-        setBar({ kind: scene });
-        rest(mine);
-      } else if (scene === "language_missing") {
-        setBar({ kind: scene, language });
-        rest(mine);
-      } else {
-        setBar({ kind: "listening", language, press_to_stop });
-        speak(mine, 0);
+      if (bar.kind === "listening") return fail("busy");
+      if (scene === "busy" || waiting.length >= MAX_WAITING) {
+        show({ kind: "busy" }, SHOW_DONE);
+        return fail("busy");
+      }
+      const language = spokenLanguage();
+      if (scene === "no_microphone") show({ kind: scene });
+      else if (scene === "password_field") show({ kind: scene }, SHOW_DONE);
+      else if (scene === "language_missing") show({ kind: scene, language });
+      else {
+        turn += 1;
+        startedAt = Date.now();
+        const hint = hints[scene] ?? null;
+        setBar({ kind: "listening", language, press_to_stop, hint });
+        speak(turn, 0);
       }
       return ok(null);
     },
@@ -293,14 +324,36 @@ export function createFake(options: FakeOptions = {}): Api {
     },
     stopDictation() {
       if (bar.kind !== "listening") return ok(null);
-      const mine = run;
+      const mine = turn;
+      waiting = [...waiting, mine];
       setBar({ kind: "working" });
-      after(950, mine, () => finish(mine));
+      const language = spokenLanguage();
+      setTimeout(() => finish(mine, language), 950 * pace);
       return ok(null);
     },
     cancelDictation() {
-      run += 1;
-      setBar({ kind: "idle" });
+      if (bar.kind !== "listening") {
+        if (waiting.length === 0) return ok(null);
+        waiting = waiting.slice(0, -1);
+      }
+      if (Date.now() - startedAt < CANCEL_KEEP) {
+        show({ kind: "idle" }, 0);
+        return ok(null);
+      }
+      nextId += 1;
+      const row = {
+        ...dictation(nextId, 0, "Mail", [ORIGINAL, CLEANED]),
+        language: spokenLanguage(),
+      };
+      deleted.set(row.id, row);
+      show({ kind: "cancelled", id: row.id });
+      return ok(null);
+    },
+    async undoCancel(id) {
+      const undone = await this.undoDelete(id);
+      if (undone.status === "error") return undone;
+      await this.retryDictation(id, null);
+      show({ kind: "copied", id, reason: "requested" });
       return ok(null);
     },
     useOriginal(id) {
@@ -321,12 +374,13 @@ export function createFake(options: FakeOptions = {}): Api {
       return row ? ok(row) : fail("not_found");
     },
     copyText: () => ok(null),
-    retryDictation(id) {
+    retryDictation(id, language) {
       rows = rows.map((row) =>
         row.id === id
           ? {
               ...row,
               state: "delivered",
+              language: language ?? row.language ?? null,
               original: ORIGINAL,
               cleaned: CLEANED,
               error: null,

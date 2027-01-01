@@ -15,11 +15,12 @@ export const commands = {
 	keepListening: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("keep_listening", undefined, options)),
 	stopDictation: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("stop_dictation", undefined, options)),
 	cancelDictation: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("cancel_dictation", undefined, options)),
+	undoCancel: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("undo_cancel", { id }, options)),
 	useOriginal: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("use_original", { id }, options)),
 	history: (query: HistoryQuery, options?: InvokeOptions) => typedError<HistoryPage, Error>(__TAURI_INVOKE("history", { query }, options)),
 	dictation: (id: DictationId, options?: InvokeOptions) => typedError<Dictation, Error>(__TAURI_INVOKE("dictation", { id }, options)),
 	copyText: (id: DictationId, version: TextVersion, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("copy_text", { id, version }, options)),
-	retryDictation: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("retry_dictation", { id }, options)),
+	retryDictation: (id: DictationId, language: LanguageTag | null, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("retry_dictation", { id, language }, options)),
 	deleteDictation: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("delete_dictation", { id }, options)),
 	undoDelete: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("undo_delete", { id }, options)),
 	deleteHistory: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("delete_history", undefined, options)),
@@ -120,8 +121,15 @@ export type BarSpot = "top_left" | "top_right" | "bottom_left" | "bottom_center"
 
 /**  What the floating bar shows. It carries no dictated text. */
 export type BarState = { kind: "idle" } | 
-/**  `press_to_stop` is false while a key is held. */
-{ kind: "listening"; language: LanguageTag; press_to_stop: boolean } | { kind: "working" } | { kind: "typed"; id: DictationId; can_use_original: boolean } | { kind: "copied"; id: DictationId; reason: CopyReason } | { kind: "no_microphone" } | { kind: "language_missing"; language: LanguageTag } | { kind: "downloading"; language: LanguageTag; percent: number } | { kind: "offline" } | { kind: "password_field" } | { kind: "failed"; id?: DictationId | null; code: ErrorCode };
+/**
+ *  `press_to_stop` is false while a key is held. Sent again with the new `language` when the
+ *  user changes it during the recording.
+ */
+{ kind: "listening"; language: LanguageTag; press_to_stop: boolean; hint?: ListeningHint | null } | { kind: "working" } | { kind: "typed"; id: DictationId; can_use_original: boolean } | { kind: "copied"; id: DictationId; reason: CopyReason } | 
+/**  Offers an undo, which calls `AppService::undo_cancel`. */
+{ kind: "cancelled"; id: DictationId } | 
+/**  `limits::MAX_WAITING` recordings are still being processed. */
+{ kind: "busy" } | { kind: "no_microphone" } | { kind: "language_missing"; language: LanguageTag } | { kind: "downloading"; language: LanguageTag; percent: number } | { kind: "offline" } | { kind: "password_field" } | { kind: "failed"; id?: DictationId | null; code: ErrorCode };
 
 export type Capability = "microphone" | "global_shortcut" | 
 /**  A shortcut that is only a modifier key, or Fn. */
@@ -179,7 +187,10 @@ export type CrashReport = {
 export type Delivery = 
 /**  The field was read afterwards and holds the text. */
 { kind: "verified" } | 
-/**  Something read our clipboard after the paste keys. */
+/**
+ *  The target app itself read our clipboard after the paste keys. A read by any other program,
+ *  such as a clipboard manager, is not evidence.
+ */
 { kind: "read" } | 
 /**  Keys were sent and nothing more is known. The text stays on the clipboard. */
 { kind: "sent_unconfirmed" } | 
@@ -288,6 +299,14 @@ export type HistoryQuery = {
 /**  A BCP 47 tag such as `en`, `pt-BR` or `zh-Hant`. */
 export type LanguageTag = string;
 
+export type ListeningHint = 
+/**  Nothing was heard for `limits::NO_SOUND_HINT_MS`. */
+{ kind: "no_sound"; 
+/**  The name of the microphone that is really open. */
+microphone: Private<string> } | 
+/**  `limits::TIME_WARNING_MS` are left. */
+{ kind: "time_almost_up" };
+
 export type ModelChoice = { kind: "automatic" } | { kind: "pack"; id: PackId };
 
 export type Modifier = "ctrl" | "alt" | "shift" | "meta";
@@ -389,13 +408,17 @@ export type Settings = {
 	theme: Theme,
 	shortcut: Shortcut,
 	press_mode: PressMode,
-	/**  Most used first. */
+	/**
+	 *  Most used first. A dictation uses the first one at the moment its recording ends, so it can
+	 *  be changed while talking.
+	 */
 	dictation_languages: LanguageTag[],
 	model: ModelChoice,
 	/**  `None` picks one automatically. */
 	microphone?: DeviceId | null,
 	cleanup: Cleanup,
 	read_nearby_text: boolean,
+	/**  0 keeps nothing, see `expires_at`. */
 	retention_days: number,
 	bar_spot: BarSpot,
 	hide_idle_bar: boolean,

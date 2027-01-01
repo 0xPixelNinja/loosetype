@@ -34,6 +34,7 @@ struct Keyboard {
     bound: Vec<Binding>,
     taken: Vec<Shortcut>,
     down: Vec<BindingId>,
+    other_key_sent: bool,
 }
 
 impl FakeHotkeys {
@@ -45,6 +46,7 @@ impl FakeHotkeys {
     pub fn press(&self, id: BindingId, at_ms: u64) {
         let mut keys = self.0.lock().unwrap();
         keys.down.push(id);
+        keys.other_key_sent = false;
         keys.send(HotkeyEvent::Pressed { id, at_ms });
     }
 
@@ -52,6 +54,20 @@ impl FakeHotkeys {
         let mut keys = self.0.lock().unwrap();
         keys.down.retain(|d| *d != id);
         keys.send(HotkeyEvent::Released { id, at_ms });
+    }
+
+    /// Some other key goes down. Reported as the contract says: once for each hold of a modifier
+    /// alone.
+    pub fn press_other(&self, at_ms: u64) {
+        let mut keys = self.0.lock().unwrap();
+        let held = keys
+            .bound
+            .iter()
+            .any(|b| keys.down.contains(&b.id) && b.shortcut.is_lone_modifier());
+        if held && !keys.other_key_sent {
+            keys.other_key_sent = true;
+            keys.send(HotkeyEvent::OtherKey { at_ms });
+        }
     }
 
     /// The key goes up and no event arrives.
@@ -118,6 +134,7 @@ pub struct FakeAudio(Arc<Mutex<Microphone>>);
 #[derive(Default)]
 struct Microphone {
     fail: Option<ErrorCode>,
+    fail_opening: Option<ErrorCode>,
     stream: Option<Sender<AudioEvent>>,
     heard: bool,
 }
@@ -136,6 +153,11 @@ impl FakeAudio {
     /// The next `start` fails like this.
     pub fn fail_next(&self, code: ErrorCode) {
         self.0.lock().unwrap().fail = Some(code);
+    }
+
+    /// The next `start` returns, and then the microphone does not open.
+    pub fn fail_opening(&self, code: ErrorCode) {
+        self.0.lock().unwrap().fail_opening = Some(code);
     }
 
     pub fn is_open(&self) -> bool {
@@ -194,6 +216,10 @@ impl AudioSource for FakeAudio {
             return Err(code.into());
         }
         let (sender, receiver) = unbounded();
+        if let Some(code) = mic.fail_opening.take() {
+            let _ = sender.send(AudioEvent::Failed { code });
+            return Ok(receiver);
+        }
         mic.stream = Some(sender);
         mic.heard = false;
         Ok(receiver)

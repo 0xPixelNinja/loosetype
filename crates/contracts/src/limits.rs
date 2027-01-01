@@ -4,8 +4,25 @@ pub const SAMPLE_RATE: u32 = 16_000;
 pub const MAX_DICTATION_MS: u32 = 600_000;
 /// Recording goes on this long after the key is up, so the last word is not cut.
 pub const TAIL_MS: u32 = 250;
-/// The microphone stays open this long after a dictation, so the next one starts at once.
-pub const KEEP_WARM_MS: u32 = 30_000;
+/// How long the microphone stays open after a dictation. Zero, because we tell people it is only on
+/// while they dictate.
+pub const KEEP_WARM_MS: u32 = 0;
+/// How often a running recording is added to its spool.
+pub const SPOOL_EVERY_MS: u32 = 1_000;
+/// A cancelled recording at least this long can be brought back. A shorter one is dropped.
+pub const CANCEL_KEEP_MS: u32 = 1_000;
+/// Another key this soon after a lone modifier means a normal shortcut, not a dictation.
+pub const OTHER_KEY_CANCEL_MS: u32 = 1_000;
+/// Finished recordings that are not delivered yet, the one being processed included.
+pub const MAX_WAITING: usize = 3;
+
+pub const NO_SOUND_HINT_MS: u32 = 6_000;
+/// The warning comes this long before `MAX_DICTATION_MS`.
+pub const TIME_WARNING_MS: u32 = 60_000;
+/// How long the bar shows a result that asks nothing of the user.
+pub const BAR_DONE_MS: u32 = 3_500;
+/// How long it shows a message that asks the user to do something.
+pub const BAR_ACTION_MS: u32 = 8_000;
 /// Time from key-up in which the recorder must have stopped.
 pub const MAX_RELEASE_DELAY_MS: u32 = 300;
 

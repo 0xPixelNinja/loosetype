@@ -16,6 +16,8 @@ CREATE TABLE dictation (
     -- JSON of `Delivery`.
     delivery    TEXT,
     error_code  TEXT,
+    retention_days INTEGER NOT NULL,
+    -- From `contracts::expires_at`.
     expires_at  INTEGER NOT NULL,
     deleted_at  INTEGER
 ) STRICT;

@@ -18,6 +18,10 @@ pub struct CleanOptions {
     pub language: LanguageTag,
     pub cleanup: Cleanup,
     pub dictionary: Vec<DictionaryEntry>,
+    /// The user's text on each side of the cursor. `None` when it was not read. It decides
+    /// spaces, capitals and the last full stop, and is never changed itself.
+    pub before: Option<Private<String>>,
+    pub after: Option<Private<String>>,
 }
 
 pub trait TextProcessor: Send + Sync {

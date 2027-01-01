@@ -17,6 +17,8 @@ export const commands = {
 	cancelDictation: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("cancel_dictation", undefined, options)),
 	undoCancel: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("undo_cancel", { id }, options)),
 	useOriginal: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("use_original", { id }, options)),
+	copyLast: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("copy_last", undefined, options)),
+	openBarMenu: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("open_bar_menu", undefined, options)),
 	history: (query: HistoryQuery, options?: InvokeOptions) => typedError<HistoryPage, Error>(__TAURI_INVOKE("history", { query }, options)),
 	dictation: (id: DictationId, options?: InvokeOptions) => typedError<Dictation, Error>(__TAURI_INVOKE("dictation", { id }, options)),
 	copyText: (id: DictationId, version: TextVersion, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("copy_text", { id, version }, options)),
@@ -41,6 +43,7 @@ export const commands = {
 	requestPermission: (capability: Capability, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("request_permission", { capability }, options)),
 	openPermissionSettings: (capability: Capability, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("open_permission_settings", { capability }, options)),
 	openScreen: (screen: Screen, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("open_screen", { screen }, options)),
+	reportProblem: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_problem", undefined, options)),
 	sentReports: (options?: InvokeOptions) => typedError<SentReport[], Error>(__TAURI_INVOKE("sent_reports", undefined, options)),
 	reportFault: (fault: ScreenFault, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_fault", { fault }, options)),
 };

@@ -161,6 +161,8 @@ export function createFake(options: FakeOptions = {}): Api {
   let startedAt = 0;
   /** Finished recordings that are not delivered yet. */
   let waiting: number[] = [];
+  /** Kept in memory only, for a retention of 0. */
+  let last: Dictation | undefined;
   let nextId = 10;
   const deleted = new Map<string, Dictation>();
   let rows: Dictation[] = nothing
@@ -268,6 +270,7 @@ export function createFake(options: FakeOptions = {}): Api {
       state = { kind: "copied", id, reason: scene };
       row.delivery = { kind: "copied_only", reason: scene };
     }
+    if (state.kind !== "failed") last = row;
     if (settings.retention_days > 0 || state.kind === "failed") rows = [row, ...rows];
     if (bar.kind !== "listening") show(state, state.kind === "typed" ? SHOW_DONE : SHOW_ACTION);
     emit({ kind: "history_changed" });
@@ -360,6 +363,13 @@ export function createFake(options: FakeOptions = {}): Api {
       setBar({ kind: "typed", id, can_use_original: false });
       return ok(null);
     },
+    copyLast() {
+      const row = [last, ...rows].find((r) => r?.cleaned || r?.original);
+      if (!row) return fail("not_found");
+      show({ kind: "copied", id: row.id, reason: "requested" });
+      return ok(null);
+    },
+    openBarMenu: () => ok(null),
     history({ search, before, limit }) {
       const wanted = search.toLowerCase();
       const found = rows.filter(
@@ -388,6 +398,7 @@ export function createFake(options: FakeOptions = {}): Api {
             }
           : row,
       );
+      last = rows.find((row) => row.id === id) ?? last;
       emit({ kind: "history_changed" });
       return ok(null);
     },
@@ -395,6 +406,7 @@ export function createFake(options: FakeOptions = {}): Api {
       const row = rows.find((r) => r.id === id);
       if (!row) return fail("not_found");
       deleted.set(id, row);
+      if (last?.id === id) last = undefined;
       rows = rows.filter((r) => r !== row);
       emit({ kind: "history_changed" });
       return ok(null);
@@ -409,6 +421,7 @@ export function createFake(options: FakeOptions = {}): Api {
     },
     deleteHistory() {
       rows = [];
+      last = undefined;
       deleted.clear();
       emit({ kind: "history_changed" });
       return ok(null);
@@ -531,6 +544,7 @@ export function createFake(options: FakeOptions = {}): Api {
       emit({ kind: "open", screen });
       return ok(null);
     },
+    reportProblem: () => ok(null),
     sentReports: () => ok([]),
     reportFault: () => ok(null),
   };

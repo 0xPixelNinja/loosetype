@@ -69,6 +69,8 @@ struct Inner {
     started: Mutex<Instant>,
     /// The turns of finished recordings that are not delivered yet.
     waiting: Mutex<Vec<(u64, LanguageTag)>>,
+    /// Kept in memory only, for a retention of 0.
+    last: Mutex<Option<Dictation>>,
 }
 
 impl FakeApp {
@@ -88,6 +90,7 @@ impl FakeApp {
             turn: AtomicU64::new(0),
             started: Mutex::new(Instant::now()),
             waiting: Mutex::default(),
+            last: Mutex::default(),
         }));
         if scene == Scene::FirstRun {
             return app;
@@ -112,6 +115,13 @@ impl FakeApp {
         settings.dictation_languages = vec![LanguageTag::parse("en").unwrap()];
         app.0.store.save_settings(&settings).unwrap();
         app
+    }
+}
+
+impl FakeApp {
+    /// The clipboard and the windows that this app works on.
+    pub fn desktop(&self) -> FakeDesktop {
+        self.0.desktop.clone()
     }
 }
 
@@ -197,6 +207,7 @@ impl Inner {
 
     fn add_history(&self) {
         let hour = 3_600_000;
+        // Oldest first, because ids sort by the time they were made.
         let rows = [
             (
                 200,
@@ -204,6 +215,7 @@ impl Inner {
                 "the trains to uh Gdańsk were late",
                 "The trains to Gdańsk were late.",
             ),
+            (50, "Notes", "", ""),
             (
                 30,
                 "Chat",
@@ -219,6 +231,11 @@ impl Inner {
                 app,
                 (original, cleaned),
             );
+            if original.is_empty() {
+                let code = ErrorCode::MicrophoneLost;
+                self.store.save_failure(&id, code).unwrap();
+                continue;
+            }
             self.store.save_delivery(&id, Delivery::Read).unwrap();
             let context = ContextResult::Text {
                 before: "Hi Priya Raman, ".into(),
@@ -227,10 +244,6 @@ impl Inner {
             };
             self.store.save_context(&id, &context).unwrap();
         }
-        let id = self.save(now() - 50 * hour, self.language(), "Notes", ("", ""));
-        self.store
-            .save_failure(&id, ErrorCode::MicrophoneLost)
-            .unwrap();
     }
 
     fn settings(&self) -> Settings {
@@ -277,6 +290,15 @@ impl Inner {
         }
     }
 
+    fn remember(&self, id: &DictationId) -> Result<()> {
+        *self.last.lock().unwrap() = Some(self.store.dictation(id)?);
+        Ok(())
+    }
+
+    fn forget(&self, id: &DictationId) {
+        self.last.lock().unwrap().take_if(|last| last.id == *id);
+    }
+
     fn finish(self: &Arc<Self>, turn: u64) {
         thread::sleep(Duration::from_millis(WORK_MS));
         let language = {
@@ -301,7 +323,10 @@ impl Inner {
         };
         match delivery {
             Delivery::Failed { code } => self.store.save_failure(&id, code).unwrap(),
-            _ => self.store.save_delivery(&id, delivery).unwrap(),
+            _ => {
+                self.remember(&id).unwrap();
+                self.store.save_delivery(&id, delivery).unwrap();
+            }
         }
         let can_use_original = self.settings().cleanup == Cleanup::Light;
         if !self.is_listening() {
@@ -449,11 +474,43 @@ impl AppService for FakeApp {
     }
 
     fn use_original(&self, id: DictationId) -> Result<()> {
-        self.0.store.dictation(&id)?;
+        let is_last = self
+            .0
+            .last
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|last| last.id == id);
+        if !is_last {
+            self.0.store.dictation(&id)?;
+        }
         self.0.set_bar(BarState::Typed {
             id,
             can_use_original: false,
         });
+        Ok(())
+    }
+
+    fn copy_last(&self) -> Result<()> {
+        let app = &self.0;
+        let text_of = |d: &Dictation| {
+            let text = d.cleaned.clone().or(d.original.clone());
+            text.filter(|text| !text.expose().is_empty())
+        };
+        let newest = app.last.lock().unwrap().clone().into_iter();
+        let history = app.store.history(&HistoryQuery::default())?.items;
+        let (id, text) = newest
+            .chain(history)
+            .find_map(|d| text_of(&d).map(|text| (d.id, text)))
+            .ok_or(ErrorCode::NotFound)?;
+        let reason = CopyReason::Requested;
+        let mode = DeliverMode::CopyOnly { reason };
+        app.desktop.deliver(&text, &app.desktop.snapshot(), mode);
+        app.show(BarState::Copied { id, reason });
+        Ok(())
+    }
+
+    fn open_bar_menu(&self) -> Result<()> {
         Ok(())
     }
 
@@ -473,6 +530,7 @@ impl AppService for FakeApp {
         let delivery = Delivery::CopiedOnly {
             reason: CopyReason::Requested,
         };
+        self.0.remember(&id)?;
         self.0.store.save_delivery(&id, delivery)?;
         self.0.emit(AppEvent::HistoryChanged);
         Ok(())
@@ -480,6 +538,7 @@ impl AppService for FakeApp {
 
     fn delete_dictation(&self, id: DictationId) -> Result<()> {
         self.0.store.delete(&id, now())?;
+        self.0.forget(&id);
         self.0.emit(AppEvent::HistoryChanged);
         Ok(())
     }
@@ -492,6 +551,7 @@ impl AppService for FakeApp {
 
     fn delete_history(&self) -> Result<()> {
         self.0.store.delete_all()?;
+        *self.0.last.lock().unwrap() = None;
         self.0.emit(AppEvent::HistoryChanged);
         Ok(())
     }
@@ -619,6 +679,10 @@ impl AppService for FakeApp {
 
     fn open_screen(&self, screen: Screen) -> Result<()> {
         self.0.emit(AppEvent::Open { screen });
+        Ok(())
+    }
+
+    fn report_problem(&self) -> Result<()> {
         Ok(())
     }
 

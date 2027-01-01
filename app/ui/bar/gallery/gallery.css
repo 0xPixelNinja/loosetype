@@ -10,6 +10,7 @@
   gap: 8px 20px;
   min-block-size: 64px;
   padding: 8px 20px;
+  isolation: isolate;
   background: #ecedf0;
 }
 

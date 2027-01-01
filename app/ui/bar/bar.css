@@ -25,8 +25,10 @@
   justify-content: right; /* physical: a place on the screen */
 }
 
+/* One stack for the line and `.talk`, so that the buttons of a line lie on top of it. */
 .host {
   position: relative;
+  isolation: isolate;
   flex: none;
 }
 
@@ -85,7 +87,6 @@
 /* The margin is the room for the white keyline. */
 .line {
   position: relative;
-  isolation: isolate;
   display: flex;
   align-items: stretch;
   block-size: 44px;

@@ -2,20 +2,16 @@ mod worker;
 
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use loosetype_contracts::{
-    AudioEvent, AudioSource, CaptureConfig, Device, ErrorCode, Receiver, Result, Sender, bounded,
-    unbounded,
+    AudioEvent, AudioSource, CaptureConfig, Device, Receiver, Result, Sender, unbounded,
 };
 
 use crate::handy::SystemMicrophones;
 use crate::microphones::Microphones;
 use crate::recording::Recording;
 use worker::{Command, Signal, Worker};
-
-/// How long `start` waits to report why a microphone cannot be opened.
-const START_WAIT: Duration = Duration::from_millis(150);
 
 type Clock = Box<dyn Fn() -> SystemTime + Send>;
 
@@ -63,21 +59,12 @@ impl AudioSource for MicrophoneSource {
     }
 
     fn start(&mut self, config: &CaptureConfig) -> Result<Receiver<AudioEvent>> {
-        if self.microphones.denied() {
-            return Err(ErrorCode::MicrophoneDenied.into());
-        }
         let (recording, events) = Recording::new(config.max_ms);
-        let (reply, opened) = bounded(1);
         self.current = Some(recording.clone());
         self.command(Command::Start {
             config: config.clone(),
             recording,
-            reply,
         });
-        // No answer yet means a slow driver; a later failure ends the events.
-        if let Ok(outcome) = opened.recv_timeout(START_WAIT) {
-            outcome?;
-        }
         Ok(events)
     }
 

@@ -3,7 +3,9 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use loosetype_contracts::limits::SAMPLE_RATE;
-use loosetype_contracts::{AudioEvent, DeviceId, EndReason, Private, Receiver, Sender, unbounded};
+use loosetype_contracts::{
+    AudioEvent, DeviceId, EndReason, ErrorCode, Private, Receiver, Sender, unbounded,
+};
 
 use crate::meter;
 use crate::microphones::Feed;
@@ -20,6 +22,8 @@ struct State {
     /// Events wait here until the microphone is confirmed to be the right one.
     held: Option<Vec<AudioEvent>>,
     limit: usize,
+    /// The key is up and the tail is over, so later audio is not part of this.
+    deaf: bool,
     audio: Audio,
 }
 
@@ -39,6 +43,7 @@ impl Recording {
             unread: receiver.clone(),
             held: Some(Vec::new()),
             limit: (u64::from(max_ms) * u64::from(SAMPLE_RATE) / 1000) as usize,
+            deaf: false,
             audio: Audio::default(),
         };
         (Self(Arc::new(Mutex::new(state))), receiver)
@@ -81,7 +86,27 @@ impl Recording {
         state.audio.samples >= state.limit
     }
 
+    /// Takes no more audio.
+    pub fn deafen(&self) {
+        self.state().deaf = true;
+    }
+
+    /// The microphone did not open.
+    pub fn fail(&self, code: ErrorCode) {
+        let mut state = self.state();
+        state.held = None;
+        state.send(AudioEvent::Failed { code });
+        state.events = None;
+    }
+
+    /// A device lost before it delivered anything counts as one that did not open.
     pub fn finish(&self, reason: EndReason, lost_ms: u32) {
+        if self.state().audio.samples == 0
+            && matches!(reason, EndReason::DeviceLost | EndReason::Stalled)
+        {
+            self.fail(ErrorCode::MicrophoneLost);
+            return;
+        }
         let mut state = self.state();
         state.release();
         if lost_ms > 0 {
@@ -124,7 +149,7 @@ impl State {
     fn push(&mut self, samples: &[f32]) {
         let room = self.limit - self.audio.samples;
         let samples = &samples[..samples.len().min(room)];
-        if self.events.is_none() || samples.is_empty() {
+        if self.deaf || self.events.is_none() || samples.is_empty() {
             return;
         }
         if self.audio.samples == 0

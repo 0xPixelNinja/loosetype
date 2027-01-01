@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use loosetype_contracts::{CaptureConfig, DeviceId, EndReason, Error, Receiver, Result, Sender};
+use loosetype_contracts::{
+    CaptureConfig, DeviceId, EndReason, Error, ErrorCode, Receiver, Result, Sender,
+};
 
 use super::Clock;
 use crate::microphones::{Failure, Microphone, Microphones};
@@ -14,12 +16,14 @@ use crate::recording::Recording;
 const TICK: Duration = Duration::from_millis(10);
 /// A wait that overruns by this much means the computer slept.
 const SLEEP_GAP: Duration = Duration::from_secs(4);
+/// How long after the tail a microphone that is still opening is waited for. The
+/// recorder gives up after 10 s, and its reason is the better one.
+const OPEN_PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 12 });
 
 pub enum Command {
     Start {
         config: CaptureConfig,
         recording: Recording,
-        reply: Sender<Result<()>>,
     },
     Stop,
     Abort,
@@ -50,7 +54,6 @@ struct Active {
     stop_at: Option<Instant>,
     /// `None` while it is still being opened.
     open: Option<Open>,
-    reply: Sender<Result<()>>,
 }
 
 struct Warm {
@@ -97,11 +100,9 @@ impl Worker {
                 self.close_warm();
             }
             match signal {
-                Some(Signal::Command(Command::Start {
-                    config,
-                    recording,
-                    reply,
-                })) => self.start(config, recording, reply),
+                Some(Signal::Command(Command::Start { config, recording })) => {
+                    self.start(config, recording);
+                }
                 Some(Signal::Command(Command::Stop)) => self.stop(),
                 Some(Signal::Command(Command::Abort)) => self.abort(),
                 Some(Signal::Command(Command::Quit)) => return,
@@ -116,7 +117,7 @@ impl Worker {
         }
     }
 
-    fn start(&mut self, config: CaptureConfig, recording: Recording, reply: Sender<Result<()>>) {
+    fn start(&mut self, config: CaptureConfig, recording: Recording) {
         self.end(EndReason::Stopped);
         self.number += 1;
         let number = self.number;
@@ -128,7 +129,6 @@ impl Worker {
             keep_warm,
             stop_at: None,
             open: None,
-            reply,
         });
         let warm = self.warm.take().map(|w| w.open);
         let microphones = Arc::clone(&self.microphones);
@@ -172,14 +172,11 @@ impl Worker {
             return;
         };
         match result {
-            Ok(open) => {
-                active.open = Some(open);
-                let _ = active.reply.send(Ok(()));
-            }
+            Ok(open) => active.open = Some(open),
             Err(error) => {
                 tracing::warn!(code = %error.code, "the microphone did not open");
-                let _ = active.reply.send(Err(error));
-                self.end(EndReason::DeviceLost);
+                active.recording.fail(error.code);
+                self.active = None;
             }
         }
     }
@@ -187,7 +184,8 @@ impl Worker {
     /// Ends what has run its course.
     fn watch(&mut self) {
         let now = Instant::now();
-        if let Some(active) = &self.active {
+        self.await_open(now);
+        if let Some(active) = self.active.as_ref().filter(|a| a.open.is_some()) {
             let failure = active.open.as_ref().and_then(|o| o.microphone.failure());
             let reason = match failure {
                 Some(Failure::Lost) => Some(EndReason::DeviceLost),
@@ -208,6 +206,22 @@ impl Worker {
             .is_some_and(|w| w.until <= now || w.open.microphone.failure().is_some())
         {
             self.close_warm();
+        }
+    }
+
+    /// A key released while the microphone is still opening waits for the outcome,
+    /// so that a failure is still reported.
+    fn await_open(&mut self, now: Instant) {
+        let Some(active) = self.active.as_ref().filter(|a| a.open.is_none()) else {
+            return;
+        };
+        let Some(stop_at) = active.stop_at.filter(|at| *at <= now) else {
+            return;
+        };
+        active.recording.deafen();
+        if now >= stop_at + OPEN_PATIENCE {
+            active.recording.fail(ErrorCode::MicrophoneBusy);
+            self.active = None;
         }
     }
 
@@ -256,6 +270,9 @@ fn prepare(
     chosen: Option<&DeviceId>,
     recording: &Recording,
 ) -> Result<Open> {
+    if microphones.denied() {
+        return Err(ErrorCode::MicrophoneDenied.into());
+    }
     let find = || {
         let devices = microphones.list()?;
         let device = pick(&devices, chosen, || microphones.lid_closed())?;

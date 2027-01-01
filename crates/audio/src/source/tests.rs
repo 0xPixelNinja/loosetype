@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use loosetype_contracts::{DeviceId, EndReason, Error, Private};
+use loosetype_contracts::{DeviceId, EndReason, Error, ErrorCode, Private};
 use loosetype_testkit::samples::{silence, speech_like};
 use loosetype_testkit::{LogCapture, MARKER, assert_unmarked};
 
@@ -164,6 +164,10 @@ fn ended(reason: EndReason, heard_speech: bool) -> AudioEvent {
     }
 }
 
+fn failed(code: ErrorCode) -> AudioEvent {
+    AudioEvent::Failed { code }
+}
+
 fn started(device: &str) -> AudioEvent {
     AudioEvent::Started {
         device: device.into(),
@@ -233,7 +237,7 @@ fn a_slow_driver_never_blocks_the_caller() {
     let driver = fake.1.lock().unwrap();
     let before = Instant::now();
     let events = source.start(&config()).unwrap();
-    assert!(before.elapsed() < Duration::from_millis(400));
+    assert!(before.elapsed() < Duration::from_millis(100));
     assert!(events.try_recv().is_err(), "nothing was heard yet");
     drop(driver);
     fake.speak(&speech_like(200));
@@ -243,21 +247,53 @@ fn a_slow_driver_never_blocks_the_caller() {
     assert_eq!(audio(&events).len(), 3200);
 }
 
+/// Long enough for the tail of `config` to pass.
+fn after_the_tail() {
+    thread::sleep(Duration::from_millis(150));
+}
+
 #[test]
-fn a_key_released_before_the_microphone_opens_ends_and_keeps_it_warm() {
+fn a_key_released_before_the_microphone_opens_ends_when_it_has() {
     let fake = Fake::new();
+    fake.set(|s| s.buffered = speech_like(100));
     let mut source = fake.source();
     let driver = fake.1.lock().unwrap();
     let events = source.start(&config()).unwrap();
     source.stop();
-    assert_eq!(all(&events), [ended(EndReason::Stopped, false)]);
+    after_the_tail();
+    assert!(events.try_recv().is_err(), "the outcome is not known yet");
     drop(driver);
-    wait_until(|| fake.opened().len() == 1);
+    // What the microphone heard after the tail is not part of the dictation.
+    assert_eq!(all(&events), [ended(EndReason::Stopped, false)]);
     thread::sleep(Duration::from_millis(50));
 
     let _events = source.start(&config()).unwrap();
+    thread::sleep(Duration::from_millis(50));
     assert_eq!(fake.opened().len(), 1);
     assert_eq!(fake.closed(), 0);
+}
+
+#[test]
+fn a_tap_before_a_slow_failure_still_reports_it() {
+    let fake = Fake::new();
+    fake.set(|s| s.open_error = Some(ErrorCode::MicrophoneDenied));
+    let mut source = fake.source();
+    let driver = fake.1.lock().unwrap();
+    let events = source.start(&config()).unwrap();
+    source.stop();
+    after_the_tail();
+    drop(driver);
+    assert_eq!(all(&events), [failed(ErrorCode::MicrophoneDenied)]);
+}
+
+#[test]
+fn a_driver_that_never_answers_is_reported_after_the_key_is_up() {
+    let fake = Fake::new();
+    let mut source = fake.source();
+    let _driver = fake.1.lock().unwrap();
+    let events = source.start(&config()).unwrap();
+    source.stop();
+    assert_eq!(all(&events), [failed(ErrorCode::MicrophoneBusy)]);
 }
 
 #[test]
@@ -318,7 +354,7 @@ fn the_microphone_closes_after_the_warm_period() {
     assert_eq!(fake.closed(), 0);
     wait_until(|| fake.closed() == 1);
     let _events = source.start(&config).unwrap();
-    assert_eq!(fake.opened().len(), 2);
+    wait_until(|| fake.opened().len() == 2);
 }
 
 #[test]
@@ -352,8 +388,9 @@ fn a_bluetooth_microphone_is_never_kept_open() {
     let driver = fake.1.lock().unwrap();
     let events = source.start(&config()).unwrap();
     source.stop();
-    all(&events);
+    after_the_tail();
     drop(driver);
+    all(&events);
     wait_until(|| fake.closed() == 2);
 }
 
@@ -369,7 +406,7 @@ fn a_closed_lid_keeps_the_bluetooth_default() {
     });
     let mut source = fake.source();
     let _events = source.start(&config()).unwrap();
-    assert_eq!(fake.opened(), ["headset"]);
+    wait_until(|| fake.opened() == ["headset"]);
 }
 
 #[test]
@@ -408,14 +445,14 @@ fn a_bluetooth_default_gives_way_to_the_built_in_microphone() {
     });
     let mut source = fake.source();
     let _events = source.start(&config()).unwrap();
-    assert_eq!(fake.opened(), ["laptop"]);
+    wait_until(|| fake.opened() == ["laptop"]);
 
     let chosen = CaptureConfig {
         device: Some("headset".into()),
         ..config()
     };
     let _events = source.start(&chosen).unwrap();
-    assert_eq!(fake.opened(), ["laptop", "headset"]);
+    wait_until(|| fake.opened() == ["laptop", "headset"]);
 }
 
 #[test]
@@ -426,10 +463,8 @@ fn a_chosen_microphone_that_is_gone_is_not_replaced() {
         device: Some("usb".into()),
         ..config()
     };
-    assert_eq!(
-        source.start(&chosen).unwrap_err().code,
-        ErrorCode::MicrophoneMissing
-    );
+    let events = source.start(&chosen).unwrap();
+    assert_eq!(all(&events), [failed(ErrorCode::MicrophoneMissing)]);
     assert!(fake.opened().is_empty());
 }
 
@@ -438,33 +473,44 @@ fn reports_why_the_microphone_cannot_be_used_without_naming_it() {
     let logs = LogCapture::start();
     let fake = Fake::new();
     let mut source = fake.source();
-    let refused = |source: &mut MicrophoneSource| {
-        let error = source.start(&config()).unwrap_err();
-        assert_unmarked(format!("{error} {error:?}").as_bytes());
-        error.code
+    let mut refused = |code| {
+        let events = source.start(&config()).unwrap();
+        assert_eq!(all(&events), [failed(code)]);
     };
 
     fake.set(|s| s.denied = true);
-    assert_eq!(refused(&mut source), ErrorCode::MicrophoneDenied);
+    refused(ErrorCode::MicrophoneDenied);
     fake.set(|s| s.denied = false);
     for code in [ErrorCode::MicrophoneBusy, ErrorCode::MicrophoneDenied] {
         fake.set(|s| s.open_error = Some(code));
-        assert_eq!(refused(&mut source), code);
+        refused(code);
     }
     fake.set(|s| s.devices.clear());
-    assert_eq!(refused(&mut source), ErrorCode::MicrophoneMissing);
+    refused(ErrorCode::MicrophoneMissing);
     assert_unmarked(&logs.bytes());
 }
 
 #[test]
-fn a_late_failure_to_open_ends_the_events() {
+fn a_slow_failure_to_open_arrives_as_an_event() {
     let fake = Fake::new();
     fake.set(|s| s.open_error = Some(ErrorCode::MicrophoneBusy));
     let mut source = fake.source();
     let driver = fake.1.lock().unwrap();
     let events = source.start(&config()).unwrap();
     drop(driver);
-    assert_eq!(all(&events), [ended(EndReason::DeviceLost, false)]);
+    assert_eq!(all(&events), [failed(ErrorCode::MicrophoneBusy)]);
+}
+
+#[test]
+fn a_device_that_never_delivers_is_a_failure_to_open() {
+    for failure in [Failure::Lost, Failure::Stalled] {
+        let fake = Fake::new();
+        let mut source = fake.source();
+        let events = source.start(&config()).unwrap();
+        wait_until(|| fake.0.lock().unwrap().feed.is_some());
+        fake.set(|s| s.failure = Some(failure));
+        assert_eq!(all(&events), [failed(ErrorCode::MicrophoneLost)]);
+    }
 }
 
 #[test]

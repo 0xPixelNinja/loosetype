@@ -14,6 +14,12 @@
   padding-block: 13px;
 }
 
+/* A pointer leaves no focus ring, so the row itself shows where it led. */
+.k-setting[data-wanted]:focus-within {
+  background: var(--tint2);
+  box-shadow: 0 0 0 8px var(--tint2);
+}
+
 .k-setting-text {
   flex: 1 1 300px;
 }

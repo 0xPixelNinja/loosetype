@@ -30,6 +30,7 @@ import {
   showMessage,
   TextField,
   useShortcutName,
+  WantedRow,
 } from ".";
 import { Gallery } from "./gallery/gallery";
 
@@ -283,11 +284,11 @@ test("a question starts on the safe answer and gives the focus back", async () =
   await userEvent.click(screen.getByRole("button", { name: "Delete all" }));
   const dialog = screen.getByRole("alertdialog", { name: "Delete every dictation?" });
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
-  await userEvent.keyboard("{Escape}");
   const back = document.querySelector(".k-dialog-back");
   if (back) await userEvent.click(back);
   expect(screen.getByRole("alertdialog")).toBe(dialog);
-  await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Cancel"));
+  await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(confirm).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Delete all"));
@@ -366,6 +367,27 @@ test("a menu is used with the keyboard and a question after it gives the focus b
   await userEvent.keyboard("{Enter}");
   expect(remove).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(document.activeElement).toBe(more));
+});
+
+test("the wanted row takes the focus until it is left", async () => {
+  const leave = vi.fn();
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  show(
+    <WantedRow value={{ name: "microphone", onLeave: leave }}>
+      <SettingRow name="shortcut" title="Shortcut">
+        <Button>Change</Button>
+      </SettingRow>
+      <SettingRow name="microphone" title="Microphone">
+        <Button>Choose</Button>
+      </SettingRow>
+    </WantedRow>,
+  );
+  expect(document.activeElement?.textContent).toBe("Choose");
+  expect(scroll).toHaveBeenCalledOnce();
+  expect(leave).not.toHaveBeenCalled();
+  await userEvent.tab({ shift: true });
+  expect(leave).toHaveBeenCalledOnce();
 });
 
 test("a popover opens next to its button and Escape closes it", async () => {

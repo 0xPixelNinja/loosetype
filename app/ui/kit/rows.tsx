@@ -1,20 +1,25 @@
 import "./rows.css";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useRef } from "react";
 import { Icon } from "./icon";
 import { RowLabel } from "./row-label";
+import { useWanted } from "./wanted-row";
 
 export type SettingRowProps = {
+  /** Lets `WantedRow` lead here. */
+  name?: string;
   title: ReactNode;
   description?: ReactNode;
   /** One control. It is named by the row. */
   children: ReactNode;
 };
 
-export function SettingRow({ title, description, children }: SettingRowProps) {
+export function SettingRow({ name, title, description, children }: SettingRowProps) {
   const id = useId();
+  const row = useRef<HTMLDivElement>(null);
+  const isWanted = useWanted(row, name);
   const more = description ? { "aria-describedby": `${id}-more` } : {};
   return (
-    <div className="k-setting">
+    <div ref={row} className="k-setting" data-wanted={isWanted || undefined}>
       <div className="k-setting-text">
         <b id={id}>{title}</b>
         {description && (

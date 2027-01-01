@@ -62,3 +62,4 @@ export { type Step, Steps, type StepsProps } from "./steps";
 export { Switch, type SwitchProps } from "./switch";
 export { Table, type TableColumn, type TableProps } from "./table";
 export { Tooltip, type TooltipProps } from "./tooltip";
+export { WantedRow } from "./wanted-row";

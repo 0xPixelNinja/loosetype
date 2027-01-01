@@ -1,0 +1,18 @@
+.bar-gallery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.bar-gallery > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  min-block-size: 64px;
+  padding: 8px 20px;
+  background: #ecedf0;
+}
+
+.bar-gallery > div:nth-child(even) {
+  background: #17181c;
+}

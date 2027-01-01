@@ -24,5 +24,17 @@
   "password_field": "Pausiert im Passwortfeld",
   "password_field_help": "Hier wird nichts gelesen oder aufgenommen",
   "failed": "Nicht geschrieben",
-  "failed_help": "Ihre Aufnahme ist im Verlauf gespeichert"
+  "failed_help": "Ihre Aufnahme ist im Verlauf gespeichert",
+  "failed_nothing": "Nichts wurde aufgenommen",
+  "no_speech": "Keine Sprache gehört",
+  "no_speech_help": "Bitte etwas lauter wiederholen",
+  "open_history": "Öffnen",
+  "switch_language": "Zu {{language}} wechseln",
+  "no_sound": "Kein Ton",
+  "time_almost_up": "Noch eine Minute",
+  "let_go_short": "Loslassen zum Schreiben",
+  "cancelled": "Abgebrochen",
+  "undo": "Rückgängig",
+  "busy": "Moment",
+  "busy_help": "Frühere Diktate kommen zuerst"
 }

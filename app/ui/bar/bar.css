@@ -1,16 +1,346 @@
 .bar-window body {
   background: none;
   overflow: hidden;
+  user-select: none;
 }
 
-.bar {
-  display: inline-flex;
-  align-items: center;
-  min-inline-size: 48px;
+/* The window has the size of the bar. While it grows or shrinks, the bar stays at its edge. */
+.stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.stage[data-spot^="top"] {
+  align-items: flex-start;
+}
+
+.stage[data-spot$="left"] {
+  justify-content: left; /* physical: a place on the screen */
+}
+
+.stage[data-spot$="right"] {
+  justify-content: right; /* physical: a place on the screen */
+}
+
+.host {
+  position: relative;
+  flex: none;
+}
+
+.host.hidden {
+  visibility: hidden;
+}
+
+/* Covers the whole bar, under the button that some lines have. */
+.talk {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  touch-action: none;
+}
+
+.talk:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--white);
+}
+
+.idle {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
   block-size: 32px;
-  padding-inline: 14px;
+}
+
+.idle svg {
+  inline-size: 15px;
+  block-size: 15px;
+  overflow: visible;
+  transform: rotate(-16deg);
+  transition: transform 0.12s var(--set);
+}
+
+.idle path {
+  fill: var(--blue);
+  stroke: var(--white);
+  stroke-width: 3;
+  paint-order: stroke;
+}
+
+.talk:hover + .idle svg {
+  transform: none;
+}
+
+.pulled .talk {
+  cursor: grabbing;
+}
+
+.pulled .talk + .idle svg {
+  transform: rotate(calc(-16deg + var(--tilt))) scale(1.5);
+}
+
+/* The margin is the room for the white keyline. */
+.line {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: stretch;
+  block-size: 44px;
+  margin: 2px;
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+:lang(ar) .line {
+  line-height: 1.45;
+}
+
+.line.green,
+.line.white {
+  color: var(--over);
+}
+
+.layer {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+
+.layer.key {
+  inset: -2px;
+  background: var(--white);
+}
+
+.layer.ink {
+  background: var(--blue);
+}
+
+.line.green .ink {
+  background: var(--green);
+}
+
+.line.white .ink {
+  background: var(--over);
+}
+
+.layer.blank {
+  display: none;
+  inset: 2px;
+  background: var(--white);
+}
+
+.line.white .blank {
+  display: block;
+}
+
+.push {
+  position: absolute;
+  inset: 0;
+  background: var(--blue);
+  transform-origin: 100%;
+  scale: 0 1;
+}
+
+[dir="rtl"] .push {
+  transform-origin: 0;
+}
+
+.ghost {
+  position: absolute;
+  left: 0; /* physical: its place is measured from there */
+  pointer-events: none;
+}
+
+.mark {
+  flex: none;
+  overflow: visible;
+}
+
+.mark .green {
+  fill: var(--green);
+}
+
+.mark .blue {
+  fill: var(--blue);
+}
+
+.mark .white {
+  fill: var(--white);
+}
+
+.mark .over {
+  fill: var(--over);
+}
+
+.mark .slot {
+  fill: none;
+  stroke: var(--over);
+  stroke-width: 2;
+}
+
+.mark .gone {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.mark .gap {
+  stroke-dasharray: 4 3;
+}
+
+.mark .piece {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mark text {
+  font-family: var(--display);
+  font-variation-settings: "wght" 560;
+}
+
+.mark .level {
+  font-variation-settings: "wght" var(--w, 560);
+  transition: font-variation-settings 0.07s linear;
+}
+
+.say {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: var(--say-padding, 14px 18px);
+}
+
+.say b {
+  font-weight: 700;
+}
+
+.say small {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.paste {
+  align-self: center;
+  margin-inline-end: 12px;
+  padding: 6px 8px;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  font: 700 13px / 1 var(--text);
+}
+
+.do {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  min-block-size: var(--do-height, 28px);
+  margin-inline-end: var(--do-end, 10px);
+  padding: var(--do-padding, 5px 12px);
+  background: var(--white);
+  color: var(--over);
+  font-weight: 700;
+}
+
+.do:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.do:active {
+  transform: translateY(1px);
+}
+
+.do:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -4px;
+}
+
+.white > .do {
   background: var(--blue);
   color: var(--white);
-  font-weight: 600;
-  white-space: nowrap;
+}
+
+.white > .do:focus-visible {
+  outline-color: var(--white);
+}
+
+/* A larger place to press. */
+.do::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.fill {
+  display: flex;
+  min-inline-size: 240px;
+  padding-inline-start: 8px;
+}
+
+.filled {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding-inline-start: 8px;
+  background: var(--blue);
+  color: var(--white);
+  clip-path: inset(0 calc(100% - var(--done)) 0 0);
+}
+
+[dir="rtl"] .filled {
+  clip-path: inset(0 0 0 calc(100% - var(--done)));
+}
+
+.line.small {
+  --do-height: 22px;
+  --do-end: 6px;
+  --do-padding: 1px 8px;
+  --say-padding: 10px 13px;
+  block-size: 32px;
+  font-size: 13.5px;
+}
+
+.line.small.green {
+  --say-padding: 10px 10px;
+}
+
+.small .mark {
+  inline-size: auto;
+  block-size: 32px;
+}
+
+.next {
+  position: relative;
+  z-index: 2;
+  margin-inline: 8px -5px;
+}
+
+.next .mark {
+  display: block;
+  transform: rotate(-10deg);
+  transition: transform 0.16s var(--set);
+}
+
+.next:hover .mark {
+  transform: none;
+}
+
+.next text {
+  fill: var(--white);
+}
+
+.next-slot {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 1.6;
+}
+
+.next:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
 }

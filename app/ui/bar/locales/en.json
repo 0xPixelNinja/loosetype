@@ -24,5 +24,17 @@
   "password_field": "Paused in a password field",
   "password_field_help": "Nothing is read or recorded here",
   "failed": "Not typed",
-  "failed_help": "Your recording is saved in History"
+  "failed_help": "Your recording is saved in History",
+  "failed_nothing": "Nothing was recorded",
+  "no_speech": "No speech heard",
+  "no_speech_help": "Try again, a little louder",
+  "open_history": "Open",
+  "switch_language": "Switch to {{language}}",
+  "no_sound": "No sound",
+  "time_almost_up": "One minute left",
+  "let_go_short": "Let go to type",
+  "cancelled": "Cancelled",
+  "undo": "Undo",
+  "busy": "One moment",
+  "busy_help": "Earlier dictations come first"
 }

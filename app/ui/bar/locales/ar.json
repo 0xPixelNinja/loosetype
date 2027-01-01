@@ -24,5 +24,17 @@
   "password_field": "متوقف في حقل كلمة مرور",
   "password_field_help": "لا شيء يُقرأ أو يُسجَّل هنا",
   "failed": "لم يُكتب",
-  "failed_help": "تسجيلك محفوظ في السجل"
+  "failed_help": "تسجيلك محفوظ في السجل",
+  "failed_nothing": "لم يُسجَّل شيء",
+  "no_speech": "لم يُسمع كلام",
+  "no_speech_help": "حاول مجددًا بصوت أعلى قليلًا",
+  "open_history": "فتح",
+  "switch_language": "التبديل إلى {{language}}",
+  "no_sound": "لا صوت",
+  "time_almost_up": "بقيت دقيقة واحدة",
+  "let_go_short": "أفلت المفتاح للكتابة",
+  "cancelled": "أُلغي",
+  "undo": "تراجع",
+  "busy": "لحظة",
+  "busy_help": "الإملاءات السابقة أولًا"
 }

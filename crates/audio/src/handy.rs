@@ -10,14 +10,18 @@ use handy_recorder::{
 };
 use loosetype_contracts::{Device, DeviceId, Error, ErrorCode, Private, Result};
 
-use crate::meter;
 use crate::microphones::{Failure, Feed, Microphone, Microphones};
+use crate::{lid, meter};
 
 pub struct SystemMicrophones;
 
 impl Microphones for SystemMicrophones {
     fn denied(&self) -> bool {
         permission_status() == Permission::Denied
+    }
+
+    fn lid_closed(&self) -> bool {
+        lid::closed()
     }
 
     fn list(&self) -> Result<Vec<Device>> {

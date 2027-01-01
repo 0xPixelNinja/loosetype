@@ -17,6 +17,7 @@ struct Fake(Arc<Mutex<System>>, Arc<Mutex<()>>);
 struct System {
     devices: Vec<Device>,
     denied: bool,
+    lid_closed: bool,
     open_error: Option<ErrorCode>,
     feed: Option<Feed>,
     failure: Option<Failure>,
@@ -32,6 +33,10 @@ struct FakeMic(Fake);
 impl Microphones for Fake {
     fn denied(&self) -> bool {
         self.0.lock().unwrap().denied
+    }
+
+    fn lid_closed(&self) -> bool {
+        self.0.lock().unwrap().lid_closed
     }
 
     fn list(&self) -> Result<Vec<Device>> {
@@ -314,6 +319,57 @@ fn the_microphone_closes_after_the_warm_period() {
     wait_until(|| fake.closed() == 1);
     let _events = source.start(&config).unwrap();
     assert_eq!(fake.opened().len(), 2);
+}
+
+#[test]
+fn with_no_warm_time_the_microphone_closes_after_the_tail() {
+    let fake = Fake::new();
+    let mut source = fake.source();
+    let config = CaptureConfig {
+        keep_warm_ms: 0,
+        ..config()
+    };
+    let events = source.start(&config).unwrap();
+    fake.speak(&silence(100));
+    source.stop();
+    assert_eq!(fake.closed(), 0, "the tail is still being recorded");
+    all(&events);
+    wait_until(|| fake.closed() == 1);
+}
+
+#[test]
+fn a_bluetooth_microphone_is_never_kept_open() {
+    let fake = Fake::new();
+    fake.set(|s| s.devices = vec![device("headset", true, true, false)]);
+    let mut source = fake.source();
+    let events = source.start(&config()).unwrap();
+    fake.speak(&silence(100));
+    source.stop();
+    all(&events);
+    wait_until(|| fake.closed() == 1);
+
+    // Nor one that only opened after the key was up.
+    let driver = fake.1.lock().unwrap();
+    let events = source.start(&config()).unwrap();
+    source.stop();
+    all(&events);
+    drop(driver);
+    wait_until(|| fake.closed() == 2);
+}
+
+#[test]
+fn a_closed_lid_keeps_the_bluetooth_default() {
+    let fake = Fake::new();
+    fake.set(|s| {
+        s.lid_closed = true;
+        s.devices = vec![
+            device("headset", true, true, false),
+            device("laptop", false, false, true),
+        ];
+    });
+    let mut source = fake.source();
+    let _events = source.start(&config()).unwrap();
+    assert_eq!(fake.opened(), ["headset"]);
 }
 
 #[test]

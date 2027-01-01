@@ -3,8 +3,10 @@
 mod codec;
 mod flac;
 mod handy;
+mod lid;
 mod meter;
 mod microphones;
+mod pick;
 mod recording;
 mod source;
 mod speech;

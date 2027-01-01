@@ -4,10 +4,11 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use loosetype_contracts::{CaptureConfig, DeviceId, EndReason, Receiver, Result, Sender};
+use loosetype_contracts::{CaptureConfig, DeviceId, EndReason, Error, Receiver, Result, Sender};
 
 use super::Clock;
-use crate::microphones::{Failure, Microphone, Microphones, pick};
+use crate::microphones::{Failure, Microphone, Microphones};
+use crate::pick::pick;
 use crate::recording::Recording;
 
 const TICK: Duration = Duration::from_millis(10);
@@ -37,6 +38,7 @@ pub enum Signal {
 
 pub struct Open {
     id: DeviceId,
+    bluetooth: bool,
     microphone: Box<dyn Microphone>,
 }
 
@@ -226,8 +228,13 @@ impl Worker {
         }
     }
 
+    /// A Bluetooth microphone is never kept: while open it lowers the headset's sound.
     fn keep(&mut self, open: Open, keep_warm: Duration) {
         self.close_warm();
+        if open.bluetooth || keep_warm.is_zero() {
+            close(open);
+            return;
+        }
         self.warm = Some(Warm {
             open,
             until: Instant::now() + keep_warm,
@@ -249,14 +256,19 @@ fn prepare(
     chosen: Option<&DeviceId>,
     recording: &Recording,
 ) -> Result<Open> {
+    let find = || {
+        let devices = microphones.list()?;
+        let device = pick(&devices, chosen, || microphones.lid_closed())?;
+        Ok::<_, Error>((device.id.clone(), device.is_bluetooth))
+    };
     let mut wanted = None;
     if let Some(open) = warm {
         recording.listen_to(open.id.clone());
         if open.microphone.start(recording.feed()).is_ok() {
             if chosen != Some(&open.id) {
-                wanted = Some(pick(&microphones.list()?, chosen)?);
+                wanted = Some(find()?);
             }
-            if wanted.as_ref().is_none_or(|id| *id == open.id) {
+            if wanted.as_ref().is_none_or(|(id, _)| *id == open.id) {
                 recording.confirm();
                 return Ok(open);
             }
@@ -264,15 +276,25 @@ fn prepare(
         }
         close(open);
     }
-    let id = match wanted {
-        Some(id) => id,
-        None => pick(&microphones.list()?, chosen)?,
+    let began = Instant::now();
+    let (id, bluetooth) = match wanted {
+        Some(found) => found,
+        None => find()?,
     };
     let microphone = microphones.open(&id)?;
     recording.listen_to(id.clone());
     recording.confirm();
     microphone.start(recording.feed())?;
-    Ok(Open { id, microphone })
+    tracing::info!(
+        ms = began.elapsed().as_millis() as u64,
+        bluetooth,
+        "microphone opened"
+    );
+    Ok(Open {
+        id,
+        bluetooth,
+        microphone,
+    })
 }
 
 /// Closing can hang in a driver, so nothing waits for it.

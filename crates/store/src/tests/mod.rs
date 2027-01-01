@@ -3,6 +3,7 @@
 mod crash;
 mod erasing;
 mod faults;
+mod salvage;
 mod search;
 mod set_aside;
 mod spool;

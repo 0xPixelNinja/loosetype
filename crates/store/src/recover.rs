@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -13,8 +14,8 @@ use crate::dictations::{extension, safe_name};
 use crate::files;
 
 const SET_ASIDE: &str = "loosetype-damaged-";
-/// Present from `set_aside` until the fresh database lists the recordings. Without it a recording
-/// that has no row is one that was erased.
+/// Present from `set_aside` until the fresh database has taken over, and names the copy. Without
+/// it a recording that has no row is one that was erased.
 const ADOPT: &str = "loosetype.adopt";
 /// A copy goes after the user's retention, and after this long at the latest.
 const MAX_SET_ASIDE_DAYS: u16 = 30;
@@ -29,18 +30,30 @@ pub(crate) fn set_aside(dir: &Path) -> Result<PathBuf> {
     let target = free_name(dir)?;
     // First, so that a crash half way through cannot get the recordings erased.
     let marker = dir.join(ADOPT);
-    let marked_before = marker.try_exists().map_err(files::error)?;
-    drop(files::private_file(&marker)?);
-    files::sync_dir(dir)?;
+    let earlier = marked_copy(dir)?;
+    // A copy that nothing was taken from yet knows more than the database that followed it.
+    if !earlier.as_ref().is_some_and(|copy| copy.exists()) {
+        let name = target.file_name().ok_or(ErrorCode::Internal)?;
+        files::write_whole(&marker, name.as_encoded_bytes())?;
+    }
     if let Err(failed) = move_database(&database, &target) {
         // Nothing was moved, so this is an ordinary folder again.
-        if !marked_before {
+        if earlier.is_none() {
             files::remove(&marker)?;
         }
         return Err(failed);
     }
     files::sync_dir(dir)?;
     Ok(target)
+}
+
+/// The copy that the marker names, if there is a marker.
+fn marked_copy(dir: &Path) -> Result<Option<PathBuf>> {
+    match fs::read_to_string(dir.join(ADOPT)) {
+        Ok(name) => Ok(Some(dir.join(name))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(files::error(e)),
+    }
 }
 
 /// All of the files or none: another program can hold one of them open.
@@ -129,6 +142,10 @@ impl Db {
                 |row| row.get(0),
             )
             .map_err(sql)
+    }
+
+    pub fn copy_to_take_over(&self) -> Result<Option<PathBuf>> {
+        marked_copy(&self.dir)
     }
 
     pub fn adopt_after_set_aside(&mut self) -> Result<()> {

@@ -4,6 +4,7 @@ mod crash;
 mod erasing;
 mod faults;
 mod search;
+mod set_aside;
 
 use std::fs;
 use std::path::Path;

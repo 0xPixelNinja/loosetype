@@ -166,7 +166,7 @@ impl Db {
         self.recordings.remove_all(names.difference(&used))
     }
 
-    fn audio_files(&self) -> Result<Vec<(String, String)>> {
+    pub fn audio_files(&self) -> Result<Vec<(String, String)>> {
         let mut statement = self
             .conn
             .prepare("SELECT dictation_id, file FROM audio")
@@ -368,6 +368,7 @@ impl Db {
 
     pub fn delete_all(&self) -> Result<()> {
         self.remove_backups()?;
+        self.remove_set_aside()?;
         self.conn
             .execute("DELETE FROM dictation", [])
             .map_err(sql)?;
@@ -498,7 +499,7 @@ fn state_name(state: DictationState) -> &'static str {
     }
 }
 
-fn extension(codec: Codec) -> &'static str {
+pub(crate) fn extension(codec: Codec) -> &'static str {
     match codec {
         Codec::Flac => "flac",
         Codec::Wav => "wav",

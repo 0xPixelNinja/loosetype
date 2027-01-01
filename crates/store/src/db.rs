@@ -21,7 +21,7 @@ pub(crate) struct Db {
     pub conn: Connection,
     pub recordings: Recordings,
     pub audio_limit: u64,
-    dir: PathBuf,
+    pub dir: PathBuf,
     /// Held as long as the store is open: repairing assumes nobody else is writing.
     _lock: File,
 }
@@ -29,11 +29,7 @@ pub(crate) struct Db {
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
         files::private_dir(dir)?;
-        let lock = files::private_file(&dir.join(LOCK))?;
-        lock.try_lock().map_err(|e| match e {
-            TryLockError::WouldBlock => Error::new(ErrorCode::Busy),
-            TryLockError::Error(e) => files::error(e),
-        })?;
+        let lock = lock(dir)?;
 
         let path = dir.join(DATABASE);
         // SQLite gives its journal files the permissions of the database.
@@ -50,6 +46,7 @@ impl Db {
             dir: dir.to_owned(),
             _lock: lock,
         };
+        db.adopt_after_set_aside()?;
         db.repair()?;
         // Finishes a clean-up that a crash may have cut short.
         db.checkpoint()?;
@@ -73,6 +70,16 @@ impl Db {
         files::remove(&self.dir.join(BACKUP_PART))?;
         files::remove(&self.dir.join(BACKUP))
     }
+}
+
+/// Only one store, or one `set_aside`, works in a folder at a time.
+pub(crate) fn lock(dir: &Path) -> Result<File> {
+    let lock = files::private_file(&dir.join(LOCK))?;
+    lock.try_lock().map_err(|e| match e {
+        TryLockError::WouldBlock => Error::new(ErrorCode::Busy),
+        TryLockError::Error(e) => files::error(e),
+    })?;
+    Ok(lock)
 }
 
 /// Refuses a database that is damaged or from a newer app, without changing it.

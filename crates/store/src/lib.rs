@@ -4,11 +4,12 @@ mod db;
 mod dictations;
 mod files;
 mod library;
+mod recover;
 mod search;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
@@ -39,6 +40,13 @@ impl SqliteStore {
             jobs: Some(jobs),
             writer: Some(writer),
         })
+    }
+
+    /// For a damaged database, and only when the user asks for it. Moves the database and its
+    /// log to a dated name in `dir` and returns that path. The next `open` starts a fresh one and
+    /// lists every kept recording as not yet transcribed. Gets `Busy` while a store is open.
+    pub fn set_aside(dir: &Path) -> Result<PathBuf> {
+        recover::set_aside(dir)
     }
 
     fn run<T: Send + 'static>(

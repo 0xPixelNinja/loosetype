@@ -1,0 +1,107 @@
+name: release
+
+# By hand only: nothing from outside the repository can start this.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+
+jobs:
+  installers:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        system: [windows-2025, macos-15]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Programs built for windows-gnu crash at start on real Windows.
+      - if: runner.os == 'Windows'
+        run: rustup set default-host x86_64-pc-windows-msvc
+      # Nothing from an earlier run goes into a release.
+      - uses: ./.github/actions/prepare
+        with:
+          cache: "false"
+      - if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: tools/installer/mac-certificate.sh
+      - run: node tools/installer/build.mjs
+      - name: Collect the installer
+        shell: bash
+        run: |
+          mkdir release
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/bundle/nsis/*-setup.exe release/
+          else
+            dmg=(target/release/bundle/dmg/*.dmg)
+            cp "${dmg[0]}" release/
+            # What an updater downloads on a Mac.
+            COPYFILE_DISABLE=1 tar -czf "release/$(basename "${dmg[0]}" .dmg).app.tar.gz" \
+              -C target/release/bundle/macos Loosetype.app
+          fi
+      - name: Sign for updates
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "No update key: skipped."
+            exit 0
+          fi
+          version=$(sed -n '/^\[workspace.package\]/,/^\[workspace.dependencies\]/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          for file in release/*.exe release/*.app.tar.gz; do
+            [ -e "$file" ] || continue
+            pnpm --dir app tauri signer sign --app-version "$version" "$PWD/$file"
+          done
+      - if: always() && runner.os == 'macOS'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.system }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: installers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - working-directory: release
+        run: sha256sum -- * > ../SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[workspace.dependencies\]/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::A release v$version exists. Raise the version or delete the draft."
+            exit 1
+          fi
+          gh release create "v$version" release/* SHA256SUMS \
+            --draft --target "$GITHUB_SHA" --title "Loosetype $version" --generate-notes

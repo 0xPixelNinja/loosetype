@@ -89,7 +89,6 @@ pub(crate) fn lookup(name: &str) -> Option<Code> {
         "Backspace" => 0x08,
         "Tab" => 0x09,
         "Enter" => 0x0D,
-        "CapsLock" => 0x14,
         "Escape" => 0x1B,
         "Space" => 0x20,
         "PageUp" => 0x21,
@@ -143,6 +142,7 @@ mod tests {
     fn unsupported_names_have_no_key() {
         for name in [
             "Fn",
+            "CapsLock",
             "PrintScreen",
             "Pause",
             "NumpadEnter",
@@ -156,9 +156,8 @@ mod tests {
     }
 
     #[test]
-    fn modifiers_capslock_and_bare_escape_are_not_registered() {
+    fn modifiers_and_bare_escape_are_not_registered() {
         assert!(listen_only(&Shortcut::new([], "ControlRight")));
-        assert!(listen_only(&Shortcut::new([], "CapsLock")));
         assert!(listen_only(&Shortcut::new([], "Escape")));
         assert!(!listen_only(&Shortcut::new([Modifier::Ctrl], "Escape")));
         assert!(!listen_only(&Shortcut::new([], "F9")));

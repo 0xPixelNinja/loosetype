@@ -3,6 +3,12 @@
 #[cfg(target_os = "macos")]
 mod announce;
 #[cfg(target_os = "macos")]
+mod dock;
+#[cfg(target_os = "macos")]
+mod drag;
+#[cfg(target_os = "macos")]
+mod fullscreen;
+#[cfg(target_os = "macos")]
 mod guide;
 #[cfg(target_os = "macos")]
 mod host;

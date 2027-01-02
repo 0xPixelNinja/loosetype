@@ -1,0 +1,21 @@
+[package]
+name = "loosetype-startup"
+description = "Starting with the computer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+loosetype-contracts.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation.workspace = true
+objc2-service-management.workspace = true

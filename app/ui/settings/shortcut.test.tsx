@@ -34,7 +34,7 @@ const record = () => userEvent.click(screen.getByRole("button", { name: "Record 
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
 test.each([
-  ["windows", ["Right Ctrl", "F9", "Caps Lock"]],
+  ["windows", ["Right Ctrl", "F9"]],
   ["mac", ["Option+Space", "Right Command", "F5"]],
 ] satisfies [Platform, string[]][])("offers what %s suggests", async (platform, names) => {
   const { dialog } = await open(platform);

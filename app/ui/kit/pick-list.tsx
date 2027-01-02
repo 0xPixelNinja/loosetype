@@ -1,5 +1,5 @@
 import "./pick-list.css";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Header } from "react-aria-components/Header";
 import {
   ListBox,
@@ -60,11 +60,19 @@ export type PickRowProps = {
   meta?: readonly string[];
   /** One fact that stands out, at the end. */
   note?: string;
+  /** The place among all rows, from 1. The list itself would count the titles of sections too. */
+  position?: number;
 };
 
-export function PickRow({ id, title, lang, meta = [], note }: PickRowProps) {
+export function PickRow({ id, title, lang, meta = [], note, position }: PickRowProps) {
+  const place = position === undefined ? {} : { "aria-posinset": position };
   return (
-    <ListBoxItem id={id} className="k-pick" textValue={title}>
+    <ListBoxItem
+      id={id}
+      className="k-pick"
+      textValue={title}
+      render={(row) => <div {...(row as ComponentProps<"div">)} {...place} />}
+    >
       <span className="k-pick-title" lang={lang} dir="auto">
         {title}
       </span>

@@ -1,5 +1,5 @@
 import "./frame.css";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Icon, type IconName } from "./icon";
 import { Logo } from "./logo";
 import { Menu, type MenuItem } from "./menu";
@@ -14,14 +14,21 @@ export type SideMenuProps<T extends string> = {
   status?: { title: string; children: ReactNode };
   /** A quiet menu under it. */
   help?: { label: string; items: readonly MenuItem[] };
+  /** Starts with the focus on the current screen, so that it is read aloud. */
+  takesFocus?: boolean;
 };
 
 export function SideMenu<T extends string>(props: SideMenuProps<T>) {
-  const { label, items, value, onChange, status, help } = props;
+  const { label, items, value, onChange, status, help, takesFocus = false } = props;
+  const nav = useRef<HTMLElement>(null);
+  const starts = useRef(takesFocus);
+  useEffect(() => {
+    if (starts.current) nav.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
+  }, []);
   return (
     <header className="k-menu">
       <Logo />
-      <nav aria-label={label}>
+      <nav ref={nav} aria-label={label}>
         {items.map((item) => (
           <button
             key={item.id}

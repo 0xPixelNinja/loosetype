@@ -26,15 +26,16 @@ export function ShortcutRow(props: GroupProps) {
     (notSaved === "press_mode" && t("not_saved")) ||
     (refused && t("needs_access")) ||
     (broken && t(REASONS[broken] ?? "shortcut_fails"));
+  const value = nameOf(settings.shortcut, info.platform);
   return (
     <>
       <Row name="shortcut" title={t("shortcut")} problem={problem}>
         <div className="s-control">
-          <KeyCap>{nameOf(settings.shortcut, info.platform)}</KeyCap>
+          <KeyCap>{value}</KeyCap>
           <Button
             look="quiet"
             small
-            aria-label={t("change_of", { name: t("shortcut") })}
+            aria-label={t("change_of", { name: t("shortcut"), value })}
             onPress={() => setOpen(true)}
           >
             {t("change")}

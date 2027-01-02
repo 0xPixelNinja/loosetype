@@ -21,6 +21,7 @@
   "none_found": "No language found",
   "added": "{{name}} added",
   "download": "Download {{size}}",
+  "download_started": "The download has started. You can go on.",
   "choose_language": "Choose a language",
   "download_progress": "Download",
   "downloading": "{{percent}}. You can go on.",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { type Api, ApiProvider, useApi, useAppEvent } from "../api";
 import { Bar } from "../bar/bar";
@@ -54,10 +54,12 @@ type FieldProps = {
   value: string;
   onChange: (value: string) => void;
   openScreen: (screen: Screen) => void;
+  /** What to do and what to say. The field takes the focus, so these are read with it. */
+  "aria-describedby": string;
 };
 
 /** A field on the page, with the bar under it. */
-function Paper({ value, onChange, openScreen }: FieldProps) {
+function Paper({ openScreen, ...props }: FieldProps) {
   const { t } = useTranslation("setup");
   const api = useApi();
   const field = useRef<HTMLInputElement>(null);
@@ -83,13 +85,7 @@ function Paper({ value, onChange, openScreen }: FieldProps) {
   );
   return (
     <div className="setup-paper">
-      <TextField
-        ref={field}
-        label={t("your_text")}
-        placeholder={t("text_appears")}
-        value={value}
-        onChange={onChange}
-      />
+      <TextField ref={field} label={t("your_text")} placeholder={t("text_appears")} {...props} />
       {/* A press on the bar must leave the cursor in the field. */}
       <div className="setup-dock" onPointerDownCapture={(event) => event.preventDefault()}>
         <ApiProvider value={inPage}>
@@ -140,6 +136,7 @@ export function usePractice(
   const api = useApi();
   const format = useFormat();
   const nameOf = useShortcutName();
+  const id = useId();
   const { settings, platform, packs, permissions } = ready;
   const { outcome, text, setText } = said;
   const download = downloadOf(settings.dictation_languages, packs);
@@ -153,7 +150,14 @@ export function usePractice(
     status = byHand || outcome === "copied" ? t("works_paste", { key: pasteKey }) : t("works");
   }
 
-  let field = <Paper value={text} onChange={setText} openScreen={openScreen} />;
+  let field = (
+    <Paper
+      value={text}
+      onChange={setText}
+      openScreen={openScreen}
+      aria-describedby={`${id}-how ${id}-sentence`}
+    />
+  );
   if (download.kind === "running") {
     field = (
       <div className="setup-waiting">
@@ -200,16 +204,20 @@ export function usePractice(
   return {
     title: t("try_title"),
     lead: (
-      <Trans
-        t={t}
-        i18nKey={settings.press_mode === "hold" ? "try_hold" : "try_press"}
-        components={{ key }}
-      />
+      <span id={`${id}-how`}>
+        <Trans
+          t={t}
+          i18nKey={settings.press_mode === "hold" ? "try_hold" : "try_press"}
+          components={{ key }}
+        />
+      </span>
     ),
     body: (
       <>
         <ChosenKey {...ready} />
-        <p className="setup-quote">{t("sentence")}</p>
+        <p id={`${id}-sentence`} className="setup-quote">
+          {t("sentence")}
+        </p>
         {field}
         <div className="setup-finish">
           <StatusLine>{status}</StatusLine>

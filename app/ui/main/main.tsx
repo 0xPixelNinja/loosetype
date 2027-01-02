@@ -51,6 +51,9 @@ export function Main() {
     () => row && { name: row, onLeave: () => go(({ screen }) => ({ screen })) },
     [row],
   );
+  /* The page of setup goes, and the focus with it. */
+  const [cameFromSetup, setCameFromSetup] = useState(false);
+  if (settings && !settings.setup_done && !cameFromSetup) setCameFromSetup(true);
   if (!settings) return null;
   if (!settings.setup_done) return <Setup />;
   const Current = SCREENS[screen];
@@ -63,6 +66,7 @@ export function Main() {
           value={screen}
           onChange={choose}
           help={help}
+          takesFocus={cameFromSetup}
           {...(status ? { status } : {})}
         />
       }

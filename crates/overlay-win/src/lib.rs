@@ -102,6 +102,10 @@ impl OverlayHost for OverlayWin {
     fn announce(&self, message: &str) -> Result<()> {
         let message = message.to_owned();
         self.0.on_main(move |bar| {
+            // Setup draws a bar on its own page, which is read there.
+            if bar.wanted().is_none() {
+                return Ok(());
+            }
             let window = bar.app.get_webview_window(LABEL);
             let window = window.ok_or(ErrorCode::NotFound)?;
             announce::raise(handle(&window)?, &message)

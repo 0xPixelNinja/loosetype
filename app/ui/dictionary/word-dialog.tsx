@@ -11,7 +11,7 @@ type Props = {
   heard?: string;
   isOpen: boolean;
   onClose: () => void;
-  onAdded: (id: number) => void;
+  onAdded: (word: DictionaryEntry) => void;
 };
 
 export function WordDialog({ word, heard = "", isOpen, onClose, onAdded }: Props) {
@@ -41,7 +41,7 @@ export function WordDialog({ word, heard = "", isOpen, onClose, onAdded }: Props
     const saved = word ? await api.changeWord(word.id, draft) : await api.addWord(draft);
     setSaving(false);
     if (saved.status === "ok") {
-      if (!word) onAdded(saved.data.id);
+      if (!word) onAdded(saved.data);
       onClose();
     } else if (saved.error.code === "invalid_input") reject("repeated");
     else setFailed(true);

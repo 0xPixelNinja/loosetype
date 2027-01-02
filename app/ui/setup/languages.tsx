@@ -92,7 +92,9 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
 
   const download = async () => {
     if (!(await save())) return;
-    for (const { pack } of missing) await run(api.downloadPack(pack.id));
+    let isStarted = false;
+    for (const { pack } of missing) isStarted = (await run(api.downloadPack(pack.id))) || isStarted;
+    if (isStarted) setNews(t("download_started"));
   };
   const needs = missing.length > 0;
   const isStopped = !isChanged && saved.kind === "stopped" && needs;

@@ -12,9 +12,43 @@ const capital = (text: string, language: string) => {
   return first.toLocaleUpperCase(language) + rest.join("");
 };
 
+/* What these languages call themselves. WebView2 does not know it, and answers in English. */
+const OWN_NAMES: Record<string, string> = {
+  as: "অসমীয়া",
+  ba: "башҡорт",
+  be: "беларуская",
+  hy: "հայերեն",
+  is: "íslenska",
+  ka: "ქართული",
+  km: "ខ្មែរ",
+  ku: "kurdî (kurmancî)",
+  ky: "кыргызча",
+  lo: "ລາວ",
+  mk: "македонски",
+  mn: "монгол",
+  mt: "Malti",
+  my: "မြန်မာ",
+  nn: "norsk nynorsk",
+  or: "ଓଡ଼ିଆ",
+  si: "සිංහල",
+  sq: "shqip",
+  tg: "тоҷикӣ",
+  tk: "türkmen dili",
+  tt: "татар",
+  yue: "粵語",
+};
+
+/* Nor does it have any name for this one. */
+const BASHKIR: Record<string, string> = {
+  en: "Bashkir",
+  de: "Baschkirisch",
+  ar: "الباشكيرية",
+};
+
 /** What a language calls itself: `Deutsch`, `العربية`. */
 export function ownName(tag: string): string {
-  return capital(new Intl.DisplayNames(tag, { type: "language" }).of(tag) ?? tag, tag);
+  const own = OWN_NAMES[tag] ?? new Intl.DisplayNames(tag, { type: "language" }).of(tag) ?? tag;
+  return capital(own, tag);
 }
 
 function startOfDay(at: number) {
@@ -33,7 +67,8 @@ export function createFormat(language: string) {
   });
   const share = new Intl.NumberFormat(locale, { style: "percent" });
   const count = new Intl.NumberFormat(locale);
-  const languageName = (tag: string) => names.of(tag) ?? tag;
+  const languageName = (tag: string) =>
+    (tag === "ba" && BASHKIR[language.split("-")[0] ?? language]) || (names.of(tag) ?? tag);
   const lower = (text: string) => text.toLocaleLowerCase(language);
   return {
     number: (value: number) => count.format(value),

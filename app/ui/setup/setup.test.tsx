@@ -111,6 +111,7 @@ test("goes from the first question to the app", async () => {
   await heading("Which languages do you speak?");
   expect(chosen()).toEqual(["English"]);
   await press("Download 32 MB");
+  await screen.findByText("The download has started. You can go on.");
   await screen.findByText("Downloaded");
   await press("Continue");
 
@@ -121,6 +122,13 @@ test("goes from the first question to the app", async () => {
   await heading("Say one sentence");
   const field = screen.getByRole("textbox", { name: "Your text" }) as HTMLInputElement;
   await waitFor(() => expect(document.activeElement).toBe(field));
+  const described = (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent);
+  expect(described).toEqual([
+    "Hold Ctrl + Win or the small block, and read this aloud.",
+    "The meeting with Priya moved to Thursday at three. Can you bring the signed copies?",
+  ]);
   expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
   const talk = await button("Hold and talk");
   await userEvent.click(talk);

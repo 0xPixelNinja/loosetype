@@ -46,7 +46,7 @@ const refused = (code: "storage_failed" | "shortcut_taken" | "shortcut_unsupport
   Promise.resolve({ status: "error" as const, error: { code } });
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const toggle = (name: string) => screen.getByRole("switch", { name }) as HTMLInputElement;
-const select = (name: string) => button(new RegExp(`${name}$`));
+const select = (name: string) => button(new RegExp(`^${name}`));
 
 async function pick(row: string, option: string) {
   await userEvent.click(select(row));
@@ -202,7 +202,7 @@ test("lists the microphones as they come and go", async () => {
 });
 
 const openModel = async () => {
-  await userEvent.click(button("Change: Speech model"));
+  await userEvent.click(button("Change: Speech model, now Automatic"));
   return screen.findByRole("dialog", { name: "Speech model" });
 };
 

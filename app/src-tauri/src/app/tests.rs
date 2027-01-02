@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use loosetype_testkit::{
@@ -8,7 +9,9 @@ use loosetype_testkit::{
     assert_unmarked, example_manifest, installed, samples,
 };
 
-use super::updates::Release;
+use super::updates::{RELEASES_PAGE, Release};
+use std::path::Path;
+
 use super::*;
 
 const SOON: Duration = Duration::from_secs(5);
@@ -21,6 +24,10 @@ struct FakeShell {
     restarts: Mutex<usize>,
     guide: Mutex<Vec<bool>>,
     came_forward: Mutex<usize>,
+    opened_window: AtomicBool,
+    /// What the user was told of failed updates, and whether they want the page.
+    told: Mutex<usize>,
+    wants_page: bool,
 }
 
 impl Shell for FakeShell {
@@ -55,6 +62,15 @@ impl Shell for FakeShell {
     fn come_forward(&self) {
         *lock(&self.came_forward) += 1;
     }
+
+    fn window_was_opened(&self) -> bool {
+        self.opened_window.load(Ordering::Relaxed)
+    }
+
+    fn update_failed(&self, _: &Texts) -> bool {
+        *lock(&self.told) += 1;
+        self.wants_page
+    }
 }
 
 struct Rig {
@@ -67,6 +83,7 @@ struct Rig {
     startup: FakeStartup,
     shell: Arc<FakeShell>,
     identifier: FakeIdentifier,
+    _folder: Option<tempfile::TempDir>,
 }
 
 fn tag(text: &str) -> LanguageTag {
@@ -78,14 +95,26 @@ fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
 }
 
 fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
-    rig_of(keys, None, change)
+    rig_of(keys, Start::default(), change)
 }
 
-fn rig_of(
-    keys: FakeHotkeys,
+/// What differs between two starts of the app, for the updates.
+#[derive(Default)]
+struct Start {
     releases: Option<Arc<dyn Releases>>,
-    change: impl FnOnce(&mut Settings),
-) -> Rig {
+    /// Where failed installs are noted. A new folder without one.
+    folder: Option<PathBuf>,
+    at_login: bool,
+    version: Option<&'static str>,
+    wants_page: bool,
+}
+
+fn rig_of(keys: FakeHotkeys, start: Start, change: impl FnOnce(&mut Settings)) -> Rig {
+    let temporary = start.folder.is_none().then(|| tempfile::tempdir().unwrap());
+    let folder = start
+        .folder
+        .clone()
+        .unwrap_or_else(|| temporary.as_ref().unwrap().path().to_owned());
     let store = Arc::new(MemoryStore::default());
     let mut settings = Settings {
         setup_done: true,
@@ -102,14 +131,17 @@ fn rig_of(
     let (audio, desktop) = (FakeAudio::default(), FakeDesktop::default());
     desktop.focus(FakeDesktop::window(1));
     let (overlay, startup) = (FakeOverlay::default(), FakeStartup::default());
-    let shell = Arc::new(FakeShell::default());
+    let shell = Arc::new(FakeShell {
+        wants_page: start.wants_page,
+        ..FakeShell::default()
+    });
     let name = |text| CodeName::parse(text).unwrap();
     let microphone = audio.clone();
     let identifier = FakeIdentifier::default();
     let app = App::start(Parts {
         computer: Computer {
             about: faults::Computer {
-                app_version: name("1.2.3"),
+                app_version: name(start.version.unwrap_or("1.2.3")),
                 system_version: name("10.0.1"),
                 architecture: name("x86_64"),
             },
@@ -136,7 +168,9 @@ fn rig_of(
         reporter: Arc::new(FakeReporter::default()),
         overlay: Arc::new(overlay.clone()),
         shell: Arc::clone(&shell) as Arc<dyn Shell>,
-        releases,
+        releases: start.releases,
+        update_record: folder.join("tried.json"),
+        at_login: start.at_login,
     })
     .unwrap();
     Rig {
@@ -149,6 +183,7 @@ fn rig_of(
         startup,
         shell,
         identifier,
+        _folder: temporary,
     }
 }
 
@@ -564,6 +599,9 @@ fn no_text_of_the_user_is_logged_or_sent_to_the_windows() {
 struct FakeReleases {
     found: Result<Option<&'static str>>,
     downloaded: Result<()>,
+    install_result: Result<()>,
+    /// The next look has no connection.
+    offline_once: Arc<AtomicBool>,
     installed: Arc<Mutex<Vec<bool>>>,
 }
 
@@ -572,13 +610,20 @@ impl FakeReleases {
         Self {
             found,
             downloaded: Ok(()),
+            install_result: Ok(()),
+            offline_once: Arc::default(),
             installed: Arc::default(),
         }
     }
 
     fn rig(&self, auto_update: bool) -> Rig {
+        self.start(auto_update, Start::default())
+    }
+
+    fn start(&self, auto_update: bool, start: Start) -> Rig {
         let releases = Some(Arc::new(self.clone()) as Arc<dyn Releases>);
-        rig_of(FakeHotkeys::default(), releases, |settings| {
+        let start = Start { releases, ..start };
+        rig_of(FakeHotkeys::default(), start, |settings| {
             settings.auto_update = auto_update;
         })
     }
@@ -586,6 +631,9 @@ impl FakeReleases {
 
 impl Releases for FakeReleases {
     fn check(&self) -> Result<Option<Box<dyn Release>>> {
+        if self.offline_once.swap(false, Ordering::Relaxed) {
+            return Err(ErrorCode::Offline.into());
+        }
         let found = self.found.clone()?;
         Ok(found.map(|version| {
             let release = FakeRelease(version, self.clone());
@@ -608,7 +656,7 @@ impl Release for FakeRelease {
 
     fn install(&self, relaunch: bool) -> Result<()> {
         lock(&self.1.installed).push(relaunch);
-        Ok(())
+        self.1.install_result.clone()
     }
 }
 
@@ -674,15 +722,6 @@ fn nothing_is_installed_when_the_app_closes_during_a_dictation() {
 }
 
 #[test]
-fn nothing_is_installed_while_the_system_ends_the_session() {
-    let releases = FakeReleases::new(Ok(Some("2.0.0")));
-    let rig = releases.rig(true);
-    rig.update(ready);
-    rig.app.shut_down(Ending::BySystem);
-    assert!(lock(&releases.installed).is_empty());
-}
-
-#[test]
 fn with_the_setting_off_only_a_check_by_hand_looks() {
     let releases = FakeReleases::new(Ok(Some("2.0.0")));
     let rig = releases.rig(false);
@@ -707,6 +746,206 @@ fn only_a_download_asked_for_says_that_it_failed() {
     let rig = releases.rig(true);
     thread::sleep(Duration::from_millis(200));
     assert_eq!(rig.app.update_state().unwrap(), UpdateState::None);
+}
+
+#[test]
+fn nothing_is_installed_while_the_system_ends_the_session() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    rig.app.shut_down(Ending::BySystem);
+    assert!(lock(&releases.installed).is_empty());
+}
+
+fn at_login() -> Start {
+    Start {
+        at_login: true,
+        ..Start::default()
+    }
+}
+
+#[test]
+fn after_a_start_at_login_the_update_is_installed_at_once() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.start(true, at_login());
+    rig.update(ready);
+    rig.app.0.install_at_login();
+    assert_eq!(*lock(&rig.shell.restarts), 1);
+    rig.app.shut_down(Ending::Quit);
+    assert_eq!(*lock(&releases.installed), [true]);
+}
+
+#[test]
+fn no_install_by_itself_once_the_user_is_there() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+
+    let started_by_hand = releases.rig(true);
+    let opened = releases.start(true, at_login());
+    opened.shell.opened_window.store(true, Ordering::Relaxed);
+    let talking = releases.start(true, at_login());
+    for rig in [&started_by_hand, &opened, &talking] {
+        rig.update(ready);
+    }
+    talking.talk();
+    for rig in [&started_by_hand, &opened, &talking] {
+        rig.app.0.install_at_login();
+        assert_eq!(*lock(&rig.shell.restarts), 0);
+    }
+}
+
+/// One start that fetches 2.0.0, quits and has the installer run, in `folder`.
+fn install_once(releases: &FakeReleases, folder: &Path) {
+    let rig = releases.start(
+        true,
+        Start {
+            folder: Some(folder.to_owned()),
+            ..Start::default()
+        },
+    );
+    rig.update(ready);
+    rig.app.shut_down(Ending::Quit);
+}
+
+#[test]
+fn a_failed_install_is_told_once_and_not_tried_for_ever() {
+    let mut releases = FakeReleases::new(Ok(Some("2.0.0")));
+    releases.install_result = Err(ErrorCode::Internal.into());
+    let folder = tempfile::tempdir().unwrap();
+    let again = || Start {
+        folder: Some(folder.path().to_owned()),
+        wants_page: true,
+        ..Start::default()
+    };
+    install_once(&releases, folder.path());
+
+    let rig = releases.start(true, again());
+    waits_for("the page", || !lock(&rig.shell.addresses).is_empty());
+    assert_eq!(*lock(&rig.shell.addresses), [RELEASES_PAGE]);
+    rig.update(ready);
+    rig.app.shut_down(Ending::Quit);
+    assert_eq!(lock(&releases.installed).len(), 2);
+
+    // Two tries: it is not fetched by itself any more, but the user may still ask.
+    let rig = releases.start(true, again());
+    waits_for("the second telling", || *lock(&rig.shell.told) == 1);
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(rig.app.update_state().unwrap(), UpdateState::None);
+    rig.app.shut_down(Ending::Quit);
+    assert_eq!(lock(&releases.installed).len(), 2);
+
+    let rig = releases.start(true, again());
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(*lock(&rig.shell.told), 0);
+    rig.app.check_for_update().unwrap();
+    rig.update(ready);
+    rig.app.shut_down(Ending::Quit);
+    assert_eq!(lock(&releases.installed).len(), 3);
+}
+
+#[test]
+fn a_newer_version_running_means_the_install_worked() {
+    let releases = FakeReleases::new(Ok(None));
+    let folder = tempfile::tempdir().unwrap();
+    install_once(&FakeReleases::new(Ok(Some("2.0.0"))), folder.path());
+    let rig = releases.start(
+        true,
+        Start {
+            folder: Some(folder.path().to_owned()),
+            version: Some("2.0.0"),
+            ..Start::default()
+        },
+    );
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(*lock(&rig.shell.told), 0);
+}
+
+#[test]
+fn nothing_installs_by_itself_when_the_try_cannot_be_noted() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("not-a-folder");
+    std::fs::write(&file, "").unwrap();
+    let rig = releases.start(
+        true,
+        Start {
+            folder: Some(file),
+            ..Start::default()
+        },
+    );
+    rig.update(ready);
+    rig.app.shut_down(Ending::Quit);
+    assert!(lock(&releases.installed).is_empty());
+}
+
+#[test]
+fn switching_updates_off_drops_one_that_nobody_asked_for() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    rig.app
+        .change_setting(SettingChange::AutoUpdate(false))
+        .unwrap();
+    assert_eq!(rig.app.update_state().unwrap(), UpdateState::None);
+    rig.app.shut_down(Ending::Quit);
+    assert!(lock(&releases.installed).is_empty());
+}
+
+#[test]
+fn switching_updates_off_keeps_one_that_was_asked_for() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    rig.app.check_for_update().unwrap();
+    rig.app
+        .change_setting(SettingChange::AutoUpdate(false))
+        .unwrap();
+    assert!(ready(&rig.app.update_state().unwrap()));
+    rig.app.shut_down(Ending::Quit);
+    assert_eq!(*lock(&releases.installed), [false]);
+}
+
+#[test]
+fn a_look_by_hand_that_got_nothing_asks_for_no_later_update() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    releases.offline_once.store(true, Ordering::Relaxed);
+    let rig = releases.rig(false);
+    assert!(rig.app.check_for_update().is_err());
+    // A look of its own, as the loop makes; the setting went off while it ran.
+    rig.app.0.check_for_update(false).unwrap();
+    rig.update(|state| *state == UpdateState::None);
+    rig.app.shut_down(Ending::Quit);
+    assert!(lock(&releases.installed).is_empty());
+}
+
+#[test]
+fn a_look_that_failed_is_repeated_soon_with_growing_pauses() {
+    let releases = FakeReleases::new(Err(ErrorCode::Offline.into()));
+    let rig = releases.rig(false);
+    let minute = 60 * 1000;
+    let now = || rig.app.0.services.clock.mono_ms();
+    let due = |after: u64| rig.app.0.look_is_due(now() + after);
+    assert!(due(0));
+    for pause in [1, 2, 4] {
+        assert!(rig.app.check_for_update().is_err());
+        assert!(!due(pause * minute - 1_000));
+        assert!(due(pause * minute));
+    }
+    for _ in 0..20 {
+        assert!(rig.app.check_for_update().is_err());
+    }
+    assert!(!due(6 * 60 * minute - 1_000));
+    assert!(due(6 * 60 * minute));
+}
+
+#[test]
+fn a_download_that_failed_is_repeated_soon() {
+    let mut releases = FakeReleases::new(Ok(Some("2.0.0")));
+    releases.downloaded = Err(ErrorCode::Offline.into());
+    let rig = releases.rig(false);
+    rig.app.check_for_update().unwrap();
+    rig.update(|state| matches!(state, UpdateState::Failed { .. }));
+    let now = rig.app.0.services.clock.mono_ms();
+    assert!(rig.app.0.look_is_due(now + 60 * 1000));
 }
 
 #[test]

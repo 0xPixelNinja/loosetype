@@ -142,6 +142,10 @@ fn launch(
     let parts = system::parts(handle, Arc::clone(&clock))?;
     let shell = DesktopShell::new(handle.clone());
     let loaded = Arc::clone(&packs);
+    let hidden = env::args().any(|argument| argument == HIDDEN_ARGUMENT);
+    // Read here, as setup runs while the app is still finishing its launch.
+    #[cfg(target_os = "macos")]
+    let hidden = hidden || loosetype_startup::launched_at_login();
     let app = App::start(Parts {
         computer,
         clock,
@@ -164,6 +168,9 @@ fn launch(
         overlay: system::overlay(handle)?,
         shell: Arc::clone(&shell) as Arc<dyn crate::app::Shell>,
         releases: releases::configured(handle, &dir.join("update")),
+        update_record: dir.join("update").join("tried.json"),
+        // A Mac installs in a moment when the app quits, also at logout.
+        at_login: cfg!(windows) && hidden,
     })?;
     shell.connect(&app)?;
     let service: Arc<dyn AppService> = Arc::new(app.clone());
@@ -182,10 +189,6 @@ fn launch(
         shell: Arc::clone(&shell),
         leaving: AtomicBool::new(false),
     });
-    let hidden = env::args().any(|argument| argument == HIDDEN_ARGUMENT);
-    // Read here, as setup runs while the app is still finishing its launch.
-    #[cfg(target_os = "macos")]
-    let hidden = hidden || loosetype_startup::launched_at_login();
     if !hidden {
         thread::spawn(move || shell.open_window(None));
     }

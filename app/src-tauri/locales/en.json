@@ -15,5 +15,9 @@
   "disk_full": "The disk is full",
   "disk_full_help": "Free some space, then start Loosetype again.",
   "no_start": "Loosetype cannot start",
-  "no_start_help": "Restart the computer, then try again."
+  "no_start_help": "Restart the computer, then try again.",
+  "not_updated": "Loosetype was not updated",
+  "not_updated_help": "Get the new version from the releases page.",
+  "open_page": "Open page",
+  "close": "Close"
 }

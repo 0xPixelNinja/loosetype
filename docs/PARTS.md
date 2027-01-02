@@ -57,7 +57,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 
 ## Updates
 - Automatic checks follow the `auto_update` setting. A check by the user always works.
-- Install on quit or by `restart_to_update`, never during a dictation or while results wait.
+- Install on quit, by `restart_to_update` or soon after a start at login, never during a dictation, while results wait or while Windows ends the session.
 
 ## Engine host and engines
 - `contracts::protocol` has the rules, `crates/contracts/fixtures/protocol` has byte examples and `testkit::EngineFault` every failure.

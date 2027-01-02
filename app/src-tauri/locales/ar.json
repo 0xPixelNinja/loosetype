@@ -15,5 +15,9 @@
   "disk_full": "القرص ممتلئ",
   "disk_full_help": "وفّر بعض المساحة ثم شغّل Loosetype مجددًا.",
   "no_start": "تعذّر تشغيل Loosetype",
-  "no_start_help": "أعد تشغيل الحاسوب ثم حاول مجددًا."
+  "no_start_help": "أعد تشغيل الحاسوب ثم حاول مجددًا.",
+  "not_updated": "لم يُحدَّث Loosetype",
+  "not_updated_help": "نزّل الإصدار الجديد من صفحة الإصدارات.",
+  "open_page": "فتح الصفحة",
+  "close": "إغلاق"
 }

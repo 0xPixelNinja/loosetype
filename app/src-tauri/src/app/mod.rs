@@ -2,6 +2,7 @@
 
 #[cfg(any(target_os = "macos", test))]
 mod access;
+mod attempts;
 mod bar;
 mod board;
 mod cleaning;
@@ -28,6 +29,7 @@ use std::time::Instant;
 use loosetype_contracts::*;
 use loosetype_session::{Devices, Services, Session};
 
+use attempts::Attempts;
 use board::Board;
 use cleaning::Cleaner;
 use engine::{Loaded, WatchedEngine};
@@ -55,6 +57,11 @@ pub trait Shell: Send + Sync {
     #[cfg(any(target_os = "macos", test))]
     /// Brings our window before the other apps, on the screen it was on.
     fn come_forward(&self) {}
+    /// Whether the main window was opened in this run.
+    fn window_was_opened(&self) -> bool;
+    /// Says that an update failed, and returns whether the user wants the releases page. Blocks
+    /// until answered.
+    fn update_failed(&self, texts: &Texts) -> bool;
 }
 
 /// Who ends the app.
@@ -102,6 +109,10 @@ pub struct Parts {
     pub shell: Arc<dyn Shell>,
     /// `None` when updating is not set up.
     pub releases: Option<Arc<dyn Releases>>,
+    /// Where the last try to install an update is noted.
+    pub update_record: PathBuf,
+    /// The system started the app at login, without a window.
+    pub at_login: bool,
 }
 
 #[derive(Clone)]
@@ -188,6 +199,13 @@ impl App {
         let (events, news) = unbounded();
         let (announcements, to_announce) = unbounded();
         let (downloads, progress) = unbounded();
+        let version = parts.computer.about.app_version.as_str().to_owned();
+        let updates = Updates::new(
+            parts.releases,
+            Attempts::new(parts.update_record, version),
+            parts.at_login,
+            services.clock.mono_ms(),
+        );
         let session = Session::start(devices, services.clone(), events)?;
         let app = Self(Arc::new(Inner {
             session: RwLock::new(Some(session)),
@@ -198,7 +216,7 @@ impl App {
             startup: parts.startup,
             reporter: parts.reporter,
             faults,
-            updates: Updates::new(parts.releases),
+            updates,
             overlay: parts.overlay,
             shell: parts.shell,
             computer: parts.computer,

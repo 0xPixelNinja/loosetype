@@ -1,5 +1,5 @@
 //! Opens the store, and asks the user what to do when it cannot be opened. Also tells the user
-//! when the app cannot start.
+//! when the app cannot start or an update failed.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -47,6 +47,14 @@ pub fn open(dir: &Path, codec: &Arc<dyn AudioCodec>, texts: &Texts) -> Option<Sq
 pub fn give_up(problem: &str, texts: &Texts) {
     let quit = MessageButtons::OkCustom(texts.get("quit").into());
     warning(problem, texts).set_buttons(quit).show();
+}
+
+/// Blocks until the user has answered. True when they want the releases page.
+pub fn update_failed(texts: &Texts) -> bool {
+    let open = texts.get("open_page").to_owned();
+    // Close is the button that Enter presses: the user may be typing when this comes up.
+    let buttons = MessageButtons::OkCancelCustom(texts.get("close").into(), open.clone());
+    warning("not_updated", texts).set_buttons(buttons).show() == MessageDialogResult::Custom(open)
 }
 
 fn warning(problem: &str, texts: &Texts) -> MessageDialog {

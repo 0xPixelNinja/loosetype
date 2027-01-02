@@ -34,6 +34,7 @@
   "model_here": "{{size}}. يحتاج ذاكرة {{memory}}.",
   "model_away": "تنزيل {{size}}. يحتاج ذاكرة {{memory}}.",
   "download": "تنزيل",
+  "download_size": "تنزيل {{size}}",
   "downloading_model": "يجري تنزيل النموذج",
   "download_failed": "فشل التنزيل.",
   "disk_full": "القرص ممتلئ.",

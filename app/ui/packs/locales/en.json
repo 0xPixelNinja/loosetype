@@ -12,6 +12,7 @@
   "search": "Search",
   "none_found": "No language found",
   "choose": "Choose a language",
+  "fewer_mistakes": "Fewer mistakes in {{languages}}, {{size}} more",
   "download": "Download",
   "download_size": "Download {{size}}",
   "waiting": "Waiting",

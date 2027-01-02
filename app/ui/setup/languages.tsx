@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { type Api, useApi, useLoaded } from "../api";
 import type { ErrorCode, PackView } from "../generated/bindings";
 import { ownName, useFormat } from "../i18n";
-import { Button, Checkbox, Icon, LanguageBlock, Progress, SearchPicker, StatusLine } from "../kit";
+import { Button, Icon, LanguageBlock, Progress, SearchPicker, StatusLine } from "../kit";
+import { bytesOf, LargerChoice, packsOf, splitPacks } from "../packs/larger";
 import { isBusy } from "../packs/serving";
 import type { Ready, Run } from "./data";
 import { downloadOf, primary, speaks } from "./progress";
@@ -67,26 +68,17 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
   const isKnown = recommended?.key === key;
   const isHere = (language: string) =>
     packs.some((view) => view.status.kind === "installed" && speaks(view, language));
-  /* The recommendation names the usual pack of a language before a larger, more accurate one. */
-  const ranked = (isKnown ? recommended.ids : []).flatMap(
-    (id) => packs.find(({ pack }) => pack.id === id) ?? [],
-  );
-  const packsFor = (language: string) => ranked.filter((view) => speaks(view, language));
-  const usual = new Set(selected.flatMap((language) => packsFor(language).slice(0, 1)));
-  const larger = selected.flatMap((language) =>
-    packsFor(language)
-      .slice(1)
-      .filter((view) => !usual.has(view) && view.status.kind !== "installed")
-      .map((view) => ({ language, view })),
-  );
-  const extras = [...new Set(larger.map(({ view }) => view))];
+  const { usual, larger } = splitPacks(selected, isKnown ? recommended.ids : [], packs);
+  const extras = packsOf(larger);
   const isFetching = extras.length > 0 && extras.every(({ status }) => isBusy(status));
-  const [wantsLarger, setWantsLarger] = useState(false);
+  const [wants, setWantsLarger] = useState<boolean>();
+  /* One that was asked for and stopped is still wanted. */
+  const wantsLarger = wants ?? extras.some(({ status }) => status.kind === "stopped");
   const isAskedFor = ({ status }: PackView) =>
     status.kind === "available" || status.kind === "stopped";
   /* What is still to be asked for, the small ones first. */
   const missing = [
-    ...[...usual].filter((view) =>
+    ...packsOf(usual).filter((view) =>
       selected.some((language) => speaks(view, language) && !isHere(language)),
     ),
     ...(wantsLarger ? extras : []),
@@ -102,9 +94,9 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
     if (!(await save())) return;
     for (const { pack } of missing) await run(api.downloadPack(pack.id));
   };
-  const isStopped = !isChanged && saved.kind === "stopped";
   const needs = missing.length > 0;
-  const size = missing.reduce((sum, view) => sum + view.download_bytes, 0);
+  const isStopped = !isChanged && saved.kind === "stopped" && needs;
+  const size = bytesOf(missing);
   let label = t("continue");
   if (selected.length === 0) label = t("choose_language");
   else if (isStopped) label = t("try_again");
@@ -162,18 +154,12 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
         </div>
         {extras.length > 0 && (
           <div className="setup-larger">
-            <Checkbox
+            <LargerChoice
+              larger={larger}
               isSelected={wantsLarger || isFetching}
               isDisabled={isFetching}
               onChange={setWantsLarger}
-            >
-              {t("fewer_mistakes", {
-                languages: new Intl.ListFormat(i18n.language).format(
-                  [...new Set(larger.map(({ language }) => language))].map(format.languageName),
-                ),
-                size: format.megabytes(extras.reduce((sum, view) => sum + view.download_bytes, 0)),
-              })}
-            </Checkbox>
+            />
           </div>
         )}
         <div className="setup-actions">

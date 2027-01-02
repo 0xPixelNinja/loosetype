@@ -22,7 +22,6 @@
   "added": "{{name}} added",
   "download": "Download {{size}}",
   "choose_language": "Choose a language",
-  "fewer_mistakes": "Fewer mistakes in {{languages}}, {{size}} more",
   "download_progress": "Download",
   "downloading": "{{percent}}. You can go on.",
   "downloaded": "Downloaded",

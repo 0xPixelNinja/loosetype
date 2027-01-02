@@ -4,6 +4,7 @@ import { useApi } from "../api";
 import type { PackId, PackView } from "../generated/bindings";
 import { ownName, useFormat } from "../i18n";
 import { Checkbox, FormDialog, SearchField } from "../kit";
+import { bytesOf, type Found, LargerChoice, packsOf, splitPacks } from "./larger";
 import { isBusy, isInstalled, speechPacks } from "./serving";
 
 type Props = {
@@ -15,8 +16,8 @@ type Props = {
   onAdd: (languages: string[], packs: PackId[]) => void;
 };
 
-/** The packs that still have to be fetched, and their size together. */
-type Need = { ids: PackId[]; bytes: number };
+/** What still has to be fetched for the picked languages, and what can be fetched on top. */
+type Need = { small: PackView[]; larger: Found[] };
 
 export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
   const { t } = useTranslation("packs");
@@ -26,6 +27,7 @@ export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sizes, setSizes] = useState<Partial<Record<string, number>>>({});
   const [need, setNeed] = useState<Need & { of: readonly string[] }>();
+  const [wantsLarger, setWantsLarger] = useState(false);
 
   const offered = [...new Set(speechPacks(views).flatMap(({ pack }) => pack.languages))].filter(
     (tag) => !taken.includes(tag),
@@ -33,15 +35,15 @@ export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
   const found = findLanguages(offered, search);
 
   const fetchNeed = async (tags: readonly string[]): Promise<Need> => {
-    const missing = tags.filter((tag) => !isInstalled(views, tag));
-    const answer = missing.length > 0 ? await api.recommendPacks(missing) : undefined;
-    const wanted = answer?.status === "ok" ? answer.data : [];
-    const fetched = views.filter(
-      (v) => wanted.includes(v.pack.id) && v.status.kind !== "installed" && !isBusy(v.status),
-    );
+    const answer = tags.length > 0 ? await api.recommendPacks([...tags]) : undefined;
+    const ids = answer?.status === "ok" ? answer.data : [];
+    const { usual, larger } = splitPacks(tags, ids, views);
+    const isToFetch = ({ status }: PackView) => status.kind !== "installed" && !isBusy(status);
     return {
-      ids: fetched.map((v) => v.pack.id),
-      bytes: fetched.reduce((sum, v) => sum + v.download_bytes, 0),
+      small: packsOf(usual.filter(({ language }) => !isInstalled(views, language))).filter(
+        isToFetch,
+      ),
+      larger: larger.filter(({ view }) => isToFetch(view)),
     };
   };
 
@@ -49,7 +51,9 @@ export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each new language
   useEffect(() => {
     for (const tag of unsized ? unsized.split(",") : []) {
-      void fetchNeed([tag]).then(({ bytes }) => setSizes((old) => ({ ...old, [tag]: bytes })));
+      void fetchNeed([tag]).then(({ small }) =>
+        setSizes((old) => ({ ...old, [tag]: bytesOf(small) })),
+      );
     }
   }, [unsized]);
 
@@ -65,9 +69,11 @@ export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
   }, [picked]);
 
   const total = need?.of === picked ? need : undefined;
+  const fetched = total ? [...total.small, ...(wantsLarger ? packsOf(total.larger) : [])] : [];
   let submit = t("download");
   if (picked.length > 0 && total) {
-    submit = total.bytes > 0 ? t("download_size", { size: megabytes(total.bytes) }) : t("add");
+    submit =
+      fetched.length > 0 ? t("download_size", { size: megabytes(bytesOf(fetched)) }) : t("add");
   }
 
   return (
@@ -78,7 +84,10 @@ export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
       onClose={onClose}
       isBlocked={picked.length === 0 || !total}
       onSubmit={() => {
-        onAdd([...picked], total?.ids ?? []);
+        onAdd(
+          [...picked],
+          fetched.map(({ pack }) => pack.id),
+        );
         onClose();
       }}
     >
@@ -105,6 +114,11 @@ export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
           </li>
         ))}
       </ul>
+      <LargerChoice
+        larger={need?.larger ?? []}
+        isSelected={wantsLarger}
+        onChange={setWantsLarger}
+      />
       <p className="packs-note" role="status">
         {found.length === 0 ? t("none_found") : picked.length === 0 && t("choose")}
       </p>

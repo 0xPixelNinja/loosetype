@@ -322,3 +322,25 @@ test("the bar's place and hiding are chosen in a popover", async () => {
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(document.activeElement).toBe(button("Bar: Top left")));
 });
+
+test("offers a larger model that covers only some languages, for automatic", async () => {
+  const api = createFake({
+    scene: "first_run",
+    pace: 0,
+    settings: { setup_done: true, dictation_languages: ["en", "uk"] },
+  });
+  const download = vi.spyOn(api, "downloadPack");
+  const change = vi.spyOn(api, "changeSetting");
+  show(api);
+  await screen.findByRole("switch", { name: "Sounds" });
+  const dialog = await openModel();
+  const more = await screen.findByRole("checkbox", {
+    name: "Fewer mistakes in English, 672 MB more",
+  });
+  expect(dialog.textContent).not.toContain("Download 672 MB");
+  await userEvent.click(more);
+  await userEvent.click(button("Download 672 MB"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(download.mock.calls).toEqual([["example-large"]]);
+  expect(change).toHaveBeenCalledWith({ name: "model", value: { kind: "automatic" } });
+});

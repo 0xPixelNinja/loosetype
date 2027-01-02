@@ -34,6 +34,7 @@
   "model_here": "{{size}}. Needs {{memory}} memory.",
   "model_away": "Download {{size}}. Needs {{memory}} memory.",
   "download": "Download",
+  "download_size": "Download {{size}}",
   "downloading_model": "Downloading the model",
   "download_failed": "The download failed.",
   "disk_full": "The disk is full.",

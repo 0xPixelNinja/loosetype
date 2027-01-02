@@ -23,6 +23,7 @@ forward! {
     app_info() -> AppInfo;
     settings() -> Settings;
     change_setting(change: SettingChange) -> Settings;
+    pause_shortcuts(paused: bool) -> ();
     bar_state() -> BarState;
     start_dictation(press_to_stop: bool) -> ();
     keep_listening() -> ();

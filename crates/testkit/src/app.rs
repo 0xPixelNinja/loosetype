@@ -410,6 +410,10 @@ impl AppService for FakeApp {
         Ok(settings)
     }
 
+    fn pause_shortcuts(&self, _paused: bool) -> Result<()> {
+        Ok(())
+    }
+
     fn bar_state(&self) -> Result<BarState> {
         Ok(self.0.bar.lock().unwrap().clone())
     }

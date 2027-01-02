@@ -85,6 +85,10 @@ pub trait AppService: Send + Sync {
     fn app_info(&self) -> Result<AppInfo>;
     fn settings(&self) -> Result<Settings>;
     fn change_setting(&self, change: SettingChange) -> Result<Settings>;
+    /// Keeps the shortcuts quiet while the user records a new one, so that the window gets every
+    /// key. It ends after `limits::SHORTCUT_PAUSE_MS`, so that a window that closes or reloads
+    /// cannot leave the app deaf: call it again each second, and with `false` to end it at once.
+    fn pause_shortcuts(&self, paused: bool) -> Result<()>;
 
     fn bar_state(&self) -> Result<BarState>;
     /// The bar's page reports the size of what it drew.

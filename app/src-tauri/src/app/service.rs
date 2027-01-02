@@ -31,6 +31,10 @@ impl AppService for App {
         self.0.change(change)
     }
 
+    fn pause_shortcuts(&self, paused: bool) -> Result<()> {
+        self.0.pause_shortcuts(paused)
+    }
+
     fn bar_state(&self) -> Result<BarState> {
         Ok(lock(&self.0.board).current().clone())
     }

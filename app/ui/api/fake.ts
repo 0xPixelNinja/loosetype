@@ -320,6 +320,7 @@ export function createFake(options: FakeOptions = {}): Api {
       }
       return ok(settings);
     },
+    pauseShortcuts: () => ok(null),
     barState: () => ok(bar),
     startDictation(press_to_stop) {
       if (bar.kind === "listening") return fail("busy");

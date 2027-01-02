@@ -201,6 +201,34 @@ fn a_shortcut_that_is_taken_changes_nothing() {
 }
 
 #[test]
+fn a_pause_of_the_shortcut_ends_by_itself_or_with_a_new_one() {
+    let rig = rig(|_| {});
+    let bound = || {
+        rig.keys
+            .bound(BindingId::Dictate)
+            .map(|shortcut| shortcut.key)
+    };
+    rig.app.pause_shortcuts(true).unwrap();
+    assert_eq!(bound(), None);
+    rig.app.pause_shortcuts(false).unwrap();
+    assert!(bound().is_some());
+
+    rig.app.pause_shortcuts(true).unwrap();
+    let end = Instant::now() + SOON;
+    while bound().is_none() {
+        assert!(Instant::now() < end, "the pause never ended");
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    rig.app.pause_shortcuts(true).unwrap();
+    let new = Shortcut::new([], "F9");
+    rig.app
+        .change_setting(SettingChange::Shortcut(new))
+        .unwrap();
+    assert_eq!(bound().as_deref(), Some("F9"));
+}
+
+#[test]
 fn the_bar_waits_for_the_end_of_setup_and_dictation_does_not() {
     let rig = rig(|settings| {
         settings.setup_done = false;

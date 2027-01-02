@@ -83,6 +83,7 @@ impl Inner {
 
     /// Cancel comes first, so that Escape cannot become the dictation key.
     pub fn bind(&self, settings: &Settings) -> Result<()> {
+        *lock(&self.paused) = None;
         let bindings = [
             Binding {
                 id: BindingId::Cancel,

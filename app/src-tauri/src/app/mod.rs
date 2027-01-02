@@ -7,6 +7,7 @@ mod downloads;
 mod engine;
 pub mod faults;
 pub mod menu;
+mod pause;
 mod remember;
 mod service;
 mod settings;
@@ -17,6 +18,7 @@ pub mod texts;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread;
+use std::time::Instant;
 
 use loosetype_contracts::*;
 use loosetype_session::{Devices, Services, Session};
@@ -97,6 +99,8 @@ struct Inner {
     placement: Mutex<Option<BarPlacement>>,
     announcements: Sender<BarState>,
     downloads: Sender<PackProgress>,
+    /// When the pause of the shortcuts ends.
+    paused: Mutex<Option<Instant>>,
     /// One change at a time: each reads the settings and writes them back.
     changing: Mutex<()>,
     /// What the windows were last told about the microphones and permissions.
@@ -162,6 +166,7 @@ impl App {
             placement: Mutex::default(),
             announcements,
             downloads,
+            paused: Mutex::default(),
             changing: Mutex::default(),
             seen: Mutex::default(),
         }));

@@ -21,15 +21,16 @@ export function ModelRow(props: GroupProps) {
     (notSaved === "model" && t("not_saved")) ||
     (error && t("models_unknown")) ||
     (isMissing && t("model_missing"));
+  const value = model.kind === "automatic" ? t("automatic") : chosen && packName(chosen);
   return (
     <>
       <Row title={t("model")} problem={problem}>
         <div className="s-control">
-          <span>{model.kind === "automatic" ? t("automatic") : chosen && packName(chosen)}</span>
+          <span>{value}</span>
           <Button
             look="quiet"
             small
-            aria-label={t("change_of", { name: t("model") })}
+            aria-label={t("change_of", { name: t("model"), value: value ?? t("model_missing") })}
             isDisabled={!packs}
             onPress={() => setOpen(true)}
           >

@@ -91,9 +91,12 @@ function Recorder(props: {
 }) {
   const { name, platform, onRecord } = props;
   const { t } = useTranslation("settings");
+  const nameOf = useShortcutName();
   const noteChange = useContext(FormChange);
+  const [recorded, setRecorded] = useState("");
   const recorder = useRecorder((shortcut) => {
     onRecord(shortcut);
+    setRecorded(nameOf(shortcut, platform));
     noteChange();
   }, platform);
   return (
@@ -104,7 +107,11 @@ function Recorder(props: {
           {recorder.isRecording ? t("recording") : t("record")}
         </Button>
       </div>
-      <StatusLine>{recorder.isRecording && t("recording_more")}</StatusLine>
+      <StatusLine>
+        {recorder.isRecording
+          ? t("recording_more")
+          : recorded && <span className="k-hidden">{t("recorded", { name: recorded })}</span>}
+      </StatusLine>
     </div>
   );
 }

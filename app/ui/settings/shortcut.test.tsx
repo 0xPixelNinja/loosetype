@@ -19,7 +19,7 @@ async function open(platform: Platform = "windows") {
       </I18nextProvider>
     </ApiProvider>,
   );
-  const change = await screen.findByRole("button", { name: "Change: Shortcut" });
+  const change = await screen.findByRole("button", { name: /^Change: Shortcut, now / });
   await userEvent.click(change);
   const dialog = await screen.findByRole("dialog", { name: "Shortcut" });
   const saved = async () => {
@@ -75,14 +75,17 @@ test.each([
     { modifiers: ["ctrl", "shift"], key: "KeyD" },
   ],
 ])("records %s", async (_, keys, shortcut) => {
+  const named = { ShiftRight: "Right Shift", F8: "F8", KeyD: "Ctrl+Shift+D" }[shortcut.key];
   const { saved } = await open();
   await record();
   screen.getByText("Modifiers alone work too. Escape stops.");
   await userEvent.keyboard(keys);
   screen.getByRole("button", { name: "Record a key" });
+  expect(screen.getByRole("status").textContent).toBe(`New key: ${named}`);
   await save();
   await closed();
   expect((await saved())?.shortcut).toEqual(shortcut);
+  screen.getByRole("button", { name: `Change: Shortcut, now ${named}` });
 });
 
 test("the shortcuts pause while a key is recorded", async () => {

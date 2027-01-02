@@ -70,12 +70,15 @@ fn position(
     margin: i32,
 ) -> PhysicalPosition<i32> {
     let x = match spot {
-        BarSpot::TopLeft | BarSpot::BottomLeft => margin,
-        BarSpot::BottomCenter => (area.width - bar.width) / 2,
-        BarSpot::TopRight | BarSpot::BottomRight => area.width - bar.width - margin,
+        BarSpot::TopLeft | BarSpot::MiddleLeft | BarSpot::BottomLeft => margin,
+        BarSpot::TopCenter | BarSpot::BottomCenter => (area.width - bar.width) / 2,
+        BarSpot::TopRight | BarSpot::MiddleRight | BarSpot::BottomRight => {
+            area.width - bar.width - margin
+        }
     };
     let y = match spot {
-        BarSpot::TopLeft | BarSpot::TopRight => margin,
+        BarSpot::TopLeft | BarSpot::TopCenter | BarSpot::TopRight => margin,
+        BarSpot::MiddleLeft | BarSpot::MiddleRight => (area.height - bar.height) / 2,
         _ => area.height - bar.height - margin,
     };
     PhysicalPosition::new(origin.x + x, origin.y + y)
@@ -97,6 +100,15 @@ mod tests {
         );
         assert_eq!(place(BarSpot::TopLeft), PhysicalPosition::new(-1896, 64));
         assert_eq!(place(BarSpot::TopRight), PhysicalPosition::new(-264, 64));
+        assert_eq!(place(BarSpot::TopCenter), PhysicalPosition::new(-1080, 64));
+        assert_eq!(
+            place(BarSpot::MiddleLeft),
+            PhysicalPosition::new(-1896, 518)
+        );
+        assert_eq!(
+            place(BarSpot::MiddleRight),
+            PhysicalPosition::new(-264, 518)
+        );
         assert_eq!(
             place(BarSpot::BottomRight),
             PhysicalPosition::new(-264, 972)

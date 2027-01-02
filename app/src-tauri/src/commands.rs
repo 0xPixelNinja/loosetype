@@ -35,6 +35,7 @@ forward! {
     shortcut_problem() -> Option<ErrorCode>;
     pause_shortcuts(paused: bool) -> ();
     bar_state() -> BarState;
+    drag_bar() -> ();
     start_dictation(press_to_stop: bool) -> ();
     keep_listening() -> ();
     stop_dictation() -> ();

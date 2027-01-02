@@ -52,6 +52,10 @@ impl AppService for App {
         self.0.place_bar(placement)
     }
 
+    fn drag_bar(&self) -> Result<()> {
+        self.0.drag_bar()
+    }
+
     fn start_dictation(&self, press_to_stop: bool) -> Result<()> {
         self.0
             .session(|session| session.start_dictation(press_to_stop))

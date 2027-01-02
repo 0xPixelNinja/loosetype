@@ -132,7 +132,7 @@ impl Core {
         let started_at = self.services.clock.now_ms();
         let mut dictation = Dictation::new(run);
         let mut capture = Capture::new(holder, pressed_at, started_at, now);
-        if self.settings.shortcut.is_lone_modifier() {
+        if self.settings.shortcut.is_modifiers_only() {
             capture.quiet_until = pressed_at.map(|at| at + QUIET_MS);
         }
         dictation.capture = Some(Box::new(capture));

@@ -10,10 +10,12 @@ const HOOK_GRACE_MS: u64 = 60;
 
 pub(crate) struct Bound {
     pub id: BindingId,
+    /// Zero for two modifiers held together.
     pub vk: u16,
     pub modifiers: Vec<Modifier>,
     pub listen_only: bool,
-    pub lone_modifier: bool,
+    /// A modifier alone or two together, which also start other shortcuts.
+    pub modifiers_only: bool,
 }
 
 impl Bound {
@@ -23,7 +25,7 @@ impl Bound {
         MODIFIER_KEYS
             .into_iter()
             .filter(move |k| modifier_bit(*k) & modifiers != 0)
-            .chain([self.vk])
+            .chain((self.vk != 0).then_some(self.vk))
     }
 }
 
@@ -131,10 +133,15 @@ impl Tracker {
         let held = event.modifiers & !own;
         let at_ms = event.at_ms;
         if event.down {
-            for binding in self.bound.iter().filter(|b| b.vk == event.vk) {
-                if matches(binding, held) && !self.pressed.contains(&binding.id) {
+            for binding in &self.bound {
+                let now = if binding.vk == 0 {
+                    completes(binding, own, held)
+                } else {
+                    binding.vk == event.vk && matches(binding, held)
+                };
+                if now && !self.pressed.contains(&binding.id) {
                     self.pressed.push(binding.id);
-                    if binding.lone_modifier {
+                    if binding.modifiers_only {
                         self.other_sent = false;
                     }
                     out.push(HotkeyEvent::Pressed {
@@ -188,7 +195,7 @@ impl Tracker {
         let held = self
             .bound
             .iter()
-            .any(|b| b.lone_modifier && self.pressed.contains(&b.id));
+            .any(|b| b.modifiers_only && self.pressed.contains(&b.id));
         if !held || self.other_sent || !self.available() {
             return None;
         }
@@ -196,9 +203,28 @@ impl Tracker {
         Some(HotkeyEvent::OtherKey { at_ms })
     }
 
-    /// The modifiers that are bound alone.
-    pub fn lone_modifiers(&self) -> impl Iterator<Item = u16> + '_ {
-        self.bound.iter().filter(|b| b.lone_modifier).map(|b| b.vk)
+    /// The keys of the shortcuts that are modifiers only.
+    pub fn modifiers_only(&self) -> impl Iterator<Item = u16> + '_ {
+        self.bound
+            .iter()
+            .filter(|b| b.modifiers_only)
+            .flat_map(Bound::keys)
+    }
+
+    /// Asked when two modifiers stop being a press because `vk` was let go. `Win` or `Alt` left
+    /// down and then let go would open the Start menu or a program's menu. Not after another
+    /// key: the system then knows it was no tap, and nothing may go into its shortcut. Letting
+    /// go of `Win` or `Alt` first needs nothing, as the other is still down.
+    pub fn needs_mask_after(&self, id: BindingId, vk: u16) -> bool {
+        let released = modifier_bit(vk);
+        !self.other_sent
+            && self.bound.iter().any(|b| {
+                b.id == id
+                    && b.vk == 0
+                    && b.modifiers.iter().any(|m| {
+                        matches!(m, Modifier::Meta | Modifier::Alt) && sides(*m) & released == 0
+                    })
+            })
     }
 
     /// The cancel key while the dictation key is held: `Escape` with `Ctrl` would open a system
@@ -296,7 +322,7 @@ impl Tracker {
         let binding = self.bound.iter().find(|b| b.id == id)?;
         let unseen = self.keys.iter().any(|k| k.vk == binding.vk && k.swallowed);
         (self.available() && !unseen).then(|| {
-            self.held(binding.vk, &down)
+            (binding.vk == 0 || self.held(binding.vk, &down))
                 && binding.modifiers.iter().all(|m| {
                     MODIFIER_KEYS
                         .iter()
@@ -313,6 +339,20 @@ impl Tracker {
                 .iter()
                 .any(|k| k.vk == vk && (k.down || !k.injected))
     }
+}
+
+/// Whether this key makes the two modifiers of a pair complete, with no third one down. The
+/// second side of one that is down already changes nothing.
+fn completes(binding: &Bound, own: u8, held: u8) -> bool {
+    own != 0
+        && ALL_MODIFIERS.iter().all(|m| {
+            let wanted = binding.modifiers.contains(m);
+            wanted == ((held | own) & sides(*m) != 0)
+        })
+        && binding
+            .modifiers
+            .iter()
+            .any(|m| sides(*m) & own != 0 && sides(*m) & held == 0)
 }
 
 /// A registered shortcut wants exactly its modifiers, as Windows does, and so does a mouse

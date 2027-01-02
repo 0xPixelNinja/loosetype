@@ -26,7 +26,8 @@ impl Platform {
     pub fn default_shortcut(self) -> Shortcut {
         match self {
             Self::Mac => Shortcut::new([Modifier::Alt], "Space"),
-            Self::Windows | Self::Linux => Shortcut::new([], "ControlRight"),
+            Self::Windows => Shortcut::new([Modifier::Ctrl, Modifier::Meta], ""),
+            Self::Linux => Shortcut::new([], "ControlRight"),
         }
     }
 
@@ -34,7 +35,7 @@ impl Platform {
     pub fn suggested_shortcuts(self) -> Vec<Shortcut> {
         let others: &[&str] = match self {
             Self::Mac => &["MetaRight", "F5"],
-            Self::Windows => &["F9"],
+            Self::Windows => &["ControlRight", "F9"],
             Self::Linux => &["F9", "CapsLock"],
         };
         std::iter::once(self.default_shortcut())

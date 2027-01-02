@@ -57,7 +57,7 @@ impl Keys {
 #[derive(Default)]
 pub(super) struct Watched {
     pub bound: Keys,
-    pub lone_modifiers: Keys,
+    pub modifiers_only: Keys,
     pub buttons: Buttons,
     /// The key to keep from other programs from its next press on, or zero.
     cancel: AtomicU16,
@@ -111,7 +111,7 @@ impl Context {
         }
         let injected = made_up || key.flags.contains(LLKHF_INJECTED);
         if !self.watched.bound.contains(vk) {
-            if down && !injected && self.watched.lone_modifiers.any_down() {
+            if down && !injected && self.watched.modifiers_only.any_down() {
                 let _ = self.messages.send(Message::OtherKey {
                     at_ms: self.clock.mono_ms(),
                 });

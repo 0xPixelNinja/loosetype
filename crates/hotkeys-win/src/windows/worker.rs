@@ -115,9 +115,14 @@ impl Worker {
         match message {
             Message::Key(key) => {
                 for event in self.tracker.key(key) {
-                    if let HotkeyEvent::Pressed { id, .. } = event
-                        && self.tracker.needs_mask(id)
-                    {
+                    let mask = match event {
+                        HotkeyEvent::Pressed { id, .. } => self.tracker.needs_mask(id),
+                        HotkeyEvent::Released { id, .. } => {
+                            self.tracker.needs_mask_after(id, key.vk)
+                        }
+                        _ => false,
+                    };
+                    if mask {
                         system::mask_menu();
                     }
                     self.send(event);
@@ -193,8 +198,8 @@ impl Worker {
         self.watched.bound.set(bound.iter().flat_map(Bound::keys));
         self.tracker.set(bound, system::key_down);
         self.watched
-            .lone_modifiers
-            .set(self.tracker.lone_modifiers());
+            .modifiers_only
+            .set(self.tracker.modifiers_only());
         self.watched.buttons.set(self.tracker.buttons());
         if let Some(hook) = &self.hook {
             hook.sync_mouse();
@@ -213,7 +218,7 @@ impl Worker {
             Some(Code::Scan(scan)) => system::key_at(scan),
             None => 0,
         };
-        if vk == 0 {
+        if vk == 0 && !shortcut.is_modifier_pair() {
             return Err(ErrorCode::ShortcutUnsupported);
         }
         if bound
@@ -235,7 +240,7 @@ impl Worker {
             vk,
             modifiers: shortcut.modifiers.clone(),
             listen_only,
-            lone_modifier: shortcut.is_lone_modifier(),
+            modifiers_only: shortcut.is_modifiers_only(),
         });
         Ok(())
     }

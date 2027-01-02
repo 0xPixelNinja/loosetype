@@ -15,7 +15,7 @@ fn bound(id: BindingId, vk: u16, modifiers: &[Modifier], listen_only: bool) -> B
         vk,
         modifiers: modifiers.to_vec(),
         listen_only,
-        lone_modifier: listen_only && modifiers.is_empty() && vk != ESCAPE,
+        modifiers_only: listen_only && modifiers.is_empty() && vk != ESCAPE,
     }
 }
 
@@ -246,9 +246,9 @@ fn a_shortcut_with_a_normal_key_reports_no_other_key() {
 }
 
 #[test]
-fn the_hook_looks_for_other_keys_only_around_lone_modifiers() {
-    assert_eq!(right_ctrl().lone_modifiers().collect::<Vec<_>>(), [RCTRL]);
-    assert_eq!(ctrl_space().lone_modifiers().count(), 0);
+fn the_hook_looks_for_other_keys_only_around_modifiers_only() {
+    assert_eq!(right_ctrl().modifiers_only().collect::<Vec<_>>(), [RCTRL]);
+    assert_eq!(ctrl_space().modifiers_only().count(), 0);
 }
 
 #[test]
@@ -386,4 +386,91 @@ fn only_a_button_with_win_or_alt_needs_the_menu_masked() {
     assert!(!right_ctrl().needs_mask(DICTATE));
     assert_eq!(back_button(&[]).buttons().collect::<Vec<_>>().len(), 1);
     assert_eq!(right_ctrl().buttons().count(), 0);
+}
+
+const LWIN: u16 = 0x5B;
+const RWIN: u16 = 0x5C;
+const LALT: u16 = 0xA4;
+const LEFT: u16 = 0x25;
+
+fn pair(modifiers: &[Modifier]) -> Tracker {
+    let dictate = Bound {
+        modifiers_only: true,
+        ..bound(DICTATE, 0, modifiers, true)
+    };
+    tracker(vec![dictate, bound(CANCEL, ESCAPE, &[], true)])
+}
+
+fn ctrl_win() -> Tracker {
+    pair(&[Modifier::Ctrl, Modifier::Meta])
+}
+
+#[test]
+fn two_modifiers_start_in_either_order_on_either_side() {
+    for (first, second) in [(LCTRL, LWIN), (LWIN, LCTRL), (RCTRL, RWIN), (RWIN, LCTRL)] {
+        let mut keys = ctrl_win();
+        assert_eq!(keys.key(event(first, true, &[])), []);
+        assert_eq!(keys.key(event(second, true, &[first])), pressed(DICTATE));
+        assert_eq!(keys.key(event(second, true, &[first, second])), []);
+        assert_eq!(
+            keys.is_down(DICTATE, |vk| vk == first || vk == second),
+            Some(true)
+        );
+        assert_eq!(keys.is_down(DICTATE, |vk| vk == first), Some(false));
+    }
+}
+
+#[test]
+fn letting_go_of_either_of_the_two_ends_it_once() {
+    for (gone, left) in [(LCTRL, LWIN), (LWIN, LCTRL)] {
+        let mut keys = ctrl_win();
+        keys.key(event(LCTRL, true, &[]));
+        keys.key(event(LWIN, true, &[LCTRL]));
+        assert_eq!(
+            keys.key(event(gone, false, &[LCTRL, LWIN])),
+            released(DICTATE)
+        );
+        assert_eq!(keys.key(event(left, false, &[left])), []);
+        assert!(!keys.busy(|_| false));
+    }
+}
+
+#[test]
+fn a_third_modifier_or_one_of_the_two_is_not_the_pair() {
+    let mut keys = ctrl_win();
+    assert_eq!(keys.key(event(LCTRL, true, &[])), []);
+    assert_eq!(keys.key(event(RCTRL, true, &[LCTRL])), []);
+    assert_eq!(keys.key(event(LWIN, true, &[LSHIFT, LCTRL])), []);
+    keys.key(event(LWIN, false, &[LWIN]));
+    assert_eq!(keys.key(event(LWIN, true, &[LALT, LCTRL])), []);
+}
+
+#[test]
+fn the_hook_looks_for_other_keys_around_both_modifiers() {
+    let watched: Vec<_> = ctrl_win().modifiers_only().collect();
+    assert_eq!(watched, [LCTRL, RCTRL, LWIN, RWIN]);
+    assert_eq!(ctrl_win().watched().collect::<Vec<_>>()[0], ESCAPE);
+}
+
+#[test]
+fn another_key_with_the_two_is_reported_and_nothing_is_masked() {
+    let mut keys = ctrl_win();
+    keys.key(event(LCTRL, true, &[]));
+    keys.key(event(LWIN, true, &[LCTRL]));
+    assert!(keys.needs_mask_after(DICTATE, LCTRL));
+    assert_eq!(keys.other_key(9), OTHER);
+    assert_eq!(keys.other_key(9), None);
+    keys.key(event(LCTRL, false, &[LCTRL, LWIN]));
+    assert!(!keys.needs_mask_after(DICTATE, LCTRL));
+    assert_eq!(keys.swallow(), None);
+    assert_eq!(keys.key(event(LEFT, true, &[LWIN])), []);
+}
+
+#[test]
+fn only_win_or_alt_left_down_needs_the_mask() {
+    assert!(ctrl_win().needs_mask_after(DICTATE, RCTRL));
+    assert!(!ctrl_win().needs_mask_after(DICTATE, LWIN));
+    assert!(pair(&[Modifier::Ctrl, Modifier::Alt]).needs_mask_after(DICTATE, LCTRL));
+    assert!(!pair(&[Modifier::Ctrl, Modifier::Shift]).needs_mask_after(DICTATE, LCTRL));
+    assert!(!right_ctrl().needs_mask_after(DICTATE, RCTRL));
 }

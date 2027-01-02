@@ -270,7 +270,7 @@ fn a_long_recording_can_be_brought_back_after_a_cancel() {
 }
 
 #[test]
-fn another_key_is_reported_once_and_only_for_a_modifier_alone() {
+fn another_key_is_reported_once_and_only_for_modifiers() {
     let count = |shortcut: Shortcut| {
         let keys = FakeHotkeys::default();
         let (sender, events) = unbounded();
@@ -286,6 +286,7 @@ fn another_key_is_reported_once_and_only_for_a_modifier_alone() {
         events.try_iter().filter(other).count()
     };
     assert_eq!(count(Platform::Windows.default_shortcut()), 1);
+    assert_eq!(count(Platform::Linux.default_shortcut()), 1);
     assert_eq!(count(Platform::Mac.default_shortcut()), 0);
 }
 

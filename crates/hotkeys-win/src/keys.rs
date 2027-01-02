@@ -153,10 +153,17 @@ mod tests {
         for (name, vk) in [("MouseMiddle", 4), ("MouseBack", 5), ("MouseForward", 6)] {
             assert_eq!(lookup(name), Some(Code::Key(vk)));
             assert!(listen_only(&Shortcut::new([Modifier::Ctrl], name)));
-            assert!(!Shortcut::new([], name).is_lone_modifier());
+            assert!(!Shortcut::new([], name).is_modifiers_only());
         }
         assert_eq!(lookup("MouseLeft"), None);
         assert_eq!(lookup("MouseRight"), None);
+    }
+
+    #[test]
+    fn two_modifiers_are_watched_and_never_registered() {
+        let pair = Shortcut::new([Modifier::Ctrl, Modifier::Meta], "");
+        assert!(listen_only(&pair));
+        assert_eq!(lookup(&pair.key), None);
     }
 
     #[test]

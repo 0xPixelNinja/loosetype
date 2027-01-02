@@ -13,8 +13,8 @@
 //!
 //! While the dictation key is held, a cancel key such as `Escape` does not reach other programs.
 //!
-//! While a modifier that is bound alone is held, `OtherKey` says that another key went down,
-//! never which one.
+//! While a modifier bound alone, or a pair of them, is held, `OtherKey` says that another key
+//! went down, never which one. A pair is only watched, so Windows keeps all its shortcuts.
 //!
 //! `Lost` is sent with `HookRemoved`, `Sleep` or `InputDesktopUnavailable`. Windows has no
 //! secure input and no permission to take away.

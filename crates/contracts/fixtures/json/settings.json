@@ -4,8 +4,11 @@
     "interface_language": null,
     "theme": "system",
     "shortcut": {
-      "modifiers": [],
-      "key": "ControlRight"
+      "modifiers": [
+        "ctrl",
+        "meta"
+      ],
+      "key": ""
     },
     "press_mode": "hold",
     "dictation_languages": [],

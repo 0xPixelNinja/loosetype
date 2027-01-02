@@ -1,9 +1,45 @@
-use loosetype_contracts::{BarPlacement, BarSpot};
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize};
+//! The screens on fake data.
+
+use std::sync::Arc;
+
+use loosetype_contracts::{AppService, BarPlacement, BarSpot};
+use loosetype_testkit::{FakeApp, Scene};
+use tauri::{
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindowBuilder,
+};
+
+use crate::{Service, forward_events};
 
 const MARGIN: f64 = 24.0;
 
-/// Plain placement with no native fixes, until the overlay crates are joined.
+/// Linux has no real parts. Elsewhere `LOOSETYPE_SCENE` asks for the fake, in development builds
+/// only, so that an installed app can never be one.
+pub fn scene() -> Option<Scene> {
+    let asked = std::env::var("LOOSETYPE_SCENE").ok();
+    let scene = asked.map(|name| Scene::parse(&name).unwrap_or_default());
+    if cfg!(target_os = "linux") {
+        Some(scene.unwrap_or_default())
+    } else {
+        scene.filter(|_| cfg!(debug_assertions))
+    }
+}
+
+pub fn start(handle: &AppHandle, scene: Scene) -> tauri::Result<()> {
+    let service: Arc<dyn AppService> = Arc::new(FakeApp::new(scene));
+    handle.manage(Service {
+        app: Arc::clone(&service),
+        is_fake: true,
+    });
+    forward_events(handle, service.as_ref());
+    for config in &handle.config().app.windows {
+        if !config.create {
+            WebviewWindowBuilder::from_config(handle, config)?.build()?;
+        }
+    }
+    Ok(())
+}
+
+/// Plain placement with no native fixes.
 pub fn place(app: &AppHandle, bar: BarPlacement) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window("bar") else {
         return Ok(());
@@ -22,7 +58,8 @@ pub fn place(app: &AppHandle, bar: BarPlacement) -> tauri::Result<()> {
         area.size.cast(),
         size,
         margin,
-    ))
+    ))?;
+    window.show()
 }
 
 fn position(

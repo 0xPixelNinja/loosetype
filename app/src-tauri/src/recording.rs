@@ -17,7 +17,7 @@ pub fn serve<R: Runtime>(
     let id = DictationId(request.uri().path().trim_start_matches('/').to_owned());
     thread::spawn(move || {
         let audio = allowed
-            .then(|| app.state::<Service>().0.recording(id).ok())
+            .then(|| app.state::<Service>().app.recording(id).ok())
             .flatten();
         let response = match audio {
             Some(audio) => Response::builder()

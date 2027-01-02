@@ -1,0 +1,181 @@
+//! The app on a system where it can dictate.
+
+use std::sync::Arc;
+use std::{env, process, thread};
+
+use loosetype_audio::{FlacCodec, MicrophoneSource};
+use loosetype_contracts::{
+    AppService, AudioCodec, AudioSource, Clock, CodeName, EngineId, Reporter, Store, SystemClock,
+};
+use loosetype_engine_host::{Deadlines, EngineHost};
+use loosetype_packs::Packs;
+use loosetype_report::{CrashReporter, install_panic_hook};
+use loosetype_sounds::SystemSounds;
+use loosetype_startup::{HIDDEN_ARGUMENT, SystemStartup};
+use loosetype_textproc::Processor;
+use tauri::{AppHandle, Builder, Manager, RunEvent, WindowEvent, Wry};
+
+use crate::app::texts::Texts;
+use crate::app::{App, Computer, Parts, faults};
+use crate::shell::DesktopShell;
+use crate::{Service, store, system};
+
+/// What a test program may put in place of the real thing.
+pub struct Replace {
+    /// Called twice, see `Parts::microphone`.
+    pub microphone: Box<dyn Fn() -> Box<dyn AudioSource> + Send>,
+    /// Called when everything runs.
+    pub started: Box<dyn FnOnce(Arc<dyn AppService>) + Send>,
+}
+
+impl Default for Replace {
+    fn default() -> Self {
+        Self {
+            microphone: Box::new(|| Box::new(MicrophoneSource::new())),
+            started: Box::new(|_| {}),
+        }
+    }
+}
+
+/// Everything one running copy holds on to.
+struct Running {
+    app: App,
+    shell: Arc<DesktopShell>,
+}
+
+/// A second start only shows the window of the first.
+pub fn one_copy(builder: Builder<Wry>) -> Builder<Wry> {
+    builder.plugin(tauri_plugin_single_instance::init(
+        |handle, arguments, _| {
+            if arguments.iter().any(|argument| argument == HIDDEN_ARGUMENT) {
+                return;
+            }
+            if let Some(running) = handle.try_state::<Running>() {
+                let shell = Arc::clone(&running.shell);
+                thread::spawn(move || shell.open_window(None));
+            }
+        },
+    ))
+}
+
+pub fn start(
+    handle: &AppHandle,
+    replace: Replace,
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let dir = handle.path().app_local_data_dir()?;
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let codec: Arc<dyn AudioCodec> = Arc::new(FlacCodec);
+    let (system_version, memory_mb, language_name) = system::computer();
+    let computer = Computer {
+        about: faults::Computer {
+            app_version: name(&handle.package_info().version.to_string()),
+            system_version,
+            architecture: name(env::consts::ARCH),
+        },
+        memory_mb,
+        languages: sys_locale::get_locales().collect(),
+        language_name,
+    };
+    let texts = Texts::pick(None, &computer.languages);
+    // Before the crash reports, whose folder is inside: the store makes it private.
+    let Some(store) = store::open(&dir, &codec, texts) else {
+        process::exit(1);
+    };
+    // No address: nothing is ever sent.
+    let reporter = Arc::new(CrashReporter::new(
+        &dir.join("reports"),
+        None,
+        Arc::clone(&clock),
+    )?);
+    install_panic_hook(
+        Arc::clone(&reporter),
+        faults::blank(&computer.about, texts.language()),
+    );
+
+    let packs = Arc::new(Packs::bundled(&dir.join("packs"), memory_mb.into())?);
+    let parts = system::parts(Arc::clone(&clock))?;
+    let shell = DesktopShell::new(handle.clone());
+    let loaded = Arc::clone(&packs);
+    let app = App::start(Parts {
+        computer,
+        clock,
+        store: Arc::new(store) as Arc<dyn Store>,
+        codec,
+        hotkeys: parts.hotkeys,
+        microphone: replace.microphone,
+        probe: parts.probe,
+        context: parts.context,
+        delivery: parts.delivery,
+        permissions: parts.permissions,
+        engine: Arc::new(EngineHost::new(engine_program, Deadlines::default())),
+        packs,
+        pack_loaded: Box::new(move |pack, worked| loaded.report_load(pack, worked)),
+        text: Arc::new(Processor),
+        sounds: Arc::new(SystemSounds::new()),
+        startup: Arc::new(SystemStartup::new()),
+        reporter: reporter as Arc<dyn Reporter>,
+        overlay: system::overlay(handle)?,
+        shell: Arc::clone(&shell) as Arc<dyn crate::app::Shell>,
+    })?;
+    shell.connect(&app)?;
+    let service: Arc<dyn AppService> = Arc::new(app.clone());
+    handle.manage(Service {
+        app: Arc::clone(&service),
+        is_fake: false,
+    });
+    crate::forward_events(handle, service.as_ref());
+    handle.manage(Running {
+        app,
+        shell: Arc::clone(&shell),
+    });
+    if !env::args().any(|argument| argument == HIDDEN_ARGUMENT) {
+        thread::spawn(move || shell.open_window(None));
+    }
+    (replace.started)(service);
+    Ok(())
+}
+
+pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
+    let Some(running) = handle.try_state::<Running>() else {
+        return;
+    };
+    match event {
+        // The app stays in the tray without a window, and the bar's window is made anew at times.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        RunEvent::WindowEvent {
+            event: WindowEvent::Focused(true),
+            label,
+            ..
+        } if label == "main" => {
+            let app = running.app.clone();
+            thread::spawn(move || app.look_around());
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            let shell = Arc::clone(&running.shell);
+            thread::spawn(move || shell.open_window(None));
+        }
+        RunEvent::Exit => running.app.shut_down(),
+        _ => {}
+    }
+}
+
+fn name(text: &str) -> CodeName {
+    CodeName::parse(text).unwrap_or_else(|_| system::unknown())
+}
+
+/// The engine programs are installed beside the app.
+fn engine_program(engine: &EngineId) -> Option<process::Command> {
+    let program = match engine.0.as_str() {
+        "tinyasr" => "loosetype-worker-tinyasr",
+        "sherpa" => "loosetype-worker-sherpa",
+        _ => return None,
+    };
+    let folder = env::current_exe().ok()?.parent()?.to_owned();
+    let path = folder
+        .join(program)
+        .with_extension(env::consts::EXE_EXTENSION);
+    Some(process::Command::new(path))
+}

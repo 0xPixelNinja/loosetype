@@ -1,21 +1,34 @@
 //! Joins the parts into one app. Wiring only: behaviour belongs in the crates.
 
-#[cfg(test)]
+#[cfg(any(windows, target_os = "macos", test))]
 mod app;
-mod bar_window;
 mod commands;
+mod fake;
+#[cfg(any(windows, target_os = "macos"))]
+mod real;
 mod recording;
+#[cfg(any(windows, target_os = "macos"))]
+mod shell;
+#[cfg(any(windows, target_os = "macos"))]
+mod store;
+#[cfg(any(windows, target_os = "macos"))]
+mod system;
 
 use std::sync::Arc;
 use std::thread;
 
 use loosetype_contracts::{AppEvent, AppService};
-use loosetype_testkit::{FakeApp, Scene};
+#[cfg(any(windows, target_os = "macos"))]
+pub use real::Replace;
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
+use tauri::AppHandle;
 use tauri_specta::{Builder, ErrorHandlingMode, Event, collect_events};
 
-pub(crate) struct Service(pub Arc<dyn AppService>);
+pub(crate) struct Service {
+    pub app: Arc<dyn AppService>,
+    /// The fake has no window parts, so the bar is placed without them.
+    pub is_fake: bool,
+}
 
 /// The one event the windows listen to.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
@@ -33,31 +46,53 @@ pub fn interface() -> Builder<tauri::Wry> {
 }
 
 pub fn run() -> tauri::Result<()> {
+    run_with(
+        #[cfg(any(windows, target_os = "macos"))]
+        Replace::default(),
+    )
+}
+
+/// The same app, for a program that tests it without a microphone.
+pub fn run_with(#[cfg(any(windows, target_os = "macos"))] replace: Replace) -> tauri::Result<()> {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();
     let interface = interface();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(any(windows, target_os = "macos"))]
+    let builder = real::one_copy(builder);
+    let app = builder
+        // Otherwise the window library reads the keyboard itself while our window has the focus, and
+        // Windows then tells the shortcut nothing.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .register_asynchronous_uri_scheme_protocol("recording", recording::serve)
         .invoke_handler(interface.invoke_handler())
         .setup(move |app| {
             interface.mount_events(app)?;
-            let scene = std::env::var("LOOSETYPE_SCENE").ok();
-            let scene = scene
-                .and_then(|name| Scene::parse(&name))
-                .unwrap_or_default();
-            let service: Arc<dyn AppService> = Arc::new(FakeApp::new(scene));
-            let events = service.subscribe();
-            app.manage(Service(service));
-            let handle = app.handle().clone();
-            thread::spawn(move || {
-                for event in events {
-                    if let Err(error) = AppNotice(event).emit(&handle) {
-                        tracing::warn!(%error, "event not delivered");
-                    }
-                }
-            });
+            if let Some(scene) = fake::scene() {
+                fake::start(app.handle(), scene)?;
+                return Ok(());
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            real::start(app.handle(), replace)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?;
+    #[cfg(any(windows, target_os = "macos"))]
+    app.run(|handle, event| real::handle_event(handle, &event));
+    #[cfg(target_os = "linux")]
+    app.run(|_, _| {});
+    Ok(())
+}
+
+pub(crate) fn forward_events(handle: &AppHandle, service: &dyn AppService) {
+    let events = service.subscribe();
+    let handle = handle.clone();
+    thread::spawn(move || {
+        for event in events {
+            if let Err(error) = AppNotice(event).emit(&handle) {
+                tracing::warn!(%error, "event not delivered");
+            }
+        }
+    });
 }

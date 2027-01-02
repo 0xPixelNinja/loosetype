@@ -1,7 +1,7 @@
 use loosetype_contracts::*;
 use tauri::{AppHandle, State};
 
-use crate::{Service, bar_window};
+use crate::{Service, fake};
 
 /// One command for each method of `AppService`, with the same name.
 macro_rules! forward {
@@ -9,7 +9,7 @@ macro_rules! forward {
         $(
             #[tauri::command(async)]
             fn $name(service: State<'_, Service>, $($arg: $type),*) -> Result<$output> {
-                service.0.$name($($arg),*)
+                service.app.$name($($arg),*)
             }
         )+
 
@@ -66,6 +66,8 @@ forward! {
 
 #[tauri::command(async)]
 fn place_bar(app: AppHandle, service: State<'_, Service>, placement: BarPlacement) -> Result<()> {
-    bar_window::place(&app, placement).map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
-    service.0.place_bar(placement)
+    if service.is_fake {
+        fake::place(&app, placement).map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
+    }
+    service.app.place_bar(placement)
 }

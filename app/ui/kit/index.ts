@@ -17,6 +17,7 @@ export {
   type FormDialogProps,
 } from "./dialog";
 export { SearchField, type SearchFieldProps, TextField, type TextFieldProps } from "./field";
+export { FormChange } from "./form-change";
 export {
   Actions,
   AppFrame,

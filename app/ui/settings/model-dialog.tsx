@@ -1,9 +1,11 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApi } from "../api";
+import { type Api, useApi, useLoaded } from "../api";
 import type { ErrorCode, ModelChoice, PackView } from "../generated/bindings";
 import { useFormat } from "../i18n";
 import { FormDialog, Progress, RadioCards } from "../kit";
+import { bytesOf, LargerChoice, packsOf, splitPacks } from "../packs/larger";
+import { isBusy as isFetching } from "../packs/serving";
 import type { GroupProps } from "./save";
 
 const AUTOMATIC = "automatic";
@@ -45,6 +47,18 @@ export function ModelDialog({ settings, save, setNotSaved, packs, onClose }: Pro
   );
   const view = offered.find((p) => p.pack.id === choice);
   const status = view?.status;
+  /* A larger pack that leaves a language out cannot be chosen. Automatic uses it where it can. */
+  const key = spoken.join(" ");
+  const recommend = useCallback((a: Api) => a.recommendPacks(key ? key.split(" ") : []), [key]);
+  const recommended = useLoaded(recommend).data ?? [];
+  const larger = splitPacks(spoken, recommended, packs).larger.filter(
+    ({ view: pack }) => !offered.includes(pack),
+  );
+  const extras = packsOf(larger);
+  const isComing = extras.length > 0 && extras.every((pack) => isFetching(pack.status));
+  const [wantsLarger, setWantsLarger] = useState(false);
+  const asked =
+    choice === AUTOMATIC && wantsLarger ? extras.filter((pack) => !isFetching(pack.status)) : [];
   const needsDownload = status !== undefined && status.kind !== "installed";
   const isBusy = needsDownload && awaited?.id === choice && status.kind !== "stopped";
   const reason = (code: ErrorCode) => t(REASONS[code] ?? "download_failed");
@@ -66,6 +80,15 @@ export function ModelDialog({ settings, save, setNotSaved, packs, onClose }: Pro
     setError(reason(answer.error.code));
   };
 
+  const addLarger = async () => {
+    setError(undefined);
+    for (const { pack } of asked) {
+      const answer = await api.downloadPack(pack.id);
+      if (answer.status === "error") return setError(reason(answer.error.code));
+    }
+    await use(AUTOMATIC);
+  };
+
   const arrived = useEffectEvent((id: string) => {
     setAwaited(undefined);
     void use(id);
@@ -80,6 +103,7 @@ export function ModelDialog({ settings, save, setNotSaved, packs, onClose }: Pro
     onClose();
   };
   const submitText = () => {
+    if (asked.length > 0) return t("download_size", { size: format.megabytes(bytesOf(asked)) });
     if (!needsDownload) return t("save");
     return status.kind === "stopped" ? t("try_again") : t("download");
   };
@@ -90,7 +114,10 @@ export function ModelDialog({ settings, save, setNotSaved, packs, onClose }: Pro
       isOpen
       onClose={close}
       submit={submitText()}
-      onSubmit={() => void (needsDownload ? download(choice) : use(choice))}
+      onSubmit={() => {
+        if (asked.length > 0) return void addLarger();
+        void (needsDownload ? download(choice) : use(choice));
+      }}
       isBlocked={isBusy}
       error={error ?? (status?.kind === "stopped" ? reason(status.code) : undefined)}
     >
@@ -114,6 +141,14 @@ export function ModelDialog({ settings, save, setNotSaved, packs, onClose }: Pro
           setError(undefined);
         }}
       />
+      {choice === AUTOMATIC && (
+        <LargerChoice
+          larger={larger}
+          isSelected={wantsLarger || isComing}
+          isDisabled={isComing}
+          onChange={setWantsLarger}
+        />
+      )}
       {isBusy && (
         <Progress
           label={t("downloading_model")}

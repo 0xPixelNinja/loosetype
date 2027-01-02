@@ -61,9 +61,10 @@ function useShown(host: RefObject<HTMLElement | null>) {
 
 async function download(api: Api, language: string) {
   const packs = await api.recommendPacks([language]);
-  const ids = packs.status === "ok" ? packs.data : [];
-  const answers = await Promise.all(ids.map((id) => api.downloadPack(id)));
-  if (answers.length === 0 || answers.some((answer) => answer.status === "error")) {
+  /* The usual pack comes first. A larger one is only fetched when asked for. */
+  const id = packs.status === "ok" ? packs.data[0] : undefined;
+  const answer = id ? await api.downloadPack(id) : undefined;
+  if (answer?.status !== "ok") {
     await api.openScreen("packs");
   }
 }

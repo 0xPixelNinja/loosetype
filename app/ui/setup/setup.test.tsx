@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { I18nextProvider } from "react-i18next";
@@ -89,6 +89,12 @@ function show(api: Api, language = "en") {
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const press = async (name: string | RegExp) => userEvent.click(await button(name));
+const search = () => screen.getByRole("combobox", { name: "Search languages" });
+const choose = async (name: RegExp) => {
+  await userEvent.click(await screen.findByRole("combobox", { name: "Search languages" }));
+  await userEvent.click(await screen.findByRole("option", { name }));
+};
+const chosen = () => [...document.querySelectorAll(".setup-tag")].map((tag) => tag.textContent);
 const step = (name: RegExp) =>
   screen
     .getAllByRole("button", { name })
@@ -103,9 +109,7 @@ test("goes from the first question to the app", async () => {
   const { api } = app();
   show(api);
   await heading("Which languages do you speak?");
-  expect((screen.getByRole("checkbox", { name: "English" }) as HTMLInputElement).checked).toBe(
-    true,
-  );
+  expect(chosen()).toEqual(["English"]);
   await press("Download 32 MB");
   await screen.findByText("Downloaded");
   await press("Continue");
@@ -113,13 +117,6 @@ test("goes from the first question to the app", async () => {
   await heading("Let Loosetype hear you");
   await screen.findByText("Your microphone is ready");
   await press("Continue");
-
-  await heading("Send crash reports?");
-  for (const name of ["Send reports", "Do not send"]) {
-    expect((await button(name)).getAttribute("aria-pressed")).toBe("false");
-  }
-  await press("Do not send");
-  expect((await settingsOf(api)).crash_reports).toBe("no");
 
   await heading("Say one sentence");
   const field = screen.getByRole("textbox", { name: "Your text" }) as HTMLInputElement;
@@ -136,6 +133,12 @@ test("goes from the first question to the app", async () => {
   await heading("Setup is finished");
   screen.getByText("Ctrl + Win");
   screen.getByText("It starts with your computer. You can change that in Settings.");
+  for (const name of ["Send reports", "Do not send"]) {
+    expect((await button(name)).getAttribute("aria-pressed")).toBe("false");
+  }
+  await press("Do not send");
+  expect((await settingsOf(api)).crash_reports).toBe("no");
+  expect((await button("Do not send")).getAttribute("aria-pressed")).toBe("true");
   await press("Open Loosetype");
   await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
 });
@@ -156,13 +159,102 @@ test("does not claim to start with the computer when that is off", async () => {
 test("asks for a language before it downloads, and saves the choice", async () => {
   const { api } = app();
   show(api);
-  await userEvent.click(await screen.findByRole("checkbox", { name: "English" }));
+  await press("Remove English");
+  /* The focus goes back to the field, which opens its list. */
+  expect(document.activeElement).toBe(search());
+  await userEvent.keyboard("{Escape}");
   expect((await button("Choose a language")).getAttribute("aria-disabled")).toBe("true");
-  await userEvent.click(screen.getByRole("checkbox", { name: "Deutsch" }));
-  await userEvent.click(screen.getByRole("checkbox", { name: "Français" }));
+  await choose(/Deutsch/);
+  await choose(/Français/);
+  expect(chosen()).toEqual(["Deutsch", "Français"]);
   await press("Download 32 MB");
   await screen.findByText("Downloaded");
   expect((await settingsOf(api)).dictation_languages).toEqual(["de", "fr"]);
+});
+
+const larger = (name: RegExp) => screen.findByRole("checkbox", { name });
+const LARGER = /^Fewer mistakes in English, 672 MB more$/;
+
+test("downloads only the small pack unless more is asked for", async () => {
+  const { api } = app();
+  const download = vi.spyOn(api, "downloadPack");
+  show(api);
+  expect(((await larger(LARGER)) as HTMLInputElement).checked).toBe(false);
+  await press("Download 32 MB");
+  await screen.findByText("Downloaded");
+  expect(download.mock.calls).toEqual([["example-en-uk"]]);
+  /* It is still offered, and fetched by itself. */
+  await userEvent.click(await larger(LARGER));
+  await press("Download 672 MB");
+  await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
+  expect(download.mock.calls).toEqual([["example-en-uk"], ["example-large"]]);
+});
+
+test("shows one download over everything, and lets the practice start with the small pack", async () => {
+  const { api } = app({ pace: 3 });
+  show(api);
+  await userEvent.click(await larger(LARGER));
+  await press("Download 704 MB");
+  await waitFor(async () => {
+    const answer = await api.packs();
+    if (answer.status === "error") throw new Error(answer.error.code);
+    expect(answer.data.find((v) => v.pack.id === "example-en-uk")?.status.kind).toBe("installed");
+  });
+  /* The small one is here, the larger one is not. */
+  expect(screen.queryByText("Downloaded")).toBeNull();
+  screen.getByRole("progressbar", { name: "Download" });
+  await press("Continue");
+  await press("Continue");
+  await heading("Say one sentence");
+  screen.getByRole("textbox", { name: "Your text" });
+});
+
+test("fetches the small pack before the larger one", async () => {
+  const { api } = app({ pace: 1000 });
+  const download = vi.spyOn(api, "downloadPack");
+  show(api);
+  await userEvent.click(await larger(LARGER));
+  await press("Download 704 MB");
+  await waitFor(() => expect(download.mock.calls).toEqual([["example-en-uk"], ["example-large"]]));
+  const box = (await larger(LARGER)) as HTMLInputElement;
+  await waitFor(() => expect(box.disabled).toBe(true));
+  expect(box.checked).toBe(true);
+});
+
+test("names the chosen languages that the larger pack is for", async () => {
+  const { api } = app();
+  show(api);
+  await choose(/Français/);
+  await choose(/العربية/);
+  await larger(/^Fewer mistakes in English and French, 672 MB more$/);
+  await press("Remove English");
+  await press("Remove Français");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("finds a language by either name or its tag, with the keyboard alone", async () => {
+  const { api } = app();
+  show(api);
+  await heading("Which languages do you speak?");
+  const field = search();
+  const options = () => screen.queryAllByRole("option").map((option) => option.textContent);
+  for (const typed of ["Deutsch", "German", "de"]) {
+    await userEvent.clear(field);
+    await userEvent.type(field, typed);
+    expect(options()).toContain("DeutschGerman");
+  }
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(chosen()).toEqual(["English", "Deutsch"]);
+  expect((field as HTMLInputElement).value).toBe("");
+  screen.getByText("Deutsch added");
+  /* The chosen ones are not offered again. */
+  await userEvent.type(field, "Deutsch");
+  expect(screen.queryAllByRole("option", { name: /Deutsch/ })).toEqual([]);
+  screen.getByText("No language found");
+  await userEvent.keyboard("{Escape}");
+  await userEvent.tab();
+  await userEvent.keyboard("{Delete}");
+  expect(chosen()).toEqual(["Deutsch"]);
 });
 
 test("goes on while the download runs, and waits for it at the practice", async () => {
@@ -173,7 +265,6 @@ test("goes on while the download runs, and waits for it at the practice", async 
   await press("Continue");
   await heading("Let Loosetype hear you");
   await press("Continue");
-  await press("Do not send");
   await heading("Say one sentence");
   screen.getByText(/Ready when the download finishes, 0%/);
   expect(screen.queryByRole("textbox")).toBeNull();
@@ -186,7 +277,7 @@ test("says that it is offline, and tries again on the same step", async () => {
   /* The offline scene already has English, so the practice is where it resumes. */
   await waitFor(() => expect(step(/Languages/)).toBeTruthy());
   await userEvent.click(step(/Languages/));
-  await userEvent.click(await screen.findByRole("checkbox", { name: "Deutsch" }));
+  await choose(/Deutsch/);
   await press("Download 32 MB");
   await screen.findByText("You are offline. What you have is kept.");
   await press("Try again");
@@ -273,8 +364,6 @@ test.each([
   show(api);
   await heading("Let Loosetype hear you");
   await press("Continue");
-  await heading("Send crash reports?");
-  await press("Do not send");
   await heading("Say one sentence");
   await screen.findByText(problem);
   expect(screen.queryByRole("textbox")).toBeNull();
@@ -299,16 +388,15 @@ test("opens the Mac settings and notices by itself that access was given", async
   await screen.findByText("Loosetype can type for you.");
   expect(screen.queryByText("Monitor Everything You Do")).toBeNull();
   await press("Continue");
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
 });
 
 test("pasting by hand is a normal choice", async () => {
   const { api } = onMac();
   show(api);
   await press("Paste with Cmd+V");
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
   expect(step(/Full access/).textContent).toContain("Cmd+V");
-  await press("Send reports");
   await press("Hold and talk");
   await press("Press again to type");
   await screen.findByText("Paste it with Cmd+V.");
@@ -320,13 +408,32 @@ test("pasting by hand is a normal choice", async () => {
 test("has no access step on Windows", async () => {
   const { api } = app({ scene: "no_access", settings: { setup_done: false } });
   show(api);
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
   expect(screen.queryByRole("button", { name: /Full access/ })).toBeNull();
 });
+
+test("the Mac asks for access again after a restart, and can be left by hand", async () => {
+  const { api } = onMac();
+  const first = show(api);
+  await press("Paste with Cmd+V");
+  first.unmount();
+  show(api);
+  await heading("Let it type for you");
+  await press("Paste with Cmd+V");
+  await heading("Say one sentence");
+});
+
+const toTheEnd = async () => {
+  await press("Hold and talk");
+  await press("Press again to type");
+  await press("Finish");
+  await heading("Setup is finished");
+};
 
 test("shows what is in a report and gives the focus back", async () => {
   const { api } = app({ scene: "normal", settings: { setup_done: false } });
   show(api);
+  await toTheEnd();
   const link = await button("What is in a report");
   await userEvent.click(link);
   const dialog = screen.getByRole("dialog", { name: "What is in a report" });
@@ -336,32 +443,95 @@ test("shows what is in a report and gives the focus back", async () => {
   await waitFor(() => expect(document.activeElement).toBe(link));
 });
 
-test("an answer without a language leads to what is missing", async () => {
-  const { api } = app();
-  show(api);
-  await waitFor(() => expect(step(/Crash reports/)).toBeTruthy());
-  await userEvent.click(step(/Crash reports/));
-  await press("Send reports");
-  await screen.findByText("Add a language first");
-  expect((await button("Send reports")).getAttribute("aria-pressed")).toBe("true");
-  expect(step(/Languages/).textContent).toContain("skipped");
-  await press("Languages");
-  await heading("Which languages do you speak?");
-});
-
-test("the practice can be finished only once crash reports are answered", async () => {
+test("opens the app without an answer about crash reports", async () => {
   const { api } = app({ scene: "normal", settings: { setup_done: false } });
   show(api);
-  await heading("Send crash reports?");
-  await userEvent.click(step(/Try it/));
-  await press("Hold and talk");
-  await press("Press again to type");
-  await screen.findByText("Crash reports need your answer");
-  expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
-  await press("Answer");
-  await press("Do not send");
-  await press("Finish");
-  await heading("Setup is finished");
+  expect(screen.queryByRole("button", { name: /Crash reports/ })).toBeNull();
+  await toTheEnd();
+  await press("Open Loosetype");
+  await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
+  expect((await settingsOf(api)).crash_reports).toBe("not_asked");
+});
+
+const where = () => document.querySelector(".setup-key p")?.textContent;
+
+test("shows where the key is, and takes another one on the practice", async () => {
+  const { api } = app({
+    scene: "normal",
+    settings: { setup_done: false, shortcut: { modifiers: [], key: "ControlRight" } },
+  });
+  const pause = vi.spyOn(api, "pauseShortcuts");
+  show(api);
+  await heading("Say one sentence");
+  expect(where()).toBe("The Ctrl key to the right of the space bar");
+  expect(document.querySelector(".setup-keys-name")?.textContent).toBe("Ctrl");
+  const field = screen.getByRole("textbox", { name: "Your text" });
+  await press("Use another key");
+  await press("Record a key");
+  expect(pause).toHaveBeenCalledWith(true);
+  /* The keyboard of user-event has no right Alt. */
+  fireEvent.keyDown(window, { code: "AltRight", key: "Alt" });
+  fireEvent.keyUp(window, { code: "AltRight", key: "Alt" });
+  await press("Save");
+  expect((await settingsOf(api)).shortcut.key).toBe("AltRight");
+  expect(where()).toBe("The Alt key to the right of the space bar");
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  await toTheEnd();
+  screen.getByText("Right Alt");
+  expect(where()).toBe("The Alt key to the right of the space bar");
+});
+
+test("names the key of a Mac as the Mac does", async () => {
+  const { api } = app({
+    scene: "normal",
+    platform: "mac",
+    settings: { setup_done: false, shortcut: { modifiers: [], key: "MetaRight" } },
+  });
+  show(api);
+  await button("Use another key");
+  expect(where()).toBe("The Command key to the right of the space bar");
+  expect(document.querySelector(".setup-keys-name")?.textContent).toBe("⌘");
+});
+
+test.each([
+  ["windows", ["ctrl", "meta"], "", "hold", "Hold Ctrl and the Windows key", "Ctrl,Win"],
+  ["windows", ["ctrl"], "MetaLeft", "hold", "Hold Ctrl and the Windows key", "Ctrl,Win"],
+  ["windows", ["meta"], "ControlLeft", "toggle", "Press the Windows key and Ctrl", "Ctrl,Win"],
+  ["windows", ["shift"], "AltRight", "hold", "Hold Shift and Alt", "Shift,Alt"],
+  ["mac", ["alt"], "Space", "hold", "Hold Option and the space bar", "⌥,"],
+  ["windows", [], "ControlLeft", "hold", "The Ctrl key to the left of the space bar", "Ctrl"],
+  ["windows", [], "MetaRight", "hold", "The Windows key to the right of the space bar", "Win"],
+] as const)(
+  "marks %s %s %s on the keyboard",
+  async (platform, modifiers, key, press_mode, words, marks) => {
+    const { api } = app({
+      scene: "normal",
+      platform,
+      settings: { setup_done: false, press_mode, shortcut: { modifiers: [...modifiers], key } },
+    });
+    show(api);
+    await button("Use another key");
+    expect(where()).toBe(words);
+    const signs = [...document.querySelectorAll(".setup-keys-name")].map((s) => s.textContent);
+    expect(signs.join()).toBe(marks);
+    expect(document.querySelectorAll(".setup-keys-slot")).toHaveLength(signs.length);
+  },
+);
+
+test.each([
+  [[], "F9"],
+  [["ctrl"], "F9"],
+  [["ctrl", "shift"], "Space"],
+  [[], "MouseMiddle"],
+] as const)("draws no keyboard for %s %s", async (modifiers, key) => {
+  const { api } = app({
+    scene: "normal",
+    settings: { setup_done: false, shortcut: { modifiers: [...modifiers], key } },
+  });
+  show(api);
+  await button("Use another key");
+  expect(document.querySelector(".setup-keys")).toBeNull();
+  expect(where()).toBeUndefined();
 });
 
 test("a failed practice does not keep the person in setup", async () => {
@@ -383,7 +553,6 @@ test("continues where it stopped after the app was closed", async () => {
   await screen.findByText("Downloaded");
   await press("Continue");
   await press("Continue");
-  await press("Do not send");
   await heading("Say one sentence");
   first.unmount();
   show(api);
@@ -397,14 +566,13 @@ test("every step can be opened again, and the heading takes the focus", async ()
   for (const [name, title] of [
     [/Languages/, "Which languages do you speak?"],
     [/Microphone/, "Let Loosetype hear you"],
-    [/Crash reports/, "Send crash reports?"],
   ] as const) {
     await userEvent.click(step(name));
     const shown = await heading(title);
     await waitFor(() => expect(document.activeElement).toBe(shown));
   }
   await press("Back");
-  await heading("Let Loosetype hear you");
+  await heading("Which languages do you speak?");
 });
 
 test("offers to load again when the app did not answer", async () => {
@@ -434,7 +602,7 @@ test.each([...languages, LONG])("has no accessibility faults in %s", async (lang
     expect((await axe.run(view.container)).violations.map((v) => v.id)).toEqual([]);
   await check();
   const steps = () => view.container.querySelectorAll<HTMLButtonElement>(".k-step");
-  for (const index of [1, 2, 3]) {
+  for (const index of [1, 2]) {
     await userEvent.click(steps()[index] as HTMLElement);
     await check();
   }

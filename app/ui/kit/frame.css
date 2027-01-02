@@ -87,6 +87,7 @@
 .k-page {
   block-size: 100%;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 44px 64px 64px;
 }
 
@@ -112,12 +113,14 @@
 .k-split-list {
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0 8px 16px;
 }
 
 .k-split-details {
   min-block-size: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 44px 64px 56px;
 }
 

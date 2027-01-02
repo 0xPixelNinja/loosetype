@@ -214,3 +214,17 @@ test("offers to load again when loading fails", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
   await screen.findByRole("list");
 });
+
+test("fetches a larger pack from the Add dialog only when it is ticked", async () => {
+  const { api } = open({ scene: "first_run" });
+  const download = vi.spyOn(api, "downloadPack");
+  await add(/Français/);
+  const more = await screen.findByRole("checkbox", {
+    name: "Fewer mistakes in French, 672 MB more",
+  });
+  expect((more as HTMLInputElement).checked).toBe(false);
+  await screen.findByRole("button", { name: "Download 32 MB" });
+  await userEvent.click(more);
+  await userEvent.click(await screen.findByRole("button", { name: "Download 704 MB" }));
+  await waitFor(() => expect(download.mock.calls).toEqual([["example-fr-de"], ["example-large"]]));
+});

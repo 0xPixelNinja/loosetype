@@ -65,18 +65,17 @@ test("shows the guide, and goes on by itself once access is given", async () => 
   await press("Open Mac settings");
   expect(watch.mock.calls).toEqual([[true]]);
   await screen.findByText("This page goes on once it is on.");
-  expect(button("I turned it on")).toBeNull();
   await give();
   await screen.findByText("Loosetype can type for you.");
   expect(watch).toHaveBeenLastCalledWith(false);
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
 }, 10_000);
 
 test("does not throw forward who comes back later", async () => {
   const { give } = await open();
   await press("Open Mac settings");
   await give();
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
   await press("Back");
   await heading("Let it type for you");
   await pause(1_700);
@@ -88,7 +87,7 @@ test("stops waiting when the page is left, and does not resume by itself", async
   const { watch, give } = await open();
   await press("Open Mac settings");
   await press("Paste with Cmd+V");
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
   expect(watch).toHaveBeenLastCalledWith(false);
   await press("Back");
   await give();
@@ -105,19 +104,32 @@ test("stays as it was while the settings give nothing", async () => {
   expect(button("Paste with Cmd+V")).not.toBeNull();
 }, 10_000);
 
-test("takes the user's word where macOS gives none, and claims nothing", async () => {
-  const { watch } = await open({ unknownAccess: true });
-  await heading("Let it type for you");
-  expect(button("I turned it on")).toBeNull();
+const restartButton = () => button("Restart Loosetype");
+
+test("offers a restart only after the settings were open for a while", async () => {
+  const { api } = await open();
+  const restart = vi.spyOn(api, "restart");
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  await act(() => vi.advanceTimersByTimeAsync(13_000));
+  expect(restartButton()).toBeNull();
   await press("Open Mac settings");
-  await screen.findByRole("button", { name: "I turned it on" });
-  expect(page()).not.toContain("goes on once");
-  expect(page()).not.toContain("can type");
-  await press("I turned it on");
-  await heading("Send crash reports?");
-  expect(watch).toHaveBeenLastCalledWith(false);
-  const step = screen.getByRole("button", { name: /Full access/ });
-  expect(step.textContent).not.toMatch(/Cmd\+V|skipped/);
+  await act(() => vi.advanceTimersByTimeAsync(11_000));
+  expect(restartButton()).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(2_000));
+  expect(page()).toContain("Already on?");
+  await press("Restart Loosetype");
+  expect(restart).toHaveBeenCalledOnce();
+});
+
+test("takes the restart away once access is given", async () => {
+  const { give } = await open();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  await press("Open Mac settings");
+  await act(() => vi.advanceTimersByTimeAsync(13_000));
+  expect(restartButton()).not.toBeNull();
+  await give();
+  await screen.findByText("Loosetype can type for you.");
+  expect(restartButton()).toBeNull();
 });
 
 test.each([
@@ -131,16 +143,18 @@ test.each([
 });
 
 test.each(languages)("has no accessibility faults while it waits in %s", async (language) => {
-  for (const unknownAccess of [false, true]) {
-    const { api } = await open({ unknownAccess }, language);
-    const opened = vi.spyOn(api, "openPermissionSettings");
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".setup-actions button")];
-    await userEvent.click(buttons[0] as HTMLButtonElement);
-    expect(opened).toHaveBeenCalled();
-    const { violations } = await axe.run(document.body, {
-      rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
-    });
-    expect(violations).toEqual([]);
-    cleanup();
-  }
+  const { api } = await open({}, language);
+  const opened = vi.spyOn(api, "openPermissionSettings");
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>(".setup-actions button")];
+  await userEvent.click(buttons[0] as HTMLButtonElement);
+  expect(opened).toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(13_000));
+  expect(document.querySelector(".setup-restart button")).not.toBeNull();
+  vi.useRealTimers();
+  const { violations } = await axe.run(document.body, {
+    rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
+  });
+  expect(violations).toEqual([]);
+  cleanup();
 });

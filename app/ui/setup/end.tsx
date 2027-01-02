@@ -1,7 +1,9 @@
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "../api";
 import { Button, KeyCap, LetterBlock, pasteShortcut, useShortcutName } from "../kit";
+import { CrashQuestion } from "./crash";
 import type { Ready, Run } from "./data";
+import { KeyPlace } from "./keyboard";
 import { grantOf } from "./progress";
 import type { View } from "./view";
 
@@ -27,11 +29,19 @@ export function useEnd({ settings, platform, permissions }: Ready, run: Run): Vi
       </>
     ),
     body: (
-      <div className="setup-actions">
-        <Button onPress={() => void run(api.changeSetting({ name: "setup_done", value: true }))}>
-          {t("open_app")}
-        </Button>
-      </div>
+      <>
+        <KeyPlace
+          shortcut={settings.shortcut}
+          platform={platform}
+          pressMode={settings.press_mode}
+        />
+        <div className="setup-actions">
+          <Button onPress={() => void run(api.changeSetting({ name: "setup_done", value: true }))}>
+            {t("open_app")}
+          </Button>
+        </div>
+        <CrashQuestion answer={settings.crash_reports} run={run} />
+      </>
     ),
     art: <LetterBlock letter={t("letter")} />,
   };

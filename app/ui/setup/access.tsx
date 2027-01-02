@@ -9,22 +9,18 @@ import type { View } from "./view";
 
 /** How long the page says that it worked before setup goes on. */
 const NOTICE = 1_500;
+/** macOS can go on refusing a running program, so a restart is offered after this long. */
+const RESTART_AFTER = 12_000;
 
 const loadGuide = (api: Api) => api.guideView();
 
-export function useAccess(
-  ready: Ready,
-  run: Run,
-  goOn: () => void,
-  isHere: boolean,
-): View & { isToldOn: boolean } {
+export function useAccess(ready: Ready, run: Run, goOn: () => void, isHere: boolean): View {
   const { t } = useTranslation("setup");
   const api = useApi();
   const nameOf = useShortcutName();
   const isSplit = useLoaded(loadGuide).data?.is_split ?? true;
   const [isOpened, setOpened] = useState(false);
-  /* The user's own word, for when macOS does not say. */
-  const [isToldOn, setToldOn] = useState(false);
+  const [isLate, setLate] = useState(false);
   const grant = grantOf(ready.permissions, "send_paste");
   const isGranted = grant === "granted";
   const key = nameOf(pasteShortcut("mac"), "mac");
@@ -44,6 +40,14 @@ export function useAccess(
     return () => void api.watchAccess(false);
   }, [api, isWaiting]);
   useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setTimeout(() => setLate(true), RESTART_AFTER);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [isWaiting]);
+  useEffect(() => {
     if (!hasArrived) return;
     const timer = setTimeout(() => latest.current.goOn(), NOTICE);
     return () => clearTimeout(timer);
@@ -55,7 +59,6 @@ export function useAccess(
     setOpened(true);
     void api.watchAccess(true);
   };
-  const isAsking = isOpened && grant === "unknown";
 
   let lead: View["lead"] = (
     <>
@@ -70,28 +73,16 @@ export function useAccess(
   if (isGranted) lead = t("access_granted");
 
   let said = "";
-  if (isWaiting && grant === "denied") said = t("access_waiting");
+  if (isWaiting) said = t("access_waiting");
   if (isGranted) said = t("access_on");
 
   return {
-    isToldOn,
     title: t("access_title"),
     lead,
     body: (
       <>
         <div className="setup-actions">
-          {isAsking && (
-            <Button
-              onPress={() => {
-                setToldOn(true);
-                goOn();
-              }}
-            >
-              {t("access_told")}
-            </Button>
-          )}
           <Button
-            look={isAsking ? "quiet" : "main"}
             onPress={() => {
               if (isGranted) return goOn();
               void open();
@@ -100,18 +91,20 @@ export function useAccess(
             {isGranted ? t("continue") : t("open_mac_settings")}
           </Button>
           {!isGranted && (
-            <Button
-              look="quiet"
-              onPress={() => {
-                setToldOn(false);
-                goOn();
-              }}
-            >
+            <Button look="quiet" onPress={goOn}>
               {t("paste_instead", { key })}
             </Button>
           )}
         </div>
         <StatusLine>{said}</StatusLine>
+        {isLate && isWaiting && (
+          <div className="setup-restart">
+            <span>{t("already_on")}</span>
+            <Button look="quiet" small onPress={() => void run(api.restart())}>
+              {t("restart")}
+            </Button>
+          </div>
+        )}
       </>
     ),
     art: isSplit && isOpened && !isGranted ? <AppleWarning /> : <OtherWindow />,

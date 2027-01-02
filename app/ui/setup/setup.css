@@ -79,6 +79,15 @@
   display: none;
 }
 
+.setup-restart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-block-start: 8px;
+  color: var(--soft);
+}
+
 .setup :is(.setup-actions, .setup-foot, .setup-why, .setup-finish) .k-button {
   min-block-size: 44px;
   padding-inline: 22px;
@@ -89,6 +98,17 @@
   margin-block-start: 16px;
 }
 
+/* The line for a failed command takes no room until there is one. */
+.setup-text > .k-status:empty {
+  min-block-size: 0;
+}
+
+@media (width > 860px) {
+  .setup-text:has(.setup-languages) {
+    min-block-size: 470px;
+  }
+}
+
 .setup-art {
   min-block-size: 360px;
   display: grid;
@@ -96,13 +116,91 @@
 }
 
 .setup-languages {
+  max-inline-size: 440px;
+  margin-block-start: 24px;
+}
+
+.setup-languages .k-input {
+  min-block-size: 44px;
+  font-size: 16px;
+}
+
+.setup-language-here {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.setup-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.setup-chosen:not([data-empty]) {
+  margin-block-start: 14px;
+}
+
+/* Each one is a small block of its own, as it will stand in the list of languages. */
+.setup-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block-end: var(--nick-deep);
+  padding-inline: 14px 2px;
+  background: var(--tint2);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.setup-tag:focus-visible {
+  outline-offset: -3px;
+}
+
+.setup-tag-remove {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 28px;
-  max-inline-size: 480px;
-  margin: 22px 0 0;
-  padding: 0;
-  border: 0;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 36px;
+  color: var(--soft);
+}
+
+.setup-tag-remove .k-icon {
+  inline-size: 14px;
+  block-size: 14px;
+  stroke-width: 3;
+}
+
+.setup-tag-remove[data-hovered] {
+  color: var(--ink);
+}
+
+.setup-tag-remove[data-focus-visible] {
+  outline-offset: -5px;
+}
+
+.setup-languages .k-search > .k-icon {
+  inset-block-start: 12px;
+}
+
+@media (forced-colors: active) {
+  .setup-tag {
+    border: 1.5px solid;
+  }
+}
+
+.setup-larger {
+  max-inline-size: 440px;
+  margin-block-start: 14px;
+}
+
+.setup-larger .k-checkbox {
+  align-items: start;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.setup-larger + .setup-actions {
+  margin-block-start: 18px;
 }
 
 .setup-progress {
@@ -137,6 +235,39 @@
 .setup-more {
   margin-block-start: 20px;
   font-weight: 600;
+}
+
+/* A small, quiet question of its own under what the page is about. */
+.setup-crash {
+  max-inline-size: 460px;
+  margin-block-start: 28px;
+  padding-block-start: 16px;
+  border-block-start: 1.5px solid var(--seam);
+}
+
+.setup-crash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+
+.setup-crash h2 {
+  font: 700 15px / 1.4 var(--text);
+  letter-spacing: 0;
+}
+
+.setup-crash-lead {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.setup-crash-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-block-start: 10px;
 }
 
 .setup-apple {
@@ -219,32 +350,61 @@
   font-size: 46px;
 }
 
-.setup-broken {
-  --tilt: -7deg;
+.setup-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  margin-block-start: 16px;
+}
+
+.setup-keys {
+  inline-size: 344px;
+  max-inline-size: 100%;
+  overflow: visible;
+  fill: none;
+}
+
+.setup-keys-cap {
+  fill: var(--tint2);
+}
+
+.setup-keys-slot {
+  stroke: var(--edge);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.setup-keys-block {
+  fill: var(--act);
+}
+
+.setup-keys-name {
+  fill: var(--act-ink);
+  font: 700 14px var(--text);
+}
+
+.setup-key-words {
   display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-inline-size: 22em;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
-/* Each half turns by itself. Turning their shared box makes the page scroll sideways. */
-.setup-half {
-  grid-area: 1 / 1;
-  transform: rotate(var(--tilt));
-}
+@media (forced-colors: active) {
+  .setup-keys-cap {
+    stroke: CanvasText;
+  }
 
-.setup-half-top {
-  clip-path: polygon(0 0, 100% 0, 100% 36%, 72% 45%, 55% 36%, 34% 52%, 0 45%);
-}
+  .setup-keys-block {
+    fill: Highlight;
+  }
 
-.setup-half-foot {
-  clip-path: polygon(0 48%, 34% 55%, 55% 39%, 72% 48%, 100% 39%, 100% 100%, 0 100%);
-  transform: rotate(var(--tilt)) translate(20px, 20px) rotate(9deg);
-}
-
-[dir="rtl"] .setup-broken {
-  --tilt: 7deg;
-}
-
-[dir="rtl"] .setup-half-foot {
-  transform: rotate(var(--tilt)) translate(-20px, 20px) rotate(-9deg);
+  .setup-keys-name {
+    fill: HighlightText;
+  }
 }
 
 .setup-quote {
@@ -263,7 +423,7 @@
   gap: 16px;
   min-block-size: 190px;
   padding: 18px 24px 12px;
-  border: 1.5px solid var(--edge);
+  border: 1.5px solid var(--field);
 }
 
 .setup-paper label {
@@ -279,6 +439,24 @@
   padding-inline: 0;
   border: 0;
   font-size: 20px;
+}
+
+/* The paper is the field here, so its line is the one that shows the cursor. */
+.setup-paper:has(.k-input:focus-visible) {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 0.5px var(--ink);
+}
+
+.setup .setup-paper .k-input:focus-visible {
+  border: 0;
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .setup-paper:has(.k-input:focus-visible) {
+    border: 3px solid Highlight;
+    padding: 16.5px 22.5px 10.5px;
+  }
 }
 
 /* Holds the bar, which is drawn for a window of its own. */
@@ -333,12 +511,53 @@
     padding-block: 20px;
   }
 
+  .setup-languages,
+  .setup-actions {
+    margin-block-start: 16px;
+  }
+
+  .setup-chosen:not([data-empty]) {
+    margin-block-start: 10px;
+  }
+
+  .setup-larger {
+    margin-block-start: 8px;
+  }
+
+  .setup-larger + .setup-actions {
+    margin-block-start: 12px;
+  }
+
+  .setup-progress {
+    margin-block-start: 10px;
+  }
+
+  .setup-text .k-status:not(:empty) {
+    margin-block-start: 8px;
+  }
+
+  .setup-key {
+    margin-block-start: 10px;
+  }
+
+  /* The whole width, so that a long sentence still takes two lines. */
   .setup-quote {
-    margin-block: 18px;
+    max-inline-size: none;
+    margin-block: 12px;
+    font-size: 28px;
   }
 
   .setup-paper {
-    min-block-size: 160px;
+    min-block-size: 128px;
+  }
+
+  .setup-finish {
+    margin-block-start: 14px;
+  }
+
+  .setup-crash {
+    margin-block-start: 18px;
+    padding-block-start: 12px;
   }
 
   .setup-foot {

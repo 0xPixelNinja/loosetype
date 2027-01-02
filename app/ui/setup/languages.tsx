@@ -1,11 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { Button as AriaButton } from "react-aria-components/Button";
+import { Tag, TagGroup, TagList } from "react-aria-components/TagGroup";
 import { useTranslation } from "react-i18next";
 import { type Api, useApi, useLoaded } from "../api";
-import type { ErrorCode } from "../generated/bindings";
+import type { ErrorCode, PackView } from "../generated/bindings";
 import { ownName, useFormat } from "../i18n";
-import { Button, Checkbox, LanguageBlock, Progress, StatusLine } from "../kit";
+import { Button, Icon, LanguageBlock, Progress, SearchPicker, StatusLine } from "../kit";
+import { bytesOf, LargerChoice, packsOf, splitPacks } from "../packs/larger";
+import { isBusy } from "../packs/serving";
 import type { Ready, Run } from "./data";
-import { downloadOf, primary, speaks } from "./progress";
+import { askedFor, primary, speaks } from "./progress";
 import type { View } from "./view";
 
 const PROBLEMS: Partial<Record<ErrorCode, string>> = {
@@ -31,6 +35,25 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
       ? settings.dictation_languages
       : offered.filter((language) => language === primary(i18n.language)));
   const [last, setLast] = useState<string>();
+  const [search, setSearch] = useState("");
+  const [news, setNews] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const found = format.findLanguages(
+    offered.filter((language) => !selected.includes(language)),
+    search,
+  );
+  const add = (language: string) => {
+    setLast(language);
+    setChoice([...selected, language]);
+    setNews(t("added", { name: ownName(language) }));
+  };
+  const remove = (gone: ReadonlySet<unknown>) => {
+    const left = selected.filter((language) => !gone.has(language));
+    setChoice(left);
+    setNews("");
+    /* With the last one the list goes, and the focus would go with it. */
+    if (left.length === 0) field.current?.focus();
+  };
   const shown = last && selected.includes(last) ? last : (selected.at(-1) ?? null);
 
   const key = selected.join(" ");
@@ -45,15 +68,22 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
   const isKnown = recommended?.key === key;
   const isHere = (language: string) =>
     packs.some((view) => view.status.kind === "installed" && speaks(view, language));
-  /* What is still to be asked for. */
-  const missing = packs.filter(
-    (view) =>
-      isKnown &&
-      recommended.ids.includes(view.pack.id) &&
-      (view.status.kind === "available" || view.status.kind === "stopped") &&
+  const { usual, larger } = splitPacks(selected, isKnown ? recommended.ids : [], packs);
+  const extras = packsOf(larger);
+  const isFetching = extras.length > 0 && extras.every(({ status }) => isBusy(status));
+  const [wants, setWantsLarger] = useState<boolean>();
+  /* One that was asked for and stopped is still wanted. */
+  const wantsLarger = wants ?? extras.some(({ status }) => status.kind === "stopped");
+  const isAskedFor = ({ status }: PackView) =>
+    status.kind === "available" || status.kind === "stopped";
+  /* What is still to be asked for, the small ones first. */
+  const missing = [
+    ...packsOf(usual).filter((view) =>
       selected.some((language) => speaks(view, language) && !isHere(language)),
-  );
-  const saved = downloadOf(settings.dictation_languages, packs);
+    ),
+    ...(wantsLarger ? extras : []),
+  ].filter(isAskedFor);
+  const saved = askedFor(settings.dictation_languages, packs);
   const isChanged = key !== settings.dictation_languages.join(" ");
   const save = () =>
     isChanged
@@ -64,9 +94,9 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
     if (!(await save())) return;
     for (const { pack } of missing) await run(api.downloadPack(pack.id));
   };
-  const isStopped = !isChanged && saved.kind === "stopped";
   const needs = missing.length > 0;
-  const size = missing.reduce((sum, view) => sum + view.download_bytes, 0);
+  const isStopped = !isChanged && saved.kind === "stopped" && needs;
+  const size = bytesOf(missing);
   let label = t("continue");
   if (selected.length === 0) label = t("choose_language");
   else if (isStopped) label = t("try_again");
@@ -82,26 +112,56 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
     lead: t("languages_lead"),
     body: (
       <>
-        <fieldset className="setup-languages">
-          <legend className="k-hidden">{t("languages")}</legend>
-          {offered.map((language) => (
-            <Checkbox
-              key={language}
-              lang={language}
-              isSelected={selected.includes(language)}
-              onChange={(isSelected) => {
-                setLast(language);
-                setChoice(
-                  isSelected
-                    ? [...selected, language]
-                    : selected.filter((other) => other !== language),
-                );
-              }}
-            >
-              {ownName(language)}
-            </Checkbox>
-          ))}
-        </fieldset>
+        <div className="setup-languages">
+          <SearchPicker
+            ref={field}
+            label={t("find_language")}
+            options={found.map((id) => ({ id, textValue: ownName(id) }))}
+            search={search}
+            onSearch={setSearch}
+            onPick={add}
+            empty={t("none_found")}
+          >
+            {({ id, textValue }) => (
+              <>
+                <span lang={id}>{textValue}</span>
+                <span className="setup-language-here">
+                  {format.languageName(id) !== textValue && format.languageName(id)}
+                </span>
+              </>
+            )}
+          </SearchPicker>
+          <TagGroup aria-label={t("chosen")} onRemove={remove}>
+            <TagList className="setup-chosen">
+              {selected.map((language) => (
+                <Tag
+                  key={language}
+                  id={language}
+                  className="setup-tag k-nick"
+                  textValue={ownName(language)}
+                >
+                  <span lang={language}>{ownName(language)}</span>
+                  <AriaButton slot="remove" className="setup-tag-remove">
+                    <Icon name="close" />
+                  </AriaButton>
+                </Tag>
+              ))}
+            </TagList>
+          </TagGroup>
+          <p className="k-hidden" role="status">
+            {news}
+          </p>
+        </div>
+        {extras.length > 0 && (
+          <div className="setup-larger">
+            <LargerChoice
+              larger={larger}
+              isSelected={wantsLarger || isFetching}
+              isDisabled={isFetching}
+              onChange={setWantsLarger}
+            />
+          </div>
+        )}
         <div className="setup-actions">
           <Button
             isBlocked={selected.length === 0 || !isKnown}

@@ -34,6 +34,7 @@
   "model_here": "{{size}}. Braucht {{memory}} Arbeitsspeicher.",
   "model_away": "{{size}} laden. Braucht {{memory}} Arbeitsspeicher.",
   "download": "Laden",
+  "download_size": "{{size}} laden",
   "downloading_model": "Modell wird geladen",
   "download_failed": "Der Download ist fehlgeschlagen.",
   "disk_full": "Der Speicher ist voll.",

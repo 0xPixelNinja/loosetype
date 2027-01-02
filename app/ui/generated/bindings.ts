@@ -54,6 +54,7 @@ export const commands = {
 	updateState: (options?: InvokeOptions) => typedError<UpdateState, Error>(__TAURI_INVOKE("update_state", undefined, options)),
 	checkForUpdate: (options?: InvokeOptions) => typedError<UpdateState, Error>(__TAURI_INVOKE("check_for_update", undefined, options)),
 	restartToUpdate: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("restart_to_update", undefined, options)),
+	restart: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("restart", undefined, options)),
 	reportProblem: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_problem", undefined, options)),
 	sentReports: (options?: InvokeOptions) => typedError<SentReport[], Error>(__TAURI_INVOKE("sent_reports", undefined, options)),
 	reportFault: (fault: ScreenFault, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_fault", { fault }, options)),

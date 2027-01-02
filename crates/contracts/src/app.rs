@@ -168,6 +168,9 @@ pub trait AppService: Send + Sync {
     /// results wait, and with `NotFound` when no update is ready. Installing on quit also waits for
     /// those results.
     fn restart_to_update(&self) -> Result<()>;
+    /// Starts the app again and installs nothing, for a permission the system only tells a new
+    /// process about. Fails with `Busy` as `restart_to_update` does.
+    fn restart(&self) -> Result<()>;
     /// Opens the public issue form in the browser, with the app version and the system filled in and
     /// nothing else. It sends nothing itself.
     fn report_problem(&self) -> Result<()>;

@@ -7,7 +7,7 @@ import type {
 } from "../generated/bindings";
 import type { Ready } from "./data";
 
-export type StepId = "languages" | "microphone" | "access" | "crash" | "try";
+export type StepId = "languages" | "microphone" | "access" | "try";
 
 export const primary = (tag: string) => tag.split("-")[0] ?? tag;
 
@@ -40,9 +40,25 @@ export type Download = {
   percent: number;
 } & ({ kind: "none" | "running" | "done" } | { kind: "stopped"; code: ErrorCode; ids: PackId[] });
 
-/** How much of the packs for these languages is on this computer. */
-export function downloadOf(languages: readonly string[], packs: readonly PackView[]): Download {
-  const chosen = [...new Set(languages.flatMap((language) => packFor(language, packs) ?? []))];
+const needed = (languages: readonly string[], packs: readonly PackView[]) =>
+  languages.flatMap((language) => packFor(language, packs) ?? []);
+
+/** How much of the packs that these languages need is on this computer. */
+export const downloadOf = (languages: readonly string[], packs: readonly PackView[]) =>
+  progressOf(needed(languages, packs));
+
+/** The same over everything that was asked for, a larger pack included. */
+export const askedFor = (languages: readonly string[], packs: readonly PackView[]) =>
+  progressOf([
+    ...needed(languages, packs),
+    ...packs.filter(
+      (view) =>
+        view.status.kind !== "available" && languages.some((language) => speaks(view, language)),
+    ),
+  ]);
+
+function progressOf(views: readonly PackView[]): Download {
+  const chosen = [...new Set(views)];
   const total = chosen.reduce((sum, view) => sum + view.download_bytes, 0);
   const here = chosen.reduce((sum, view) => sum + view.download_bytes * share(view), 0);
   const shared = {
@@ -69,23 +85,21 @@ export function facts({ settings, platform, packs, permissions, microphones }: R
     languages: downloadOf(settings.dictation_languages, packs).isStarted,
     microphone: grantOf(permissions, "microphone") === "granted" && microphones.length > 0,
     access: platform !== "mac" || grantOf(permissions, "send_paste") === "granted",
-    crash: settings.crash_reports !== "not_asked",
   };
 }
 
 export const stepsOf = (platform: Ready["platform"]): StepId[] =>
   platform === "mac"
-    ? ["languages", "microphone", "access", "crash", "try"]
-    : ["languages", "microphone", "crash", "try"];
+    ? ["languages", "microphone", "access", "try"]
+    : ["languages", "microphone", "try"];
 
 /**
- * Where to go on after the app was closed. Choosing to paste by hand is not stored, so an answered
- * crash question is what shows that the access step is behind.
+ * Where to go on after the app was closed. Choosing to paste by hand is not stored, so without
+ * access the Mac asks once more, where the same choice leads on.
  */
 export function resume(ready: Ready): StepId {
   const met = facts(ready);
   if (!met.languages) return "languages";
   if (!met.microphone) return "microphone";
-  if (met.crash) return "try";
-  return met.access ? "crash" : "access";
+  return met.access ? "try" : "access";
 }

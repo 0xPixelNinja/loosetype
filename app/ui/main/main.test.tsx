@@ -25,6 +25,17 @@ vi.mock("../settings", () => ({
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  /* Setup resumes on the practice, which measures its bar. */
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  Element.prototype.animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
 });
 
 function open(

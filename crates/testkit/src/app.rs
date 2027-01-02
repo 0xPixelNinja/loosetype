@@ -774,6 +774,13 @@ impl AppService for FakeApp {
         Ok(())
     }
 
+    fn restart(&self) -> Result<()> {
+        if self.0.is_listening() || !self.0.waiting.lock().unwrap().is_empty() {
+            return Err(ErrorCode::Busy.into());
+        }
+        Ok(())
+    }
+
     fn report_problem(&self) -> Result<()> {
         Ok(())
     }

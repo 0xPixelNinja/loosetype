@@ -46,7 +46,7 @@ export function Select<T extends string>(props: SelectProps<T>) {
         <SelectValue className="k-select-value" />
         <Icon name="down" />
       </AriaButton>
-      <Popover className="k-popover k-select-list" offset={4}>
+      <Popover className="k-popover k-nick k-nick-line k-select-list" offset={4}>
         <ListBox items={options.map((option) => ({ ...option, id: option.value }))}>
           {(option) => (
             <ListBoxItem className="k-select-option" textValue={option.label}>

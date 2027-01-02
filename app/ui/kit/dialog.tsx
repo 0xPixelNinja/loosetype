@@ -35,7 +35,7 @@ function DialogFrame(props: FrameProps) {
         if (!open) onClose();
       }}
     >
-      <Modal className="k-dialog">
+      <Modal className="k-dialog k-nick k-nick-line">
         <AriaDialog role={isQuestion ? "alertdialog" : "dialog"}>
           <Heading slot="title">{title}</Heading>
           {children}

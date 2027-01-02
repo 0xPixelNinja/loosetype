@@ -18,9 +18,13 @@
   opacity: 0;
 }
 
-.k-dialog {
+.k-dialog.k-nick {
+  --nick-at: 28px;
+  --nick-wide: 22px;
+  --nick-deep: 11px;
+  --nick-line: 2px;
+  position: relative;
   inline-size: min(100%, 480px);
-  border: 2px solid var(--ink);
   background: var(--bg);
   color: var(--ink);
   transition: transform 0.24s var(--set);
@@ -32,7 +36,7 @@
 }
 
 .k-dialog section {
-  padding: 28px;
+  padding: 28px 28px 30px;
   outline: none;
 }
 

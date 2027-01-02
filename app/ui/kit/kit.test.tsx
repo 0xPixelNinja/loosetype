@@ -23,6 +23,7 @@ import {
   Segments,
   Select,
   SettingRow,
+  SideMenu,
   SpotPicker,
   Stepper,
   Steps,
@@ -357,6 +358,29 @@ test("a step says where it stands and a blocked one does not open", async () => 
     screen.getByRole("button", { name: /^Step 1 of 3:\s*Languages\s*, done$/ }),
   );
   expect(change).toHaveBeenCalledWith("a");
+});
+
+/* WebKit on a Mac passes over a button in the Tab order unless it says where it stands. */
+test("the side menu and the steps are reached with Tab on a Mac too", () => {
+  show(
+    <>
+      <SideMenu
+        label="Screens"
+        items={[{ id: "history", label: "History", icon: "history" }]}
+        value="history"
+        onChange={() => {}}
+      />
+      <Steps
+        label="Setup"
+        value="a"
+        onChange={() => {}}
+        steps={[{ id: "a", label: "Languages", state: "todo" }]}
+      />
+    </>,
+  );
+  for (const button of screen.getAllByRole("button")) {
+    expect(button.getAttribute("tabindex")).toBe("0");
+  }
 });
 
 test.each([

@@ -31,6 +31,8 @@ export function Steps<T extends string>({ label, steps, value, onChange }: Steps
           <li key={step.id}>
             <button
               type="button"
+              /* WebKit on a Mac leaves a button without it out of the Tab order. */
+              tabIndex={0}
               className={`k-step${now ? " k-nick" : ""}`}
               data-state={step.state}
               aria-current={now ? "step" : undefined}

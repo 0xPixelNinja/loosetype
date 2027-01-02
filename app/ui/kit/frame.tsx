@@ -26,6 +26,8 @@ export function SideMenu<T extends string>(props: SideMenuProps<T>) {
           <button
             key={item.id}
             type="button"
+            /* WebKit on a Mac leaves a button without it out of the Tab order. */
+            tabIndex={0}
             aria-current={item.id === value ? "page" : undefined}
             onClick={() => onChange(item.id)}
           >

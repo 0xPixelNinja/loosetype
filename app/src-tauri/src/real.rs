@@ -161,10 +161,7 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
             event: WindowEvent::Focused(true),
             label,
             ..
-        } if label == "main" => {
-            let app = running.app.clone();
-            thread::spawn(move || app.look_around());
-        }
+        } if label == "main" => look_around(handle),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             let shell = Arc::clone(&running.shell);
@@ -172,6 +169,14 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
         }
         RunEvent::Exit => running.app.shut_down(),
         _ => {}
+    }
+}
+
+/// On a thread of its own, as it asks the system and may wait.
+pub fn look_around(handle: &AppHandle) {
+    if let Some(running) = handle.try_state::<Running>() {
+        let app = running.app.clone();
+        thread::spawn(move || app.look_around());
     }
 }
 

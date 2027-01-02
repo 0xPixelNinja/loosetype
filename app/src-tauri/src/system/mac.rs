@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager};
 use super::SystemParts;
 
 pub fn parts(app: &AppHandle, clock: Arc<dyn Clock>) -> Result<SystemParts> {
+    let asked = app.clone();
     let app = app.clone();
     let on_main = move |work| {
         if let Err(error) = app.run_on_main_thread(work) {
@@ -24,7 +25,9 @@ pub fn parts(app: &AppHandle, clock: Arc<dyn Clock>) -> Result<SystemParts> {
         probe: Arc::new(MacProbe),
         context: Arc::new(MacContextReader),
         delivery: Arc::new(MacDelivery::default()),
-        permissions: Arc::new(MacPermissions),
+        permissions: Arc::new(MacPermissions::new(move || {
+            crate::real::look_around(&asked)
+        })),
     })
 }
 

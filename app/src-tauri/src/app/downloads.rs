@@ -27,21 +27,27 @@ impl Inner {
     }
 
     pub fn download(self: &Arc<Self>, id: &PackId) -> Result<()> {
-        self.services.packs.install(id, self.downloads.clone())?;
         // The bar said that the language is missing, so it also shows the download.
         let missing = match lock(&self.board).current() {
-            BarState::LanguageMissing { language } => Some(language.clone()),
+            BarState::LanguageMissing { language } if self.speaks(id, language) => {
+                Some(language.clone())
+            }
             _ => None,
         };
-        if let Some(language) = missing
-            && self.speaks(id, &language)
-        {
+        // Before it starts: a download can end at once, and its end takes this message away.
+        if let Some(language) = missing.clone() {
             self.show(BarState::Downloading {
                 language,
                 percent: 0,
             });
         }
-        Ok(())
+        let started = self.services.packs.install(id, self.downloads.clone());
+        if started.is_err()
+            && let Some(language) = missing
+        {
+            self.show(BarState::LanguageMissing { language });
+        }
+        started
     }
 
     pub fn downloaded(self: &Arc<Self>, progress: PackProgress) {

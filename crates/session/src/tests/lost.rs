@@ -162,3 +162,13 @@ fn one_cancelled_after_its_save_failed_stays_gone() {
     rig.cancel();
     assert!(rig.crash().unfinished().unwrap().is_empty());
 }
+
+#[test]
+fn keep_nothing_keeps_nothing_when_the_save_failed() {
+    let mut rig = Rig::new();
+    rig.change_settings(|s| s.retention_days = 0);
+    speak_into_the_spool(&mut rig);
+    rig.release();
+    assert_eq!(rig.desktop.typed().len(), 1);
+    assert!(rig.crash().unfinished().unwrap().is_empty());
+}

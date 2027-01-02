@@ -147,8 +147,9 @@ fn killing_the_process_at_any_moment_loses_nothing_that_was_saved() {
             let new = dictation(&format!("{n:06}"), NOW);
             store.spool(&new, &[0.1; 16_000]).unwrap();
             let id = record(&store, &new.id.0);
-            // Only after `save_recording` returned.
-            fs::write(dir.join("saved"), &id.0).unwrap();
+            // Only after `save_recording` returned. Renamed, so that a kill never leaves it empty.
+            fs::write(dir.join("saving"), &id.0).unwrap();
+            fs::rename(dir.join("saving"), dir.join("saved")).unwrap();
             transcribe(&store, &id, "some words");
         }
         return;
@@ -177,7 +178,7 @@ fn killing_the_process_at_any_moment_loses_nothing_that_was_saved() {
         let last = DictationId(fs::read_to_string(&saved).unwrap());
         let store = open(dir.path());
         let rows = all(&store);
-        assert!(rows.iter().any(|d| d.id == last));
+        assert!(rows.iter().any(|d| d.id == last), "{last:?} is lost");
         // Each kill can leave one dictation to come back from its spool, whole or cut.
         let mut recovered = 0;
         for row in &rows {

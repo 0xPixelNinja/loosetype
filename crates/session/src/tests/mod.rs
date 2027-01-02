@@ -7,6 +7,7 @@ mod held_keys;
 mod marker;
 mod news;
 mod overlap;
+mod quit;
 mod random;
 mod rig;
 mod safety;

@@ -102,7 +102,8 @@ impl Core {
             Msg::Done { run } => self.done(run),
             Msg::EngineCancelled => self.engine_cancelled(),
             Msg::HistoryChanged => self.emit(AppEvent::HistoryChanged),
-            Msg::Shutdown => self.release_microphone(),
+            // The loop hands this one to `quit`.
+            Msg::Shutdown => {}
         }
     }
 

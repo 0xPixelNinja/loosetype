@@ -216,7 +216,7 @@ impl Core {
         if reason == StopReason::PasswordField {
             self.close_for_password(run);
         } else {
-            self.microphone(|audio| audio.stop());
+            self.stop_microphone();
         }
     }
 
@@ -414,6 +414,28 @@ impl Core {
         }
     }
 
+    /// Everything not on its way to the spool yet. The field is looked at once more first: what
+    /// no look found clear is left out if a password field has focus by now.
+    pub fn spool_rest(&mut self, run: u64) {
+        let Some(capture) = self.capture(run) else {
+            return;
+        };
+        let new = capture.new_dictation();
+        let (spooled, clear) = (capture.spooled, capture.clear);
+        let rest = Private::new(capture.samples.split_off(spooled));
+        let services = self.services.clone();
+        self.runtime.disk(Box::new(move || {
+            let refused = services.probe.snapshot().refuses_listening().is_some();
+            let rest = rest.expose();
+            let end = if refused { clear - spooled } else { rest.len() };
+            if end > 0
+                && let Err(error) = services.store.spool(&new, &rest[..end])
+            {
+                tracing::warn!(code = %error.code, "recording not spooled");
+            }
+        }));
+    }
+
     fn key_is_up(&self) -> bool {
         // Never waits: a busy source is asked again at the next tick.
         let Ok(hotkeys) = self.hotkeys.try_lock() else {
@@ -523,6 +545,11 @@ impl Core {
             let mut audio = audio.lock().unwrap_or_else(PoisonError::into_inner);
             call(&mut **audio);
         }));
+    }
+
+    /// The tail still arrives, then the last event.
+    pub fn stop_microphone(&mut self) {
+        self.microphone(|audio| audio.stop());
     }
 
     /// Drops what was not delivered yet and closes it.

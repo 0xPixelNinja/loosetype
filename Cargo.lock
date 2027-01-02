@@ -2396,7 +2396,9 @@ dependencies = [
 name = "loosetype-permissions-mac"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "loosetype-contracts",
+ "objc2",
  "objc2-app-kit",
  "objc2-application-services",
  "objc2-av-foundation",

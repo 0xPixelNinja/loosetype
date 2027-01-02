@@ -1,11 +1,11 @@
 //! The calls into macOS.
 
-use loosetype_contracts::{Capability, Error, ErrorCode, Grant, Permissions, Private, Result};
+use block2::RcBlock;
+use loosetype_contracts::{Capability, ErrorCode, Grant, Permissions, Private, Result};
+use objc2::runtime::Bool;
 use objc2_app_kit::NSWorkspace;
 use objc2_application_services::AXIsProcessTrusted;
-use objc2_av_foundation::{
-    AVAuthorizationStatus, AVCaptureDevice, AVCaptureDeviceInput, AVMediaTypeAudio,
-};
+use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
 use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo, NSString, NSURL};
 
 use crate::policy::{self, Microphone};
@@ -61,18 +61,14 @@ fn microphone() -> Microphone {
     }
 }
 
-/// macOS shows its question when an input is made for a microphone it has not asked about, and
-/// does not wait for the answer. The input itself is not needed.
+/// Does not wait for the answer: the next check tells it.
 fn ask_for_microphone() -> Result<()> {
     // SAFETY: a constant of the framework.
     let audio = unsafe { AVMediaTypeAudio }.ok_or(ErrorCode::Internal)?;
-    // SAFETY: audio is a media type this accepts.
-    let device = unsafe { AVCaptureDevice::defaultDeviceWithMediaType(audio) }
-        .ok_or(ErrorCode::MicrophoneMissing)?;
-    // SAFETY: the device is a live capture device.
-    unsafe { AVCaptureDeviceInput::deviceInputWithDevice_error(&device) }
-        .map(drop)
-        .map_err(|error| Error::with_detail(ErrorCode::Internal, error))
+    let answered = RcBlock::new(|_is_granted: Bool| {});
+    // SAFETY: audio is a media type this accepts, and the system keeps its own copy of the block.
+    unsafe { AVCaptureDevice::requestAccessForMediaType_completionHandler(audio, &answered) };
+    Ok(())
 }
 
 /// From 27.3 on, full access is split into two settings, and what the check answers there has

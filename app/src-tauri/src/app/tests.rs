@@ -1,0 +1,324 @@
+#![allow(clippy::unwrap_used)]
+
+use std::time::{Duration, Instant};
+
+use loosetype_testkit::{
+    FakeAudio, FakeDesktop, FakeHotkeys, FakeOverlay, FakePacks, FakeReporter, FakeSounds,
+    FakeStartup, FakeText, FakeTranscriber, LogCapture, MARKER, MemoryStore, WavCodec,
+    assert_unmarked, example_manifest, samples,
+};
+
+use super::*;
+
+const SOON: Duration = Duration::from_secs(5);
+
+#[derive(Default)]
+struct FakeShell {
+    opened: Mutex<Vec<Screen>>,
+    menus: Mutex<Vec<Menu>>,
+    addresses: Mutex<Vec<String>>,
+}
+
+impl Shell for FakeShell {
+    fn open(&self, screen: Screen) {
+        lock(&self.opened).push(screen);
+    }
+
+    fn show_bar_menu(&self, menu: Menu) -> Result<()> {
+        lock(&self.menus).push(menu);
+        Ok(())
+    }
+
+    fn pick_file(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn open_address(&self, address: &str) -> Result<()> {
+        lock(&self.addresses).push(address.to_owned());
+        Ok(())
+    }
+
+    fn quit(&self) {}
+}
+
+struct Rig {
+    app: App,
+    events: Receiver<AppEvent>,
+    keys: FakeHotkeys,
+    audio: FakeAudio,
+    desktop: FakeDesktop,
+    overlay: FakeOverlay,
+    startup: FakeStartup,
+    shell: Arc<FakeShell>,
+    store: Arc<MemoryStore>,
+}
+
+fn tag(text: &str) -> LanguageTag {
+    LanguageTag::parse(text).unwrap()
+}
+
+fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
+    let store = Arc::new(MemoryStore::default());
+    let mut settings = Settings {
+        setup_done: true,
+        start_at_login: false,
+        dictation_languages: vec![tag("en"), tag("uk")],
+        ..Settings::default()
+    };
+    change(&mut settings);
+    store.save_settings(&settings).unwrap();
+
+    let (keys, audio, desktop) = (
+        FakeHotkeys::default(),
+        FakeAudio::default(),
+        FakeDesktop::default(),
+    );
+    desktop.focus(FakeDesktop::window(1));
+    let (overlay, startup) = (FakeOverlay::default(), FakeStartup::default());
+    let shell = Arc::new(FakeShell::default());
+    let name = |text| CodeName::parse(text).unwrap();
+    let microphone = audio.clone();
+    let app = App::start(Parts {
+        computer: Computer {
+            about: faults::Computer {
+                app_version: name("1.2.3"),
+                system_version: name("10.0.1"),
+                architecture: name("x86_64"),
+            },
+            memory_mb: 8_192,
+            languages: vec!["de-DE".into()],
+            language_name: |tag| tag.to_string().to_uppercase(),
+        },
+        clock: Arc::new(SystemClock::default()),
+        store: Arc::clone(&store) as Arc<dyn Store>,
+        codec: Arc::new(WavCodec),
+        hotkeys: Box::new(keys.clone()),
+        microphone: Box::new(move || Box::new(microphone.clone())),
+        probe: Arc::new(desktop.clone()),
+        context: Arc::new(desktop.clone()),
+        delivery: Arc::new(desktop.clone()),
+        permissions: Arc::new(desktop.clone()),
+        engine: Arc::new(FakeTranscriber::answering(MARKER)),
+        packs: Arc::new(
+            FakePacks::new(example_manifest().packs)
+                .with_installed("example-vad")
+                .with_installed("example-en-uk"),
+        ),
+        pack_loaded: Box::new(|_, _| Ok(())),
+        text: Arc::new(FakeText),
+        sounds: Arc::new(FakeSounds::default()),
+        startup: Arc::new(startup.clone()),
+        reporter: Arc::new(FakeReporter::default()),
+        overlay: Arc::new(overlay.clone()),
+        shell: Arc::clone(&shell) as Arc<dyn Shell>,
+    })
+    .unwrap();
+    Rig {
+        events: app.subscribe(),
+        app,
+        keys,
+        audio,
+        desktop,
+        overlay,
+        startup,
+        shell,
+        store,
+    }
+}
+
+impl Rig {
+    fn bar(&self, wanted: impl Fn(&BarState) -> bool) -> BarState {
+        let end = Instant::now() + SOON;
+        loop {
+            match self.events.recv_deadline(end) {
+                Ok(AppEvent::Bar { state }) if wanted(&state) => return state,
+                Ok(_) => {}
+                Err(_) => panic!("the bar never said it"),
+            }
+        }
+    }
+
+    /// Holds the key and says one thing.
+    fn talk(&self) {
+        self.keys.press(BindingId::Dictate, 0);
+        let end = Instant::now() + SOON;
+        while !self.audio.is_open() {
+            assert!(Instant::now() < end, "the microphone never opened");
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.audio.play(&samples::speech_like(1_500));
+        self.bar(|state| matches!(state, BarState::Listening { .. }));
+    }
+
+    /// The id of a whole dictation.
+    fn dictate(&self) -> DictationId {
+        self.talk();
+        self.keys.release(BindingId::Dictate, 0);
+        match self.bar(|state| matches!(state, BarState::Typed { .. })) {
+            BarState::Typed { id, .. } => id,
+            _ => unreachable!(),
+        }
+    }
+
+    fn clipboard(&self) -> String {
+        self.desktop.clipboard().unwrap().into_inner()
+    }
+}
+
+#[test]
+fn the_last_text_can_be_copied_even_when_nothing_is_kept() {
+    let rig = rig(|settings| settings.retention_days = 0);
+    let id = rig.dictate();
+    assert!(rig.app.dictation(id.clone()).is_err());
+
+    rig.app.copy_last().unwrap();
+    let copied = BarState::Copied {
+        id: id.clone(),
+        reason: CopyReason::Requested,
+    };
+    assert_eq!(rig.app.bar_state().unwrap(), copied);
+    assert!(rig.clipboard().contains(MARKER));
+    rig.app.use_original(id).unwrap();
+    assert_eq!(rig.clipboard(), MARKER);
+
+    rig.app.delete_history().unwrap();
+    assert_eq!(rig.app.copy_last().unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[test]
+fn a_shortcut_that_is_taken_changes_nothing() {
+    let rig = rig(|_| {});
+    let taken = Shortcut::new([], "F9");
+    rig.keys.take(taken.clone());
+    let before = rig.app.settings().unwrap();
+    let error = rig
+        .app
+        .change_setting(SettingChange::Shortcut(taken))
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::ShortcutTaken);
+    assert_eq!(rig.app.settings().unwrap(), before);
+    rig.dictate();
+}
+
+#[test]
+fn the_bar_waits_for_the_end_of_setup_and_dictation_does_not() {
+    let rig = rig(|settings| {
+        settings.setup_done = false;
+        settings.start_at_login = true;
+    });
+    let placement = BarPlacement {
+        spot: BarSpot::default(),
+        width: 40,
+        height: 30,
+    };
+    rig.app.place_bar(placement).unwrap();
+    assert_eq!(rig.overlay.shown(), None);
+    rig.dictate();
+
+    assert!(!rig.startup.is_set().unwrap());
+    rig.app
+        .change_setting(SettingChange::SetupDone(true))
+        .unwrap();
+    assert_eq!(rig.overlay.shown(), Some(placement));
+    assert!(rig.startup.is_set().unwrap());
+}
+
+#[test]
+fn the_system_has_the_last_word_about_starting_at_login() {
+    let rig = rig(|settings| settings.start_at_login = true);
+    assert!(!rig.app.settings().unwrap().start_at_login);
+    assert!(!rig.store.settings().unwrap().start_at_login);
+}
+
+#[test]
+fn the_menu_moves_a_language_to_the_front_and_opens_screens() {
+    let rig = rig(|_| {});
+    rig.app.open_bar_menu().unwrap();
+    let menu = lock(&rig.shell.menus).pop().unwrap();
+    let languages = menu.iter().find_map(|entry| match entry {
+        menu::Entry::Group { label, entries } if label == "Sprache" => Some(entries),
+        _ => None,
+    });
+    let Some(menu::Entry::Item { label, action, .. }) = languages.and_then(|l| l.last()) else {
+        panic!("no languages in the menu");
+    };
+    assert_eq!(label, "UK");
+    rig.app.choose(action.clone());
+    let settings = rig.app.settings().unwrap();
+    assert_eq!(settings.dictation_languages, [tag("uk"), tag("en")]);
+
+    let tray = rig.app.tray_menu().unwrap();
+    assert!(matches!(
+        tray.last(),
+        Some(menu::Entry::Item {
+            action: Action::Quit,
+            ..
+        })
+    ));
+    rig.app.choose(Action::Open(Screen::Settings));
+    assert_eq!(*lock(&rig.shell.opened), [Screen::Settings]);
+}
+
+#[test]
+fn a_download_for_a_missing_language_shows_on_the_bar() {
+    let rig = rig(|_| {});
+    let id = PackId::from("example-en-uk");
+    rig.app.remove_pack(id.clone()).unwrap();
+    rig.app.start_dictation(true).unwrap();
+    rig.bar(|state| matches!(state, BarState::LanguageMissing { .. }));
+    rig.app.download_pack(id).unwrap();
+    rig.bar(|state| matches!(state, BarState::Downloading { .. }));
+    rig.bar(|state| *state == BarState::Idle);
+}
+
+#[test]
+fn quitting_keeps_what_was_said_and_refuses_more() {
+    let rig = rig(|_| {});
+    rig.talk();
+    rig.keys.release(BindingId::Dictate, 0);
+    rig.bar(|state| matches!(state, BarState::Working | BarState::Typed { .. }));
+    rig.app.shut_down();
+    assert!(!rig.audio.is_open());
+    assert!(rig.app.start_dictation(true).is_err());
+}
+
+#[test]
+fn a_changed_permission_is_noticed_once() {
+    let rig = rig(|_| {});
+    rig.app.look_around();
+    let noticed = || {
+        let mut events = rig.events.try_iter();
+        events.any(|event| event == AppEvent::PermissionsChanged)
+    };
+    assert!(noticed());
+    rig.app.look_around();
+    assert!(!noticed());
+    rig.desktop.set_grant(Capability::Microphone, Grant::Denied);
+    rig.app.look_around();
+    assert!(noticed());
+}
+
+#[test]
+fn a_problem_report_says_the_versions_and_nothing_else() {
+    let rig = rig(|_| {});
+    rig.app.report_problem().unwrap();
+    let address = lock(&rig.shell.addresses).pop().unwrap();
+    assert!(address.ends_with("&version=1.2.3&system=Linux%2010.0.1"));
+}
+
+#[test]
+fn no_text_of_the_user_is_logged_or_sent_to_the_windows() {
+    let log = LogCapture::start();
+    let rig = rig(|_| {});
+    let id = rig.dictate();
+    rig.app.copy_last().unwrap();
+    rig.app.use_original(id.clone()).unwrap();
+    rig.app.delete_dictation(id).unwrap();
+    for event in rig.events.try_iter() {
+        assert_unmarked(serde_json::to_string(&event).unwrap().as_bytes());
+    }
+    for message in rig.overlay.announced() {
+        assert_unmarked(message.as_bytes());
+    }
+    assert_unmarked(&log.bytes());
+}

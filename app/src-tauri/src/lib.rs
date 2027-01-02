@@ -1,5 +1,7 @@
 //! Joins the parts into one app. Wiring only: behaviour belongs in the crates.
 
+#[cfg(test)]
+mod app;
 mod bar_window;
 mod commands;
 mod recording;

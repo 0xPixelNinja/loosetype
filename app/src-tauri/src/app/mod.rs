@@ -1,0 +1,291 @@
+//! `AppService` made of the real parts.
+
+mod bar;
+mod board;
+mod cleaning;
+mod downloads;
+mod engine;
+pub mod faults;
+pub mod menu;
+mod remember;
+mod service;
+mod settings;
+#[cfg(test)]
+mod tests;
+pub mod texts;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::thread;
+
+use loosetype_contracts::*;
+use loosetype_session::{Devices, Services, Session};
+
+use board::Board;
+use cleaning::Cleaner;
+use engine::{Loaded, WatchedEngine};
+use faults::Faults;
+use menu::{Action, Menu, View};
+use remember::RememberingStore;
+use texts::Texts;
+
+/// What the app asks of its windows.
+pub trait Shell: Send + Sync {
+    /// Opens the main window, or brings it to the front.
+    fn open(&self, screen: Screen);
+    /// Shows the menu without taking the focus. A choice goes to `App::choose`.
+    fn show_bar_menu(&self, menu: Menu) -> Result<()>;
+    /// `None` when the user closes the dialog.
+    fn pick_file(&self) -> Option<PathBuf>;
+    fn open_address(&self, address: &str) -> Result<()>;
+    fn quit(&self);
+}
+
+/// The facts about this computer.
+pub struct Computer {
+    pub about: faults::Computer,
+    pub memory_mb: u32,
+    /// The system's languages, the preferred one first.
+    pub languages: Vec<String>,
+    /// What a language calls itself.
+    pub language_name: fn(&LanguageTag) -> String,
+}
+
+/// Everything the app is made of.
+pub struct Parts {
+    pub computer: Computer,
+    pub clock: Arc<dyn Clock>,
+    pub store: Arc<dyn Store>,
+    pub codec: Arc<dyn AudioCodec>,
+    pub hotkeys: Box<dyn HotkeySource>,
+    /// Opened twice: the session records with one, the other only lists the devices.
+    pub microphone: Box<dyn Fn() -> Box<dyn AudioSource>>,
+    pub probe: Arc<dyn TargetProbe>,
+    pub context: Arc<dyn ContextReader>,
+    pub delivery: Arc<dyn TextDelivery>,
+    pub permissions: Arc<dyn Permissions>,
+    pub engine: Arc<dyn Transcriber>,
+    pub packs: Arc<dyn PackManager>,
+    pub pack_loaded: Loaded,
+    pub text: Arc<dyn TextProcessor>,
+    pub sounds: Arc<dyn Sounds>,
+    pub startup: Arc<dyn StartAtLogin>,
+    pub reporter: Arc<dyn Reporter>,
+    pub overlay: Arc<dyn OverlayHost>,
+    pub shell: Arc<dyn Shell>,
+}
+
+#[derive(Clone)]
+pub struct App(Arc<Inner>);
+
+struct Inner {
+    /// `None` once the app is quitting.
+    session: RwLock<Option<Session>>,
+    services: Services,
+    store: Arc<RememberingStore>,
+    hotkeys: Arc<Mutex<Box<dyn HotkeySource>>>,
+    devices: Mutex<Box<dyn AudioSource>>,
+    startup: Arc<dyn StartAtLogin>,
+    reporter: Arc<dyn Reporter>,
+    faults: Arc<Faults>,
+    overlay: Arc<dyn OverlayHost>,
+    shell: Arc<dyn Shell>,
+    computer: Computer,
+    listeners: Mutex<Vec<Sender<AppEvent>>>,
+    board: Mutex<Board>,
+    /// What the bar's page asked for last.
+    placement: Mutex<Option<BarPlacement>>,
+    announcements: Sender<BarState>,
+    downloads: Sender<PackProgress>,
+    /// One change at a time: each reads the settings and writes them back.
+    changing: Mutex<()>,
+    /// What the windows were last told about the microphones and permissions.
+    seen: Mutex<(Vec<Device>, Vec<PermissionStatus>)>,
+}
+
+fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl App {
+    /// Starts everything. Reads the disk, so call it before the first window opens.
+    pub fn start(parts: Parts) -> Result<Self> {
+        let (cleaner, asked) = Cleaner::new();
+        let store = Arc::new(RememberingStore::new(parts.store, cleaner));
+        let settings = store.settings()?;
+        let language = interface_language(&settings, &parts.computer);
+        let blank = faults::blank(&parts.computer.about, language);
+        let faults = Arc::new(Faults::new(Arc::clone(&parts.reporter), blank));
+        parts.reporter.set_consent(settings.crash_reports)?;
+
+        let services = Services {
+            clock: parts.clock,
+            codec: parts.codec,
+            probe: parts.probe,
+            context: parts.context,
+            delivery: parts.delivery,
+            permissions: parts.permissions,
+            transcriber: Arc::new(WatchedEngine {
+                engine: parts.engine,
+                loaded: parts.pack_loaded,
+                faults: Arc::clone(&faults),
+                worked: Mutex::default(),
+            }),
+            packs: parts.packs,
+            text: parts.text,
+            store: Arc::clone(&store) as Arc<dyn Store>,
+            sounds: parts.sounds,
+        };
+        let hotkeys = Arc::new(Mutex::new(parts.hotkeys));
+        let devices = Devices {
+            hotkeys: Arc::clone(&hotkeys),
+            audio: (parts.microphone)(),
+        };
+        let (events, news) = unbounded();
+        let (announcements, to_announce) = unbounded();
+        let (downloads, progress) = unbounded();
+        let session = Session::start(devices, services.clone(), events)?;
+        let app = Self(Arc::new(Inner {
+            session: RwLock::new(Some(session)),
+            services,
+            store,
+            hotkeys,
+            devices: Mutex::new((parts.microphone)()),
+            startup: parts.startup,
+            reporter: parts.reporter,
+            faults,
+            overlay: parts.overlay,
+            shell: parts.shell,
+            computer: parts.computer,
+            listeners: Mutex::default(),
+            board: Mutex::default(),
+            placement: Mutex::default(),
+            announcements,
+            downloads,
+            changing: Mutex::default(),
+            seen: Mutex::default(),
+        }));
+        if let Err(error) = app.0.bind(&settings) {
+            tracing::warn!(code = %error.code, "the shortcut does not work");
+        }
+        app.listen(news, |app, event| app.session_event(event));
+        app.listen(progress, |app, progress| app.downloaded(progress));
+        app.listen(to_announce, |app, state| app.announce(&state));
+        let inner = Arc::downgrade(&app.0);
+        let clock = Arc::clone(&app.0.services.clock);
+        cleaning::start(app.0.services.store.clone(), clock, asked, move || {
+            if let Some(app) = inner.upgrade() {
+                app.emit(AppEvent::HistoryChanged);
+            }
+        });
+        Ok(app)
+    }
+
+    fn listen<T: Send + 'static>(&self, news: Receiver<T>, handle: fn(&Arc<Inner>, T)) {
+        let app = Arc::downgrade(&self.0);
+        thread::spawn(move || {
+            for item in news {
+                let Some(app) = app.upgrade() else { return };
+                handle(&app, item);
+            }
+        });
+    }
+
+    /// Returns when every recording is on disk.
+    pub fn shut_down(&self) {
+        let session = self
+            .0
+            .session
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        drop(session);
+        self.0.services.transcriber.unload();
+    }
+
+    pub fn tray_menu(&self) -> Result<Menu> {
+        self.0.with_view(|view| view.for_tray())
+    }
+
+    /// Does what the user picked in a menu.
+    pub fn choose(&self, action: Action) {
+        let done = match action {
+            Action::Microphone(id) => self.change_setting(SettingChange::Microphone(id)).map(drop),
+            Action::Language(language) => self.0.use_first(language),
+            Action::CopyLast => self.copy_last(),
+            Action::Open(screen) => self.open_screen(screen),
+            Action::Update => self.restart_to_update(),
+            Action::Quit => {
+                self.0.shell.quit();
+                Ok(())
+            }
+        };
+        if let Err(error) = done {
+            tracing::warn!(code = %error.code, "menu entry failed");
+        }
+    }
+
+    /// Looks whether the microphones or permissions changed while the user was elsewhere, as no
+    /// part reports it.
+    pub fn look_around(&self) {
+        let devices = lock(&self.0.devices).devices().unwrap_or_default();
+        let permissions = self.0.permissions();
+        let mut seen = lock(&self.0.seen);
+        let changed = (seen.0 != devices, seen.1 != permissions);
+        *seen = (devices, permissions);
+        drop(seen);
+        if changed.0 {
+            self.0.emit(AppEvent::MicrophonesChanged);
+        }
+        if changed.1 {
+            self.0.emit(AppEvent::PermissionsChanged);
+        }
+    }
+}
+
+fn interface_language(settings: &Settings, computer: &Computer) -> LanguageTag {
+    Texts::pick(settings.interface_language.as_ref(), &computer.languages).language()
+}
+
+impl Inner {
+    fn emit(&self, event: AppEvent) {
+        lock(&self.listeners).retain(|listener| listener.send(event.clone()).is_ok());
+    }
+
+    fn session<T>(&self, work: impl FnOnce(&Session) -> Result<T>) -> Result<T> {
+        let session = self.session.read().unwrap_or_else(PoisonError::into_inner);
+        session
+            .as_ref()
+            .ok_or_else(|| Error::new(ErrorCode::Internal))
+            .and_then(work)
+    }
+
+    fn now(&self) -> i64 {
+        self.services.clock.now_ms()
+    }
+
+    fn permissions(&self) -> Vec<PermissionStatus> {
+        let check = |capability| PermissionStatus {
+            capability,
+            grant: self.services.permissions.check(capability, None),
+        };
+        Capability::ALL.map(check).into()
+    }
+
+    fn with_view<T>(&self, work: impl FnOnce(&View<'_>) -> T) -> Result<T> {
+        let settings = self.store.settings()?;
+        let microphones = lock(&self.devices).devices().unwrap_or_else(|error| {
+            tracing::warn!(code = %error.code, "microphones not listed");
+            Vec::new()
+        });
+        let chosen = settings.interface_language.as_ref();
+        Ok(work(&View {
+            texts: Texts::pick(chosen, &self.computer.languages),
+            microphones: &microphones,
+            microphone: settings.microphone.as_ref(),
+            languages: &settings.dictation_languages,
+            language_name: &self.computer.language_name,
+            update: &UpdateState::None,
+        }))
+    }
+}

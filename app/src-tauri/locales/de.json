@@ -1,0 +1,19 @@
+{
+  "microphone": "Mikrofon",
+  "automatic": "Automatisch",
+  "language": "Sprache",
+  "copy_last": "Letztes kopieren",
+  "history": "Verlauf",
+  "settings": "Einstellungen",
+  "update": "Aktualisieren",
+  "quit": "Beenden",
+  "damaged": "Verlauf lässt sich nicht öffnen",
+  "damaged_help": "Neu beginnen? Die alte Datei und deine Aufnahmen bleiben erhalten.",
+  "start_new": "Neu beginnen",
+  "too_new": "Neueres Loosetype nötig",
+  "too_new_help": "Eine neuere Version hat deinen Verlauf gespeichert. Installiere sie, um ihn zu öffnen.",
+  "disk_full": "Der Datenträger ist voll",
+  "disk_full_help": "Schaffe Platz und starte Loosetype erneut.",
+  "no_start": "Loosetype startet nicht",
+  "no_start_help": "Starte den Computer neu und versuche es noch einmal."
+}

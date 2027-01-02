@@ -53,6 +53,8 @@ pub enum BarState {
     },
     Offline,
     PasswordField,
+    /// The key or button went up before the microphone was open, so nothing was recorded.
+    MicrophoneStarting,
     Failed {
         id: Option<DictationId>,
         code: ErrorCode,
@@ -64,9 +66,11 @@ impl BarState {
     pub fn shown_ms(&self) -> Option<u32> {
         match self {
             Self::Idle | Self::Listening { .. } | Self::Working | Self::Downloading { .. } => None,
-            Self::Typed { .. } | Self::Busy | Self::Offline | Self::PasswordField => {
-                Some(limits::BAR_DONE_MS)
-            }
+            Self::Typed { .. }
+            | Self::Busy
+            | Self::Offline
+            | Self::PasswordField
+            | Self::MicrophoneStarting => Some(limits::BAR_DONE_MS),
             Self::Copied { .. }
             | Self::Cancelled { .. }
             | Self::Failed { .. }

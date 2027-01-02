@@ -9,6 +9,8 @@ pub(crate) enum Msg {
     Key(HotkeyEvent),
     Command(Command, Sender<Result<()>>),
     BarState(Sender<BarState>),
+    /// Whether a dictation is recorded or processed.
+    Busy(Sender<bool>),
     Settings(Settings),
     /// The user chose the dictation language by hand.
     LanguageChosen,
@@ -56,6 +58,11 @@ pub(crate) enum Msg {
         run: u64,
         speech: Speech,
     },
+    /// A cancel was taken back on disk, and the recording can have its turn.
+    Restored {
+        run: u64,
+        speech: Speech,
+    },
     /// A cancelled recording is on disk, deleted, and can be brought back.
     CancelKept {
         id: DictationId,
@@ -86,6 +93,8 @@ pub(crate) enum Command {
         language: Option<LanguageTag>,
     },
     UndoCancel(DictationId),
+    /// History deletes this one, or all.
+    Forget(Option<DictationId>),
 }
 
 pub(crate) enum Step {

@@ -30,6 +30,8 @@ pub(crate) struct Dictation {
     /// Set once a new recording is handed on, and never for one from history: the id, and
     /// whether it is long enough to offer an undo.
     pub handed_on: Option<(DictationId, bool)>,
+    /// The id of one from history.
+    pub from_history: Option<DictationId>,
 }
 
 impl Dictation {
@@ -45,7 +47,14 @@ impl Dictation {
             ready: None,
             prepared: None,
             handed_on: None,
+            from_history: None,
         }
+    }
+
+    /// The id it can be deleted by, once it is in history.
+    fn id(&self) -> Option<&DictationId> {
+        let new = self.handed_on.as_ref().map(|(id, _)| id);
+        new.or(self.from_history.as_ref())
     }
 
     pub fn is_recording(&self) -> bool {
@@ -208,12 +217,43 @@ impl Core {
         let Some(run) = newest.or_else(|| self.dictations.last().map(|d| d.run)) else {
             return;
         };
+        if self.call_off(run, false) {
+            self.show_current();
+        }
+    }
+
+    /// History deletes this one, or all of them: what of it is being processed is not
+    /// delivered. A recording under way is not in history yet and goes on.
+    pub fn forget(&mut self, only: Option<&DictationId>) {
+        let gone: Vec<u64> = self
+            .dictations
+            .iter()
+            .filter(|d| !d.is_recording() && only.is_none_or(|id| d.id() == Some(id)))
+            .map(|d| d.run)
+            .collect();
+        for run in gone {
+            self.call_off(run, true);
+        }
+        if matches!(&self.held, Some(
+            BarState::Copied { id, .. } | BarState::Failed { id: Some(id), .. }
+        ) if only.is_none_or(|only| only == id))
+        {
+            self.held = None;
+        }
+        if self.bar == BarState::Working {
+            self.show_current();
+        }
+    }
+
+    /// False when its text is already being delivered. With `deleted`, history sees to what is
+    /// on disk.
+    fn call_off(&mut self, run: u64, deleted: bool) -> bool {
         let Some(dictation) = self.dictation(run) else {
-            return;
+            return false;
         };
         let phase = dictation.phase;
         let Some(saved) = dictation.gate.cancel() else {
-            return;
+            return false;
         };
         let gate = Arc::clone(&dictation.gate);
         let capture = dictation.capture.take();
@@ -221,13 +261,16 @@ impl Core {
 
         if let Some(capture) = capture {
             self.release_if_open_for(run);
-            if phase == Phase::Arming {
+            if phase == Phase::Arming || deleted {
                 self.drop_spool(capture.id().clone());
             } else {
                 // The save job sees the cancel and deletes what it wrote.
                 self.save(run, gate, capture.into_recording());
             }
-        } else if saved && let Some((id, long)) = handed_on {
+        } else if saved
+            && !deleted
+            && let Some((id, long)) = handed_on
+        {
             let (services, inbox) = (self.services.clone(), self.inbox.clone());
             self.runtime
                 .disk(Box::new(move || save::delete(&services, id, long, &inbox)));
@@ -243,7 +286,7 @@ impl Core {
         }
         self.step(run, SessionInput::Cancel);
         self.remove(run);
-        self.show_current();
+        true
     }
 
     pub fn save(&mut self, run: u64, gate: Arc<Gate>, recording: Recording) {
@@ -260,14 +303,23 @@ impl Core {
             .disk(Box::new(move || save::drop_spool(&services, &id)));
     }
 
+    /// Takes a cancel back on disk at once, before the clean-up erases the recording, and
+    /// queues it. One with no room to wait is then in history, to be retried.
+    pub fn restore(&mut self, id: DictationId) -> Result<()> {
+        let queued = self.queue_saved(id.clone(), None);
+        let run = queued.is_ok().then_some(self.run);
+        // Held back until it is on disk again.
+        let turn = run.and_then(|run| Some((run, self.dictation(run)?.ready.take()?)));
+        let (services, inbox) = (self.services.clone(), self.inbox.clone());
+        self.runtime.disk(Box::new(move || {
+            save::restore(&services, &id, turn, &inbox)
+        }));
+        queued
+    }
+
     /// Queues a saved recording. It goes before the one being recorded, which was not spoken
     /// yet when this was asked for.
-    pub fn queue_saved(
-        &mut self,
-        id: DictationId,
-        language: Option<LanguageTag>,
-        restore: bool,
-    ) -> Result<()> {
+    pub fn queue_saved(&mut self, id: DictationId, language: Option<LanguageTag>) -> Result<()> {
         self.room()?;
         if matches!(&self.held, Some(
             BarState::Copied { id: held, .. } | BarState::Failed { id: Some(held), .. }
@@ -283,12 +335,19 @@ impl Core {
         let mut dictation = Dictation::new(self.run);
         dictation.settings = Some(settings);
         dictation.choices = self.choices;
-        dictation.ready = Some(Speech::Stored { id, restore });
+        let taken = id.clone();
+        dictation.from_history = Some(id.clone());
+        dictation.ready = Some(Speech::Stored { id });
         let recording = self.dictations.iter().position(Dictation::is_recording);
         let place = recording.unwrap_or(self.dictations.len());
         self.dictations.insert(place, dictation);
         self.step(self.run, SessionInput::Retry);
-        self.announce(BarState::Working);
+        // Its own offer has been taken up.
+        if matches!(&self.bar, BarState::Cancelled { id } if *id == taken) {
+            self.show(BarState::Working);
+        } else {
+            self.announce(BarState::Working);
+        }
         Ok(())
     }
 }

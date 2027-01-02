@@ -57,8 +57,9 @@ impl Core {
             Command::KeepListening => self.keep_listening(),
             Command::Stop => self.stop(StopReason::Button),
             Command::Cancel => self.cancel(),
-            Command::Retry { id, language } => self.queue_saved(id, language, false)?,
-            Command::UndoCancel(id) => self.queue_saved(id, None, true)?,
+            Command::Retry { id, language } => self.queue_saved(id, language)?,
+            Command::UndoCancel(id) => self.restore(id)?,
+            Command::Forget(only) => self.forget(only.as_ref()),
         }
         Ok(())
     }

@@ -24,6 +24,7 @@
   "offline": "Offline",
   "offline_help": "Connect to download",
   "password_field": "Paused in a password field",
+  "microphone_starting": "Microphone was still starting",
   "failed": "Not typed, saved in History",
   "failed_nothing": "Nothing was recorded",
   "no_speech": "No speech heard",

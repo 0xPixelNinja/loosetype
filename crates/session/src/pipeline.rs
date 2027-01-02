@@ -8,7 +8,7 @@ use loosetype_contracts::*;
 use crate::gate::Gate;
 use crate::message::{Msg, Step};
 use crate::report::Guard;
-use crate::save::Speech;
+use crate::save::{self, Speech};
 use crate::{Services, language, lookups};
 
 pub(crate) struct Pipeline {
@@ -129,11 +129,7 @@ impl Pipeline {
                     fresh: true,
                 })
             }
-            Speech::Stored { id, restore } => {
-                if restore {
-                    store.undo_delete(&id)?;
-                    let _ = self.inbox.send(Msg::HistoryChanged);
-                }
+            Speech::Stored { id } => {
                 let state = store.dictation(&id)?.state;
                 *kept = Kept {
                     id: Some(id.clone()),
@@ -241,6 +237,10 @@ impl Pipeline {
             .deliver(&prepared.text, &prepared.target, mode);
         if let Err(error) = services.store.save_delivery(&prepared.id, delivery) {
             tracing::warn!(code = %error.code, "delivery not saved");
+        }
+        // With nothing kept, a failed save must not leave the audio behind either.
+        if self.settings.retention_days == 0 && !matches!(delivery, Delivery::Failed { .. }) {
+            save::drop_spool(services, &prepared.id);
         }
         let _ = self.inbox.send(Msg::HistoryChanged);
         self.report(Step::Delivered {

@@ -127,6 +127,7 @@ impl Core {
         self.run += 1;
         let run = self.run;
         self.microphone_run = run;
+        self.unstarted = None;
         let now = self.now();
         let started_at = self.services.clock.now_ms();
         let mut dictation = Dictation::new(run);
@@ -195,10 +196,17 @@ impl Core {
         if arming {
             self.remove(run);
             self.release_if_open_for(run);
-            if reason == StopReason::PasswordField {
-                self.show(BarState::PasswordField);
-            } else {
-                self.show_current();
+            match reason {
+                StopReason::PasswordField => self.show(BarState::PasswordField),
+                // The user ended it, and must not think that it heard them.
+                StopReason::KeyUp
+                | StopReason::KeyFoundUp
+                | StopReason::PressedAgain
+                | StopReason::Button => {
+                    self.unstarted = Some(run);
+                    self.show(BarState::MicrophoneStarting);
+                }
+                _ => self.show_current(),
             }
             return;
         }
@@ -237,7 +245,8 @@ impl Core {
     }
 
     pub fn opened(&mut self, run: u64, opened: Result<Receiver<AudioEvent>>) {
-        if self.capture(run).is_none() {
+        // One given up is still listened to, for why it did not open.
+        if self.capture(run).is_none() && self.unstarted != Some(run) {
             return;
         }
         match opened {
@@ -248,7 +257,16 @@ impl Core {
 
     fn did_not_open(&mut self, run: u64, code: ErrorCode) {
         tracing::warn!(%code, "microphone did not open");
-        self.fail(run, code, None);
+        if self
+            .unstarted
+            .take_if(|given_up| *given_up == run)
+            .is_some()
+        {
+            let state = self.failure_state(code, None);
+            self.announce(state);
+        } else {
+            self.fail(run, code, None);
+        }
     }
 
     pub fn heard(&mut self, run: u64, event: AudioEvent) {

@@ -24,6 +24,7 @@
   "offline": "دون اتصال",
   "offline_help": "اتصل بالإنترنت للتنزيل",
   "password_field": "متوقف في حقل كلمة مرور",
+  "microphone_starting": "كان الميكروفون لا يزال يبدأ",
   "failed": "لم يُكتب، محفوظ في السجل",
   "failed_nothing": "لم يُسجَّل شيء",
   "no_speech": "لم يُسمع كلام",

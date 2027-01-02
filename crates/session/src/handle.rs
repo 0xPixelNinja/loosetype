@@ -10,8 +10,9 @@ use crate::message::{Command, Msg};
 use crate::runtime::Threads;
 use crate::{Devices, Services};
 
-/// Dropping the session returns within this, also when the microphone or the disk hangs.
-const QUIT_LIMIT: Duration = Duration::from_secs(3);
+/// Dropping the session returns within this, also when the microphone, the disk or a paste
+/// hangs.
+const QUIT_LIMIT: Duration = Duration::from_secs(4);
 
 /// Well inside `limits::MAX_RELEASE_DELAY_MS`.
 const TICK: Duration = Duration::from_millis(50);
@@ -77,9 +78,22 @@ impl Session {
         self.command(Command::UndoCancel(id))
     }
 
+    /// Call it before history deletes the dictation `only`, or all of them, so that none of it
+    /// is delivered after that.
+    pub fn forget_dictation(&self, only: Option<DictationId>) -> Result<()> {
+        self.command(Command::Forget(only))
+    }
+
     pub fn bar_state(&self) -> Result<BarState> {
         let (reply, answer) = bounded(1);
         self.send(Msg::BarState(reply))?;
+        answer.recv().map_err(|_| ErrorCode::Internal.into())
+    }
+
+    /// Whether a dictation is recorded or processed, which the bar alone does not tell.
+    pub fn is_busy(&self) -> Result<bool> {
+        let (reply, answer) = bounded(1);
+        self.send(Msg::Busy(reply))?;
         answer.recv().map_err(|_| ErrorCode::Internal.into())
     }
 

@@ -30,6 +30,8 @@ pub(crate) struct Core {
     pub run: u64,
     /// The dictation the microphone was last opened for.
     pub microphone_run: u64,
+    /// One given up while the microphone was still opening, which may yet fail.
+    pub unstarted: Option<u64>,
     /// Where the newest dictation is, also after it is gone from the list.
     #[cfg(test)]
     pub newest: Phase,
@@ -72,6 +74,7 @@ impl Core {
             choices: 0,
             run: 0,
             microphone_run: 0,
+            unstarted: None,
             #[cfg(test)]
             newest: Phase::Idle,
             dictations: Vec::new(),
@@ -88,6 +91,9 @@ impl Core {
             }
             Msg::BarState(reply) => {
                 let _ = reply.send(self.bar.clone());
+            }
+            Msg::Busy(reply) => {
+                let _ = reply.send(!self.dictations.is_empty());
             }
             Msg::Settings(settings) => self.settings_changed(settings),
             Msg::LanguageChosen => {
@@ -108,6 +114,11 @@ impl Core {
                 samples,
             } => self.looked(run, &target, samples),
             Msg::Saved { run, speech } => self.saved(run, speech),
+            Msg::Restored { run, speech } => {
+                if let Some(dictation) = self.dictation(run) {
+                    dictation.ready = Some(speech);
+                }
+            }
             Msg::CancelKept { id } => self.announce(BarState::Cancelled { id }),
             Msg::Progress { run, step } => self.progress(run, step),
             Msg::Done { run } => self.done(run),
@@ -165,10 +176,13 @@ impl Core {
         self.show(state);
     }
 
-    /// A message about an earlier dictation. While the user talks, the bar stays theirs: what
-    /// they may have to act on waits, and a plain success is dropped.
+    /// A message about an earlier dictation. While the user talks, the bar stays theirs, and an
+    /// offer to undo stays for its time, as nothing else offers it: what they may have to act on
+    /// waits, and a plain success is dropped.
     pub fn announce(&mut self, state: BarState) {
-        if self.listening_state().is_none() {
+        let offered = matches!(self.bar, BarState::Cancelled { .. })
+            && !matches!(state, BarState::Cancelled { .. });
+        if self.listening_state().is_none() && !offered {
             self.show(state);
         } else if matches!(
             state,

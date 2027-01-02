@@ -185,6 +185,12 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
       });
     case "password_field":
       return white({ shape: "password_field", mark: "paused", title: t("password_field") });
+    case "microphone_starting":
+      return white({
+        shape: "microphone_starting",
+        mark: "silent",
+        title: t("microphone_starting"),
+      });
     case "failed":
       if (state.id) {
         return white({

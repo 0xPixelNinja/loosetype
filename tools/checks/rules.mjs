@@ -126,19 +126,9 @@ export function pinProblems({ path, bytes }) {
   return [];
 }
 
-/** What an empty part holds: its description, a system condition and an empty `main`. */
-const EMPTY_LINE = /^(\/\/!.*|#!\[cfg\(.*\)\]|fn main\(\) \{\}|)$/;
-const isEmptyPart = (source) => source.split("\n").every((line) => EMPTY_LINE.test(line));
-
-/** A part that has code must use the shared lints, which refuse unused dependencies. */
-export function lintProblems({ path, bytes }, _index, files) {
-  const part = path.match(/^((?:crates|workers|tools)\/[^/]+|app\/src-tauri)\/Cargo\.toml$/)?.[1];
-  if (!part || /^\[lints\]\r?\nworkspace = true$/m.test(bytes.toString("utf8"))) return [];
-  const filled = files.some(
-    (file) =>
-      file.path.startsWith(`${part}/`) &&
-      file.path.endsWith(".rs") &&
-      !isEmptyPart(file.bytes.toString("utf8")),
-  );
-  return filled ? [`${path}: has code, so its lints must be "workspace = true"`] : [];
+/** A part must use the shared lints, which refuse unused dependencies. */
+export function lintProblems({ path, bytes }) {
+  const isPart = /^((crates|workers)\/[^/]+|app\/src-tauri)\/Cargo\.toml$/.test(path);
+  if (!isPart || /^\[lints\]\r?\nworkspace = true$/m.test(bytes.toString("utf8"))) return [];
+  return [`${path}: its lints must be "workspace = true"`];
 }

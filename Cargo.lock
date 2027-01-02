@@ -2510,18 +2510,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "loosetype-manifest"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "loosetype-contracts",
- "loosetype-testkit",
- "reqwest",
- "serde_json",
- "sha2",
-]
-
-[[package]]
 name = "loosetype-overlay-mac"
 version = "0.1.0"
 dependencies = [

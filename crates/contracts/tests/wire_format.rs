@@ -251,7 +251,6 @@ fn settings() {
         SettingChange::BarSpot(BarSpot::TopLeft),
         SettingChange::HideIdleBar(true),
         SettingChange::CrashReports(Consent::Yes),
-        SettingChange::UsageCounts(Consent::No),
         SettingChange::StartAtLogin(false),
         SettingChange::Sounds(false),
         SettingChange::AutoUpdate(false),
@@ -390,13 +389,6 @@ fn reports() {
         vec![SentReport {
             sent_at: 1_800_000_000_000,
             report,
-        }],
-    );
-    check(
-        "screen_fault",
-        vec![ScreenFault {
-            component: code("HistoryList"),
-            frames: vec![],
         }],
     );
     assert!(serde_json::from_str::<CodeName>("\"what the user said\"").is_err());

@@ -45,22 +45,6 @@ impl Faults {
         }
     }
 
-    pub fn screen(&self, fault: ScreenFault) -> Result<()> {
-        let mut frames = fault.frames;
-        if frames.is_empty() {
-            frames.push(CodeFrame {
-                function: None,
-                file: fault.component,
-                line: 0,
-            });
-        }
-        self.reporter.record(CrashReport {
-            kind: FaultKind::Screen,
-            frames,
-            ..self.blank()
-        })
-    }
-
     fn blank(&self) -> CrashReport {
         self.blank
             .lock()

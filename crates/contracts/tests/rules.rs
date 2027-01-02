@@ -211,7 +211,15 @@ fn default_keys() {
 fn nothing_is_agreed_before_the_user_answers() {
     let settings = Settings::default();
     assert_eq!(settings.crash_reports, Consent::NotAsked);
-    assert_eq!(settings.usage_counts, Consent::NotAsked);
+}
+
+#[test]
+fn a_file_with_a_removed_setting_still_loads() {
+    let settings = Settings::default();
+    let stored = settings.to_json().unwrap();
+    let old = stored.replace(r#""sounds":"#, r#""usage_counts":"not_asked","sounds":"#);
+    assert_ne!(old, stored);
+    assert_eq!(Settings::from_json(&old).unwrap(), settings);
 }
 
 #[test]

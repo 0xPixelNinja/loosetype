@@ -638,10 +638,6 @@ impl PackManager for Packs {
         Ok(())
     }
 
-    fn import(&self, file: &Path) -> Result<PackId> {
-        self.inner.import(file)
-    }
-
     fn remove(&self, id: &PackId) -> Result<()> {
         let inner = &self.inner;
         inner.known(id)?;

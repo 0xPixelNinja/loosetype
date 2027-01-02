@@ -45,6 +45,6 @@ Scope is the crate or screen: `feat(history): add search`, `fix(audio): keep the
 - Keys, tokens, certificates, `.env` files.
 - Recordings, dictated text, personal data, crash dumps.
 - Speech packs, installers or other build output.
-- Code copied from GPL projects or any closed product. Code from MIT or Apache projects is listed in `THIRD_PARTY.md`.
+- Code copied from GPL projects or any closed product. The origin and authors of every file must be known and listed in `THIRD_PARTY.md`, as is code from MIT or Apache projects.
 
 Automatic checks enforce what they can: commit format, formatting, lint, tests, licences and secrets.

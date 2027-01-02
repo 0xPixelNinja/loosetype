@@ -58,13 +58,6 @@ pub enum FaultKind {
     Error,
 }
 
-/// An error in one of the screens. There is no field for a message, on purpose.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
-pub struct ScreenFault {
-    pub component: CodeName,
-    pub frames: Vec<CodeFrame>,
-}
-
 /// The complete list of what a crash report may hold.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct CrashReport {

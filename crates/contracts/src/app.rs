@@ -5,7 +5,7 @@ use crate::{
     BarPlacement, BarState, Capability, ContextResult, Device, Dictation, DictationId,
     DictionaryDraft, DictionaryEntry, EncodedAudio, ErrorCode, HistoryPage, HistoryQuery,
     LanguageTag, Pack, PackId, PackProgress, PackStatus, PermissionStatus, Platform, Receiver,
-    Result, ScreenFault, SentReport, SettingChange, Settings, Shortcut, UpdateState,
+    Result, SettingChange, Settings, Shortcut, UpdateState,
 };
 
 /// Raise it when a command or event changes shape after the first release.
@@ -152,8 +152,6 @@ pub trait AppService: Send + Sync {
     fn recommend_packs(&self, languages: Vec<LanguageTag>) -> Result<Vec<PackId>>;
     fn download_pack(&self, id: PackId) -> Result<()>;
     fn cancel_download(&self, id: PackId) -> Result<()>;
-    /// Opens a file dialog. `None` when the user closes it.
-    fn import_pack(&self) -> Result<Option<PackId>>;
     fn remove_pack(&self, id: PackId) -> Result<()>;
 
     fn microphones(&self) -> Result<Vec<Device>>;
@@ -176,6 +174,4 @@ pub trait AppService: Send + Sync {
     /// Opens the public issue form in the browser, with the app version and the system filled in and
     /// nothing else. It sends nothing itself.
     fn report_problem(&self) -> Result<()>;
-    fn sent_reports(&self) -> Result<Vec<SentReport>>;
-    fn report_fault(&self, fault: ScreenFault) -> Result<()>;
 }

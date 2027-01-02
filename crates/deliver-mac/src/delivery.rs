@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use loosetype_contracts::{
     AppKind, CopyReason, DeliverMode, Delivery, ErrorCode, Private, SameTarget, Target,
-    TargetProbe, TextDelivery, limits,
+    TargetProbe, TextDelivery, limits, paste::prepare,
 };
 use objc2::MainThreadMarker;
 use objc2::rc::autoreleasepool;
@@ -17,7 +17,7 @@ use crate::closing::Closing;
 use crate::main_thread::{self, OnMain};
 use crate::policy::Unsaved;
 use crate::probe::{MacProbe, app_in_front};
-use crate::text::{is_shown, prepare, strokes};
+use crate::text::{is_shown, strokes};
 use crate::{keys, policy, receipt};
 
 /// How long the user may keep a modifier down before we give up on sending keys.

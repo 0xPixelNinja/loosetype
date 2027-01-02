@@ -9,7 +9,7 @@ Needs Rust (rustup), Node 24 or newer, pnpm, [`just`](https://just.systems) and,
 just setup      # once per clone: packages, libraries, check tools, commit hooks
 just check      # everything a pull request must pass
 just ui         # the screens in a browser, on fake data
-just app        # the real windows, on fake data
+just app        # the real windows; on Linux with fake data
 just format     # format everything
 just generate   # after a contract change: types, schemas, example files
 just check-windows, just check-mac   # type-check the other systems from Linux
@@ -36,5 +36,4 @@ Browser addresses take `?scene=window_changed&platform=mac&lang=ar&theme=dark`. 
 
 ## Before a pull request
 - `just check` passes and the change has tests.
-- A crate without code has the unused-dependency check off. With its first code, replace the `[lints.cargo]` block in its `Cargo.toml` with `[lints]` and `workspace = true`, then remove what it does not use.
 - The pull request says what was tried on a real machine and what was not.

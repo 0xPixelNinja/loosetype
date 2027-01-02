@@ -84,7 +84,7 @@ check-mac $CC_aarch64_apple_darwin="clang":
 ui:
     pnpm dev
 
-# The app with both windows, on fake data.
+# The app with both windows. On Linux it shows fake data.
 [working-directory: 'app']
 app:
     pnpm tauri dev

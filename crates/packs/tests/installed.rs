@@ -1,4 +1,4 @@
-//! What happens to packs once they are on disk, and installing from files.
+//! What happens to packs once they are on disk.
 
 #![allow(clippy::unwrap_used)]
 
@@ -8,7 +8,6 @@ use std::fs;
 
 use loosetype_contracts::*;
 use loosetype_packs::Options;
-use loosetype_testkit::{LogCapture, MARKER, assert_unmarked};
 use support::*;
 
 fn resolve(packs: &dyn PackManager, tag: &str) -> Result<InstalledPack> {
@@ -125,35 +124,6 @@ fn keeps_the_old_version_until_the_new_one_has_loaded() {
     // With no older version to go back to, a pack that does not load stays.
     packs.report_load(&loaded, false).unwrap();
     assert!(resolve(&packs, "en").is_ok());
-}
-
-#[test]
-fn imports_files_with_the_same_checks() {
-    let world = World::new();
-    let parts = [vad(), small("1", 2)];
-    let list = world.list(&parts);
-    let packs = world.open(&list);
-    let picked = tempfile::tempdir().unwrap();
-    let model = picked.path().join(format!("{MARKER}.gz"));
-    let logs = LogCapture::start();
-
-    fs::write(&model, b"not a pack").unwrap();
-    let wrong = packs.import(&model).unwrap_err();
-    assert_eq!(wrong.code, ErrorCode::HashMismatch);
-
-    // Without its helper the pack is not installed.
-    fs::write(&model, &parts[1].files[0].download).unwrap();
-    let alone = packs.import(&model).unwrap_err();
-    assert_eq!(alone.code, ErrorCode::NotFound);
-    assert!(resolve(&packs, "en").is_err());
-    assert!(!world.root().join("installed/small").exists());
-
-    fs::write(picked.path().join("voice.gz"), &parts[0].files[0].download).unwrap();
-    assert_eq!(packs.import(&model).unwrap(), "small".into());
-    assert!(resolve(&packs, "en").is_ok());
-    assert!(world.server.ranges().is_empty());
-    assert_unmarked(format!("{wrong:?} {wrong} {alone:?} {alone}").as_bytes());
-    assert_unmarked(&logs.bytes());
 }
 
 #[test]

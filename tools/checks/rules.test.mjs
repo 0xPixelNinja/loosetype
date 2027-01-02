@@ -71,14 +71,8 @@ test("pinned versions", () => {
   fails(pinProblems, "app/package.json", '{"dependencies":{"react":"^19.0.0"}}');
 });
 
-test("a filled part uses the shared lints", () => {
-  const check = (lints, source) => {
-    const files = [file("crates/a/Cargo.toml", lints), file("crates/a/src/lib.rs", source)];
-    return files.flatMap(lintProblems).length;
-  };
-  const own = '[lints.cargo]\nunused_dependencies = "allow"\n';
-  const empty = "//! A part.\n#![cfg(windows)]\n";
-  assert.equal(check(own, empty), 0);
-  assert.equal(check(own, `${empty}pub fn run() {}\n`), 1);
-  assert.equal(check("[lints]\nworkspace = true\n", "pub fn run() {}"), 0);
+test("a part that does not use the shared lints is found", () => {
+  const check = (lints) => lintProblems(file("crates/a/Cargo.toml", lints)).length;
+  assert.equal(check('[lints.cargo]\nunused_dependencies = "allow"\n'), 1);
+  assert.equal(check("[lints]\nworkspace = true\n"), 0);
 });

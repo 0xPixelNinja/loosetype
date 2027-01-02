@@ -3,7 +3,6 @@
 mod choose;
 mod disk;
 mod fetch;
-mod import;
 mod install;
 mod manager;
 mod shelf;

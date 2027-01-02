@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use loosetype_contracts::{
     AppKind, CopyReason, DeliverMode, Delivery, ErrorCode, Known, Private, Target, TextDelivery,
-    limits,
+    limits, paste::prepare,
 };
 use windows::Win32::UI::WindowsAndMessaging::IsWindow;
 
@@ -15,7 +15,7 @@ use crate::keys;
 use crate::probe::{Front, WindowsProbe, class_name};
 use crate::proof::{Tail, occurrences, occurrences_on_screen};
 use crate::receipt::{App, others_read, settled};
-use crate::text::{clipboard_units, prepare, strokes};
+use crate::text::{clipboard_units, strokes};
 use crate::uia::Shown;
 
 /// How long the user may keep a modifier down before we give up on sending keys.

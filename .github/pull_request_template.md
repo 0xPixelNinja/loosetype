@@ -1,5 +1,1 @@
-## What changed and why
-
-
-## How it was tested
-<!-- Which tests, and on which system you tried it. Say what you did not test. -->
+<!-- What changed, why, and anything we should know about how it was tested. -->

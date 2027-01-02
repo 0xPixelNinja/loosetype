@@ -32,3 +32,7 @@ windows = { workspace = true, features = [
 
 [target.'cfg(windows)'.dev-dependencies]
 loosetype-testkit.workspace = true
+
+# Not only for Windows: the rules that need no Windows are tested everywhere.
+[dev-dependencies]
+loosetype-contracts.workspace = true

@@ -39,9 +39,9 @@ impl Permissions for MacPermissions {
             Capability::GlobalShortcut => Grant::Granted,
             Capability::ModifierShortcut => Grant::Unknown,
             // CGEvent.h: asks whether events may be posted, without a prompt.
-            Capability::SendPaste => policy::access(CGPreflightPostEventAccess()),
+            Capability::SendPaste => access(CGPreflightPostEventAccess()),
             // SAFETY: takes nothing and shows no prompt.
-            Capability::ReadContext => policy::access(unsafe { AXIsProcessTrusted() }),
+            Capability::ReadContext => access(unsafe { AXIsProcessTrusted() }),
         }
     }
 
@@ -113,6 +113,17 @@ fn ask_for_reading() {
 
 /// These run on the automatic Mac check, so none of them may make a question appear or open a
 /// window.
+/// A "no" is `Denied` from macOS 27.3 on too, although what the checks answer for access to
+/// chosen apps only is not known. The screens and the session treat `Denied` and `Unknown` alike
+/// (text is copied and access is offered), so there is nothing to gain from a case of its own.
+fn access(allowed: bool) -> Grant {
+    if allowed {
+        Grant::Granted
+    } else {
+        Grant::Denied
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

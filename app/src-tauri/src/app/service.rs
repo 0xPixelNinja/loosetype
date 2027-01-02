@@ -214,21 +214,6 @@ impl AppService for App {
         self.0.services.packs.cancel(&id)
     }
 
-    fn import_pack(&self) -> Result<Option<PackId>> {
-        let Some(file) = self.0.shell.pick_file() else {
-            return Ok(None);
-        };
-        let id = self.0.services.packs.import(&file)?;
-        let status = self.0.services.packs.status(&id)?;
-        self.0.emit(AppEvent::Pack {
-            progress: PackProgress {
-                id: id.clone(),
-                status,
-            },
-        });
-        Ok(Some(id))
-    }
-
     fn remove_pack(&self, id: PackId) -> Result<()> {
         self.0.remove_pack(id)
     }
@@ -282,13 +267,5 @@ impl AppService for App {
             about.app_version.as_str(),
             about.system_version.as_str(),
         ))
-    }
-
-    fn sent_reports(&self) -> Result<Vec<SentReport>> {
-        self.0.reporter.sent()
-    }
-
-    fn report_fault(&self, fault: ScreenFault) -> Result<()> {
-        self.0.faults.screen(fault)
     }
 }

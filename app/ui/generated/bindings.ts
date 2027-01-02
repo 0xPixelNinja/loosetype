@@ -25,7 +25,6 @@ export const commands = {
 	cancelDictation: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("cancel_dictation", undefined, options)),
 	undoCancel: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("undo_cancel", { id }, options)),
 	useOriginal: (id: DictationId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("use_original", { id }, options)),
-	copyLast: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("copy_last", undefined, options)),
 	openBarMenu: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("open_bar_menu", undefined, options)),
 	history: (query: HistoryQuery, options?: InvokeOptions) => typedError<HistoryPage, Error>(__TAURI_INVOKE("history", { query }, options)),
 	dictation: (id: DictationId, options?: InvokeOptions) => typedError<Dictation, Error>(__TAURI_INVOKE("dictation", { id }, options)),
@@ -45,7 +44,6 @@ export const commands = {
 	recommendPacks: (languages: LanguageTag[], options?: InvokeOptions) => typedError<PackId[], Error>(__TAURI_INVOKE("recommend_packs", { languages }, options)),
 	downloadPack: (id: PackId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("download_pack", { id }, options)),
 	cancelDownload: (id: PackId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("cancel_download", { id }, options)),
-	importPack: (options?: InvokeOptions) => typedError<PackId | null, Error>(__TAURI_INVOKE("import_pack", undefined, options)),
 	removePack: (id: PackId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("remove_pack", { id }, options)),
 	microphones: (options?: InvokeOptions) => typedError<Device[], Error>(__TAURI_INVOKE("microphones", undefined, options)),
 	permissions: (options?: InvokeOptions) => typedError<PermissionStatus[], Error>(__TAURI_INVOKE("permissions", undefined, options)),
@@ -57,8 +55,6 @@ export const commands = {
 	restartToUpdate: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("restart_to_update", undefined, options)),
 	restart: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("restart", undefined, options)),
 	reportProblem: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_problem", undefined, options)),
-	sentReports: (options?: InvokeOptions) => typedError<SentReport[], Error>(__TAURI_INVOKE("sent_reports", undefined, options)),
-	reportFault: (fault: ScreenFault, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("report_fault", { fault }, options)),
 };
 
 /** Events */
@@ -160,18 +156,6 @@ export type Cleanup =
 /**  Also drops filler words and fixes spacing and punctuation. */
 "light";
 
-export type CodeFrame = {
-	function?: CodeName | null,
-	file: CodeName,
-	line: number,
-};
-
-/**
- *  A name from our own code: a component, a file or a function. It refuses spaces and anything
- *  long, so a sentence cannot travel in it.
- */
-export type CodeName = string;
-
 export type Compression = "none" | "gzip";
 
 /**  A question with no preselected answer. `NotAsked` counts as no. */
@@ -186,21 +170,6 @@ export type CopyReason = "window_changed" | "no_access" | "password_field" | "ad
 "unconfirmed" | 
 /**  The user asked for a copy, or this is a second try from history. */
 "requested";
-
-/**  The complete list of what a crash report may hold. */
-export type CrashReport = {
-	kind: FaultKind,
-	code?: ErrorCode | null,
-	frames: CodeFrame[],
-	app_version: CodeName,
-	platform: Platform,
-	system_version: CodeName,
-	architecture: CodeName,
-	interface_language: LanguageTag,
-	engine?: EngineId | null,
-	pack?: PackId | null,
-	exit_code?: number | null,
-};
 
 /**  What happened to the text. Never report a stronger result than the evidence. */
 export type Delivery = 
@@ -288,8 +257,6 @@ export type Error = {
 
 /**  Stable names. Add new ones at the end; never rename or reuse one. */
 export type ErrorCode = "microphone_missing" | "microphone_denied" | "microphone_busy" | "microphone_lost" | "no_speech" | "password_field" | "language_missing" | "pack_damaged" | "pack_too_new" | "engine_missing" | "engine_start_failed" | "engine_crashed" | "engine_timeout" | "engine_protocol" | "shortcut_taken" | "shortcut_unsupported" | "permission_denied" | "clipboard_unavailable" | "disk_full" | "storage_failed" | "storage_too_new" | "offline" | "download_failed" | "download_stalled" | "hash_mismatch" | "not_found" | "invalid_input" | "busy" | "cancelled" | "internal";
-
-export type FaultKind = "panic" | "engine_exit" | "screen" | "error";
 
 export type FileCheck = {
 	bytes: number,
@@ -420,19 +387,8 @@ export type Private<T> = T;
 
 export type Screen = "setup" | "history" | "dictionary" | "packs" | "settings";
 
-/**  An error in one of the screens. There is no field for a message, on purpose. */
-export type ScreenFault = {
-	component: CodeName,
-	frames: CodeFrame[],
-};
-
-export type SentReport = {
-	sent_at: number,
-	report: CrashReport,
-};
-
 /**  One setting at a time, so two open windows cannot overwrite each other. */
-export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "usage_counts"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
+export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
 
 export type Settings = {
 	setup_done: boolean,
@@ -456,7 +412,6 @@ export type Settings = {
 	bar_spot: BarSpot,
 	hide_idle_bar: boolean,
 	crash_reports: Consent,
-	usage_counts: Consent,
 	/**  What the system really does, see `StartAtLogin`. */
 	start_at_login: boolean,
 	sounds: boolean,

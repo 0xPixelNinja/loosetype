@@ -72,6 +72,7 @@ function Paper({ value, onChange, openScreen }: FieldProps) {
     () => ({
       ...api,
       placeBar: done,
+      dragBar: done,
       openBarMenu: done,
       openScreen: (screen) => {
         open.current(screen);

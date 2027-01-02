@@ -1,21 +1,11 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { type Api, useApi } from "../api";
-import type { BarSpot, BarState, PressMode } from "../generated/bindings";
+import type { BarState, PressMode } from "../generated/bindings";
 
 /** A press that lasts longer is hold-to-talk. A shorter one is press-again-to-type. */
 const LONG_PRESS = 320;
-/** The pointer has to go this far before a press turns into a pull. */
-const PULL = 26;
-
-/** The place on the physical screen that is nearest to a point. */
-export function nearestSpot(x: number, y: number): BarSpot {
-  const area = screen as Screen & { availLeft?: number; availTop?: number };
-  const across = (x - (area.availLeft ?? 0)) / area.availWidth;
-  const down = (y - (area.availTop ?? 0)) / area.availHeight;
-  if (down < 0.45) return across < 0.5 ? "top_left" : "top_right";
-  if (across < 0.3) return "bottom_left";
-  return across > 0.7 ? "bottom_right" : "bottom_center";
-}
+/** The pointer has to go further than this before a press picks the bar up. */
+const DRAG = 5;
 
 type Press = {
   at: number;
@@ -23,20 +13,25 @@ type Press = {
   started: boolean;
   /** Letting go ends it. */
   holds: boolean;
+  /** A pointer on a running dictation stops it only on release, as it may yet pick the bar up. */
+  stops: boolean;
+  isDragged: boolean;
   /** Unset for a key. */
   pointer?: { id: number; x: number; y: number; lastX: number; speed: number };
 };
 
 type Options = { kind: BarState["kind"] | undefined; mode: PressMode };
 
-/** Hold to talk, press to stop, pull to move, Escape to cancel. */
+/** Hold to talk, press to stop, drag to move, Escape to cancel. */
 export function usePress({ kind, mode }: Options) {
   const api = useApi();
   const press = useRef<Press>(undefined);
-  const [pulledTo, setPulledTo] = useState<BarSpot>();
+  const [isDragged, setDragged] = useState(false);
   const [tilt, setTilt] = useState(0);
   const [isHeld, setHeld] = useState(false);
   const busy = useRef<Promise<unknown>>(Promise.resolve());
+  /* The last start failed, so there is nothing of this press to cancel. */
+  const refused = useRef(false);
 
   /* A quick press and release must reach the app in that order. */
   const ask = (command: (api: Api) => Promise<unknown>) => {
@@ -49,14 +44,20 @@ export function usePress({ kind, mode }: Options) {
       at: performance.now(),
       started: !isOn,
       holds: !isOn && mode === "hold",
+      stops: isOn && pointer !== undefined,
+      isDragged: false,
       ...(pointer ? { pointer } : {}),
     };
-    if (isOn) ask((a) => a.stopDictation());
-    else ask((a) => a.startDictation(mode === "toggle"));
+    if (!isOn) {
+      ask(async (a) => {
+        refused.current = (await a.startDictation(mode === "toggle")).status === "error";
+      });
+    } else if (!pointer) ask((a) => a.stopDictation());
   };
   const up = () => {
     const ended = press.current;
     press.current = undefined;
+    if (ended?.stops) ask((a) => a.stopDictation());
     if (!ended?.holds) return;
     const isLong = performance.now() - ended.at > LONG_PRESS;
     ask((a) => (isLong ? a.stopDictation() : a.keepListening()));
@@ -92,6 +93,28 @@ export function usePress({ kind, mode }: Options) {
     };
   }, [api]);
 
+  const settle = () => {
+    setDragged(false);
+    setTilt(0);
+  };
+  /* The app moves the window: it knows where the pointer is on every screen. */
+  const pickUp = (picked: Press) => {
+    if (picked.started) ask(async (a) => (refused.current ? undefined : a.cancelDictation()));
+    Object.assign(picked, { started: false, holds: false, stops: false, isDragged: true });
+    setDragged(true);
+    /* Not in line with the dictation commands, which must go on while the bar is held. */
+    void api
+      .dragBar()
+      .catch(() => {})
+      .finally(() => {
+        if (press.current === picked) {
+          press.current = undefined;
+          setHeld(false);
+        }
+        settle();
+      });
+  };
+
   const isTalkKey = (event: KeyboardEvent) => event.key === " " || event.key === "Enter";
   const handlers = {
     onPointerDown(event: PointerEvent<HTMLElement>) {
@@ -104,34 +127,30 @@ export function usePress({ kind, mode }: Options) {
     },
     /* The window itself moves and changes size, so only places on the screen are steady. */
     onPointerMove(event: PointerEvent<HTMLElement>) {
-      const pointer = press.current?.pointer;
-      if (pointer?.id !== event.pointerId) return;
+      const held = press.current;
+      const pointer = held?.pointer;
+      if (!held || pointer?.id !== event.pointerId) return;
       const { screenX, screenY } = event;
-      if (!pulledTo) {
-        if (Math.hypot(screenX - pointer.x, screenY - pointer.y) < PULL) return;
-        if (press.current?.started) ask((a) => a.cancelDictation());
-        if (press.current) Object.assign(press.current, { started: false, holds: false });
+      if (!held.isDragged) {
+        if (Math.hypot(screenX - pointer.x, screenY - pointer.y) <= DRAG) return;
+        pickUp(held);
       }
       pointer.speed = pointer.speed * 0.7 + (screenX - pointer.lastX) * 0.3;
       pointer.lastX = screenX;
       setTilt(Math.max(-34, Math.min(66, pointer.speed * 3)));
-      setPulledTo(nearestSpot(screenX, screenY));
     },
     onPointerUp(event: PointerEvent<HTMLElement>) {
-      if (press.current?.pointer?.id !== event.pointerId) return;
+      const held = press.current;
+      if (held?.pointer?.id !== event.pointerId) return;
       setHeld(false);
-      if (!pulledTo) return up();
+      if (!held.isDragged) return up();
       press.current = undefined;
       setTilt(0);
-      void api
-        .changeSetting({ name: "bar_spot", value: pulledTo })
-        .finally(() => setPulledTo(undefined));
     },
     /* Something took the pointer away. After a normal release there is no press left to drop. */
     onLostPointerCapture() {
       setHeld(false);
       drop();
-      setPulledTo(undefined);
       setTilt(0);
     },
     onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -153,5 +172,5 @@ export function usePress({ kind, mode }: Options) {
       ask((a) => (kind === "listening" ? a.stopDictation() : a.startDictation(true)));
     },
   };
-  return { handlers, isHeld, pulledTo, tilt };
+  return { handlers, isDragged, isHeld, tilt };
 }

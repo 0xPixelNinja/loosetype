@@ -17,6 +17,10 @@
   align-items: flex-start;
 }
 
+.stage[data-spot^="middle"] {
+  align-items: center;
+}
+
 .stage[data-spot$="left"] {
   justify-content: left; /* physical: a place on the screen */
 }
@@ -55,6 +59,18 @@
   place-items: center;
   inline-size: 48px;
   block-size: 32px;
+}
+
+/* On a Mac the window sits close to the Dock and the menu bar. So does the small mark, which would
+   otherwise float in the middle of its window. */
+.stage[data-platform="mac"][data-spot^="top"] .idle {
+  align-content: start;
+  padding-block-start: 1px;
+}
+
+.stage[data-platform="mac"][data-spot^="bottom"] .idle {
+  align-content: end;
+  padding-block-end: 1px;
 }
 
 .idle svg {

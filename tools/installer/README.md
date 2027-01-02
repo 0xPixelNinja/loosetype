@@ -33,7 +33,22 @@ base64 -w0 signing.p12
 Then delete the local files.
 
 ## Signed updates
-The app has no updater yet. Once the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` exist (`pnpm tauri signer generate`), the release also holds a
-`.sig` for each update file. Without them that step is skipped. Losing the key ends updates for
-installed apps, so keep two copies offline.
+An installed app takes only files signed with our update key. While `plugins.updater.pubkey` in
+`app/src-tauri/tauri.conf.json` is empty, it does not look for updates at all.
+
+Set it up once, outside the repository:
+
+```
+pnpm --dir app tauri signer generate -w ~/loosetype-update.key
+```
+
+1. Add two repository secrets: `TAURI_SIGNING_PRIVATE_KEY` with the content of
+   `loosetype-update.key` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` with its password.
+2. Put the content of `loosetype-update.key.pub` in `plugins.updater.pubkey` and commit it.
+3. Keep two offline copies of the private key and its password. Without them installed apps never
+   get another update.
+4. Delete the local files.
+
+The release then also holds a `.sig` for each update file and `latest.json`. Installed apps read
+`latest.json` from the newest published release, so a draft or a pre-release reaches nobody. The
+version in `Cargo.toml` must be higher than the installed one.

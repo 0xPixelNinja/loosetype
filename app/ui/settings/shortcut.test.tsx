@@ -1,0 +1,129 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { I18nextProvider } from "react-i18next";
+import { afterEach, expect, test, vi } from "vitest";
+import { ApiProvider } from "../api";
+import { createFake } from "../api/fake";
+import type { Platform } from "../generated/bindings";
+import { createI18n } from "../i18n";
+import { Settings } from "./index";
+
+afterEach(cleanup);
+
+async function open(platform: Platform = "windows") {
+  const api = createFake({ pace: 0, platform });
+  render(
+    <ApiProvider value={api}>
+      <I18nextProvider i18n={createI18n("en")}>
+        <Settings />
+      </I18nextProvider>
+    </ApiProvider>,
+  );
+  const change = await screen.findByRole("button", { name: "Change: Shortcut" });
+  await userEvent.click(change);
+  const dialog = await screen.findByRole("dialog", { name: "Shortcut" });
+  const saved = async () => {
+    const answer = await api.settings();
+    return answer.status === "ok" ? answer.data : undefined;
+  };
+  return { api, change, dialog, saved };
+}
+
+const save = () => userEvent.click(screen.getByRole("button", { name: "Save" }));
+const record = () => userEvent.click(screen.getByRole("button", { name: "Record a key" }));
+const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+test.each([
+  ["windows", ["Right Ctrl", "F9", "Caps Lock"]],
+  ["mac", ["Option+Space", "Right Command", "F5"]],
+] satisfies [Platform, string[]][])("offers what %s suggests", async (platform, names) => {
+  const { dialog } = await open(platform);
+  const suggested = within(dialog).getByRole("radiogroup", { name: "Suggested keys" });
+  expect(
+    within(suggested)
+      .getAllByRole("radio")
+      .map((r) => r.textContent),
+  ).toEqual(names);
+});
+
+test("saves a suggested key and how it is pressed, and gives the focus back", async () => {
+  const { change, saved } = await open();
+  await userEvent.click(screen.getByRole("radio", { name: "F9" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Press on, press off" }));
+  await save();
+  await closed();
+  expect(await saved()).toMatchObject({
+    shortcut: { modifiers: [], key: "F9" },
+    press_mode: "toggle",
+  });
+  expect(document.activeElement).toBe(change);
+});
+
+test.each([
+  ["a modifier alone", "[ShiftRight]", { modifiers: [], key: "ShiftRight" }],
+  ["a key alone", "[F8]", { modifiers: [], key: "F8" }],
+  [
+    "a key with modifiers",
+    "{Control>}{Shift>}[KeyD]{/Shift}{/Control}",
+    { modifiers: ["ctrl", "shift"], key: "KeyD" },
+  ],
+])("records %s", async (_, keys, shortcut) => {
+  const { saved } = await open();
+  await record();
+  screen.getByText("A modifier alone works too. Escape stops.");
+  await userEvent.keyboard(keys);
+  screen.getByRole("button", { name: "Record a key" });
+  await save();
+  await closed();
+  expect((await saved())?.shortcut).toEqual(shortcut);
+});
+
+test("two modifiers alone are not a shortcut", async () => {
+  await open();
+  await record();
+  await userEvent.keyboard("[ControlLeft>][ShiftLeft][/ControlLeft]");
+  screen.getByRole("button", { name: "Press your keys" });
+});
+
+test("Escape stops the recording and leaves the dialog open", async () => {
+  const { saved } = await open();
+  await record();
+  await userEvent.keyboard("{Escape}");
+  screen.getByRole("button", { name: "Record a key" });
+  screen.getByRole("dialog");
+  await userEvent.keyboard("{Escape}");
+  await closed();
+  expect((await saved())?.shortcut.key).toBe("ControlRight");
+});
+
+test.each([
+  ["shortcut_taken", "Another program uses this key."],
+  ["shortcut_unsupported", "This key is not supported."],
+] as const)("keeps the dialog open on %s", async (code, text) => {
+  const { api, saved } = await open();
+  const change = vi
+    .spyOn(api, "changeSetting")
+    .mockImplementation(() => Promise.resolve({ status: "error", error: { code } }));
+  await userEvent.click(screen.getByRole("radio", { name: "F9" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Press on, press off" }));
+  await save();
+  await screen.findByText(text);
+  expect(change).toHaveBeenCalledOnce();
+  expect((await saved())?.press_mode).toBe("hold");
+});
+
+const pressOutside = () => userEvent.click(document.querySelector(".k-dialog-back") as Element);
+
+test("a press outside closes an untouched dialog", async () => {
+  await open();
+  await pressOutside();
+  await closed();
+});
+
+test("a recorded key is not lost to a press outside", async () => {
+  await open();
+  await record();
+  await userEvent.keyboard("[F8]");
+  await pressOutside();
+  screen.getByRole("dialog");
+});

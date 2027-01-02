@@ -18,6 +18,10 @@ use crate::{AppNotice, system};
 
 const MAIN: &str = "main";
 const TRAY: &str = "tray";
+/// The browser's menu offers to print and to save the page. Text fields keep theirs, to paste.
+const NO_BROWSER_MENU: &str = "addEventListener('contextmenu', (event) => {
+    if (!event.target.closest('input, textarea')) event.preventDefault();
+});";
 /// How often and how long a new page is asked whether it is drawn.
 const DRAWN_EVERY: Duration = Duration::from_millis(50);
 const DRAWN_TRIES: u32 = 200;
@@ -191,7 +195,9 @@ impl DesktopShell {
             .iter()
             .find(|window| window.label == MAIN)
             .ok_or(tauri::Error::WindowNotFound)?;
-        WebviewWindowBuilder::from_config(&self.handle, config)?.build()
+        WebviewWindowBuilder::from_config(&self.handle, config)?
+            .initialization_script(NO_BROWSER_MENU)
+            .build()
     }
 }
 

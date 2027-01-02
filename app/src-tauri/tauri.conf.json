@@ -16,6 +16,8 @@
         "title": "Loosetype",
         "url": "index.html",
         "create": false,
+        "center": true,
+        "preventOverflow": true,
         "width": 1000,
         "height": 700,
         "minWidth": 480,

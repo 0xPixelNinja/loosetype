@@ -671,3 +671,32 @@ fn without_a_public_key_there_is_never_an_update() {
     assert_eq!(rig.app.check_for_update().unwrap(), UpdateState::None);
     assert!(!rig.tray_offers_the_update());
 }
+
+#[test]
+fn the_words_of_a_deleted_one_cannot_be_copied_back() {
+    let (cleaner, _asked) = Cleaner::new();
+    let store = RememberingStore::new(Arc::new(MemoryStore::default()), cleaner);
+    let new = NewDictation {
+        id: "a".into(),
+        started_at: 1,
+        app_id: None,
+        app_name: None,
+        error: None,
+    };
+    let audio = WavCodec.encode(&samples::speech_like(500)).unwrap();
+    store.save_recording(&new, &audio, 14).unwrap();
+    // Deleted in history while the engine works on it; then the engine answers.
+    store.delete(&new.id, 2).unwrap();
+    let transcript = Transcript {
+        text: "secret".into(),
+        language: tag("en"),
+        took_ms: 1,
+    };
+    let pack = installed(example_manifest().packs.remove(1));
+    assert!(
+        store
+            .save_transcript(&new.id, &transcript, None, &pack)
+            .is_err()
+    );
+    assert!(store.last().is_none());
+}

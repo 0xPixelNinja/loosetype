@@ -59,6 +59,7 @@ impl Core {
             Command::Cancel => self.cancel(),
             Command::Retry { id, language } => self.queue_saved(id, language)?,
             Command::UndoCancel(id) => self.restore(id)?,
+            Command::Forget(only) => self.forget(only.as_ref()),
         }
         Ok(())
     }

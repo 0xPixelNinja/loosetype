@@ -64,3 +64,48 @@ fn a_failure_waits_until_the_undo_offer_is_over() {
     rig.advance(u64::from(limits::BAR_ACTION_MS));
     assert!(matches!(rig.core.bar, BarState::Failed { .. }));
 }
+
+/// What the app does for a delete in history.
+fn delete(rig: &mut Rig, id: &DictationId) {
+    rig.command(Command::Forget(Some(id.clone()))).unwrap();
+    rig.store.delete(id, rig.clock.now_ms()).unwrap();
+}
+
+#[test]
+fn a_dictation_deleted_while_processed_is_not_delivered() {
+    let mut rig = Rig::new();
+    rig.press();
+    rig.say(1_000);
+    rig.let_go();
+    let a = rig.stall_job("transcribe");
+    let id = rig.history()[0].id.clone();
+    delete(&mut rig, &id);
+    assert_eq!(rig.core.bar, BarState::Idle);
+    a.finish(&mut rig);
+    assert!(rig.desktop.typed().is_empty() && rig.desktop.clipboard().is_none());
+    // The delete is undone: there to be retried.
+    rig.store.undo_delete(&id).unwrap();
+    rig.retry(id);
+    assert!(rig.desktop.clipboard().is_some());
+}
+
+#[test]
+fn deleting_the_history_drops_what_waits_and_not_what_is_being_said() {
+    let mut rig = Rig::new();
+    rig.press();
+    rig.say(1_000);
+    rig.let_go();
+    let a = rig.stall_job("transcribe");
+    rig.press();
+    rig.say(1_000);
+    rig.release();
+    rig.press();
+    rig.say(1_000);
+    rig.command(Command::Forget(None)).unwrap();
+    rig.store.delete_all().unwrap();
+    a.finish(&mut rig);
+    assert!(rig.desktop.typed().is_empty());
+    rig.release();
+    assert_eq!(rig.desktop.typed().len(), 1);
+    assert_eq!(rig.history().len(), 1);
+}

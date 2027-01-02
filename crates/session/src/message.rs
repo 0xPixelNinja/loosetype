@@ -91,6 +91,8 @@ pub(crate) enum Command {
         language: Option<LanguageTag>,
     },
     UndoCancel(DictationId),
+    /// History deletes this one, or all.
+    Forget(Option<DictationId>),
 }
 
 pub(crate) enum Step {

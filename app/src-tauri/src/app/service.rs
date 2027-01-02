@@ -131,6 +131,10 @@ impl AppService for App {
     }
 
     fn delete_dictation(&self, id: DictationId) -> Result<()> {
+        // No session while quitting, and then nothing is delivered anyway.
+        let _ = self
+            .0
+            .session(|session| session.forget_dictation(Some(id.clone())));
         self.0.store.delete(&id, self.0.now())?;
         self.0.emit(AppEvent::HistoryChanged);
         Ok(())
@@ -143,6 +147,7 @@ impl AppService for App {
     }
 
     fn delete_history(&self) -> Result<()> {
+        let _ = self.0.session(|session| session.forget_dictation(None));
         self.0.store.delete_all()?;
         self.0.emit(AppEvent::HistoryChanged);
         Ok(())

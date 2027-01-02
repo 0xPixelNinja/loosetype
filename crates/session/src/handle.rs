@@ -77,6 +77,12 @@ impl Session {
         self.command(Command::UndoCancel(id))
     }
 
+    /// Call it before history deletes the dictation `only`, or all of them, so that none of it
+    /// is delivered after that.
+    pub fn forget_dictation(&self, only: Option<DictationId>) -> Result<()> {
+        self.command(Command::Forget(only))
+    }
+
     pub fn bar_state(&self) -> Result<BarState> {
         let (reply, answer) = bounded(1);
         self.send(Msg::BarState(reply))?;

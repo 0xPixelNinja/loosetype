@@ -1,5 +1,6 @@
 //! The store, and with it the newest text of this run: it can be copied even when nothing is kept.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -17,7 +18,15 @@ pub struct Last {
 pub struct RememberingStore {
     store: Arc<dyn Store>,
     cleaner: Cleaner,
-    last: Mutex<Option<Last>>,
+    newest: Mutex<Newest>,
+}
+
+#[derive(Default)]
+struct Newest {
+    last: Option<Last>,
+    /// Deleted in this run. Their words are not kept again, also if the engine was still at
+    /// work on one.
+    deleted: HashSet<DictationId>,
 }
 
 impl RememberingStore {
@@ -25,16 +34,16 @@ impl RememberingStore {
         Self {
             store,
             cleaner,
-            last: Mutex::default(),
+            newest: Mutex::default(),
         }
     }
 
     pub fn last(&self) -> Option<Last> {
-        self.slot().clone()
+        self.newest().last.clone()
     }
 
-    fn slot(&self) -> MutexGuard<'_, Option<Last>> {
-        self.last.lock().unwrap_or_else(PoisonError::into_inner)
+    fn newest(&self) -> MutexGuard<'_, Newest> {
+        self.newest.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -56,18 +65,24 @@ impl Store for RememberingStore {
     ) -> Result<()> {
         let text = cleaned.unwrap_or(&transcript.text);
         if !text.expose().trim().is_empty() {
-            *self.slot() = Some(Last {
-                id: id.clone(),
-                original: transcript.text.clone(),
-                text: text.clone(),
-            });
+            let mut newest = self.newest();
+            if !newest.deleted.contains(id) {
+                newest.last = Some(Last {
+                    id: id.clone(),
+                    original: transcript.text.clone(),
+                    text: text.clone(),
+                });
+            }
         }
         self.store.save_transcript(id, transcript, cleaned, pack)
     }
 
     fn delete(&self, id: &DictationId, now: i64) -> Result<()> {
         self.store.delete(id, now)?;
-        self.slot().take_if(|last| last.id == *id);
+        let mut newest = self.newest();
+        newest.deleted.insert(id.clone());
+        newest.last.take_if(|last| last.id == *id);
+        drop(newest);
         self.cleaner
             .after(Duration::from_millis(limits::UNDO_DELETE_MS.into()));
         Ok(())
@@ -75,7 +90,7 @@ impl Store for RememberingStore {
 
     fn delete_all(&self) -> Result<()> {
         self.store.delete_all()?;
-        *self.slot() = None;
+        self.newest().last = None;
         Ok(())
     }
 

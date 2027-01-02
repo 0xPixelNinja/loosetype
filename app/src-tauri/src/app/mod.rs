@@ -14,6 +14,7 @@ mod settings;
 #[cfg(test)]
 mod tests;
 pub mod texts;
+pub mod updates;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -30,6 +31,7 @@ use faults::Faults;
 use menu::{Action, Menu, View};
 use remember::RememberingStore;
 use texts::Texts;
+use updates::{Releases, Updates};
 
 /// What the app asks of its windows.
 pub trait Shell: Send + Sync {
@@ -41,6 +43,8 @@ pub trait Shell: Send + Sync {
     fn pick_file(&self) -> Option<PathBuf>;
     fn open_address(&self, address: &str) -> Result<()>;
     fn quit(&self);
+    /// Quits and starts again.
+    fn restart(&self);
 }
 
 /// The facts about this computer.
@@ -77,6 +81,8 @@ pub struct Parts {
     pub reporter: Arc<dyn Reporter>,
     pub overlay: Arc<dyn OverlayHost>,
     pub shell: Arc<dyn Shell>,
+    /// `None` when updating is not set up.
+    pub releases: Option<Arc<dyn Releases>>,
 }
 
 #[derive(Clone)]
@@ -92,6 +98,7 @@ struct Inner {
     startup: Arc<dyn StartAtLogin>,
     reporter: Arc<dyn Reporter>,
     faults: Arc<Faults>,
+    updates: Updates,
     overlay: Arc<dyn OverlayHost>,
     shell: Arc<dyn Shell>,
     computer: Computer,
@@ -169,6 +176,7 @@ impl App {
             startup: parts.startup,
             reporter: parts.reporter,
             faults,
+            updates: Updates::new(parts.releases),
             overlay: parts.overlay,
             shell: parts.shell,
             computer: parts.computer,
@@ -189,6 +197,7 @@ impl App {
         });
         app.listen(progress, |app, progress| app.downloaded(progress));
         app.listen(to_announce, |app, state| app.announce(&state));
+        updates::start(&app.0);
         let inner = Arc::clone(&app.0);
         thread::spawn(move || {
             inner.get_detector();
@@ -216,8 +225,10 @@ impl App {
         });
     }
 
-    /// Returns when every recording is on disk.
+    /// Returns when every recording is on disk. A downloaded update is installed then, unless a
+    /// dictation was under way; on Windows that ends the process.
     pub fn shut_down(&self) {
+        let install = self.0.may_install();
         let session = self
             .0
             .session
@@ -227,6 +238,9 @@ impl App {
         drop(session);
         self.0.services.transcriber.unload();
         self.0.services.identifier.close();
+        if install {
+            self.0.install_update();
+        }
     }
 
     pub fn tray_menu(&self) -> Result<Menu> {
@@ -320,7 +334,7 @@ impl Inner {
             microphone: settings.microphone.as_ref(),
             languages: &settings.dictation_languages,
             language_name: &self.computer.language_name,
-            update: &UpdateState::None,
+            update: &self.updates.state(),
         }))
     }
 }

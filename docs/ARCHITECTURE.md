@@ -39,6 +39,9 @@ Any active phase can end in `Cancelled` or `Failed`.
 - **Cancel.** A recording of one second or more is saved and deleted at once, so the bar can offer an undo. A shorter one is dropped. Another key soon after a lone modifier cancels without a message and keeps nothing.
 - **Overlap.** A new recording may start while earlier ones are processed. Each has its own phase, and results are delivered in the order they were spoken. When three wait, the next press is refused and the bar says so.
 
+## Updates
+`app/src-tauri` asks Tauri's updater for the list of the newest release, downloads a newer version and installs it when the app closes, never during a dictation. Only files signed with our key are taken. `tools/installer/README.md` says how releases are signed.
+
 ## Privacy
 - User text travels as `Private<T>`. Its debug output is `[private]` and it has no display output.
 - Errors carry a code. The detail stays private, because system messages can quote user text.

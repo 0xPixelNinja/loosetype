@@ -17,15 +17,24 @@ use crate::guide::{GuideNotice, GuideView, ListSide};
 
 pub fn parts(app: &AppHandle, clock: Arc<dyn Clock>) -> Result<SystemParts> {
     let asked = app.clone();
+    let delivery = Arc::new(MacDelivery::new(on_main(app.clone())));
+    app.manage(Arc::clone(&delivery));
     Ok(SystemParts {
         hotkeys: Box::new(MacHotkeys::new(clock, Box::new(on_main(app.clone())))?),
         probe: Arc::new(MacProbe),
         context: Arc::new(MacContextReader),
-        delivery: Arc::new(MacDelivery::new(on_main(app.clone()))),
+        delivery,
         permissions: Arc::new(MacPermissions::new(move || {
             crate::real::look_around(&asked)
         })),
     })
+}
+
+/// Before the main thread waits for the last dictation: it cannot hand over offered text then.
+pub fn about_to_quit(app: &AppHandle) {
+    if let Some(delivery) = app.try_state::<Arc<MacDelivery>>() {
+        delivery.quit();
+    }
 }
 
 fn on_main(app: AppHandle) -> impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static {

@@ -14,6 +14,7 @@ use objc2_app_kit::NSPasteboard;
 use objc2_core_graphics::CGPreflightPostEventAccess;
 
 use crate::clipboard::{self, Old, Reads};
+use crate::closing::Closing;
 use crate::main_thread::{self, OnMain};
 use crate::probe::MacProbe;
 use crate::text::{prepare, strokes};
@@ -30,19 +31,9 @@ const LOOK_AGAIN: Duration = Duration::from_millis(10);
 
 pub struct MacDelivery {
     on_main: OnMain,
+    closing: Closing,
     /// Clearing and writing the clipboard are separate steps that must not mix.
     one_at_a_time: Mutex<()>,
-}
-
-/// Waits for the user's modifiers to come up, no later than `MODIFIER_WAIT` after `began`.
-fn modifiers_released(began: Instant) -> bool {
-    while keys::modifiers_down() {
-        if began.elapsed() >= MODIFIER_WAIT {
-            return false;
-        }
-        thread::sleep(LOOK_AGAIN);
-    }
-    true
 }
 
 /// The app and window in front, looked at now.
@@ -65,6 +56,7 @@ struct Job<'a> {
     text: Private<String>,
     to: &'a Target,
     began: Instant,
+    closing: &'a Closing,
 }
 
 impl Job<'_> {
@@ -83,6 +75,9 @@ impl Job<'_> {
 
     /// Why keys may not be sent at this moment.
     fn stop(&self) -> Option<CopyReason> {
+        if self.closing.begun() {
+            return Some(CopyReason::Requested);
+        }
         let (now, same) = look(self.to);
         policy::refusal(
             DeliverMode::Paste,
@@ -100,15 +95,34 @@ impl MacDelivery {
     pub fn new(on_main: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) -> Self {
         Self {
             on_main: Box::new(on_main),
+            closing: Closing::default(),
             one_at_a_time: Mutex::default(),
         }
+    }
+
+    /// To be called on the main thread before it waits for the last delivery. That delivery then
+    /// sends nothing more and leaves the clipboard with real content: the old one if the paste was
+    /// taken, otherwise the text.
+    pub fn quit(&self) {
+        self.closing.begin();
+    }
+
+    /// Waits for the user's modifiers to come up, no later than `MODIFIER_WAIT` after `began`.
+    fn modifiers_released(&self, began: Instant) -> bool {
+        while keys::modifiers_down() {
+            if began.elapsed() >= MODIFIER_WAIT || self.closing.begun() {
+                return false;
+            }
+            self.closing.pause(LOOK_AGAIN);
+        }
+        true
     }
 
     /// The change count of the offered content, and where its read will show.
     fn offer(&self, text: &Private<String>) -> Option<(isize, Reads)> {
         let reads = Reads::default();
         let (text, read) = (Private::new(text.expose().clone()), Arc::clone(&reads));
-        let change = main_thread::run(&self.on_main, move || {
+        let change = main_thread::run(&self.on_main, &self.closing, move || {
             let pasteboard = NSPasteboard::generalPasteboard();
             clipboard::offer(&pasteboard, text, read).then(|| pasteboard.changeCount())
         })??;
@@ -136,28 +150,34 @@ impl MacDelivery {
             }
         };
         let wait = if remote { REMOTE_SYNC } else { SETTLE };
-        let Some(mut offered) = publish() else {
-            return unavailable();
+        let not_published = || {
+            if self.closing.begun() {
+                job.copy(CopyReason::Requested)
+            } else {
+                unavailable()
+            }
         };
-        thread::sleep(wait);
+        let Some(mut offered) = publish() else {
+            return not_published();
+        };
+        self.closing.pause(wait);
         // Another program may have taken the clipboard; our paste would then paste its content.
         if change_count() != offered.0 {
             let Some(again) = publish() else {
-                return unavailable();
+                return not_published();
             };
             offered = again;
         }
         let (change, reads) = offered;
         // The user may have taken up a modifier since the first look.
-        if !modifiers_released(job.began) {
-            return job.copy(CopyReason::NoAccess);
-        }
-        let Some(key) = main_thread::run(&self.on_main, keys::paste_key) else {
-            return job.copy(CopyReason::NoAccess);
-        };
+        self.modifiers_released(job.began);
+        let key = main_thread::run(&self.on_main, &self.closing, keys::paste_key);
         if let Some(reason) = job.stop() {
             return job.copy(reason);
         }
+        let Some(key) = key else {
+            return job.copy(CopyReason::NoAccess);
+        };
         if change_count() != change {
             return unavailable();
         }
@@ -172,9 +192,11 @@ impl MacDelivery {
         let quiet = Duration::from_millis(limits::CLIPBOARD_QUIET_MS.into());
         let longest = Duration::from_millis(limits::CLIPBOARD_MAX_MS.into());
         let read = loop {
-            thread::sleep(LOOK_AGAIN);
+            self.closing.pause(LOOK_AGAIN);
+            let closing = self.closing.begun();
             let first = *reads.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(read) = receipt::settled(sent, Instant::now(), first, quiet, longest) {
+            let now = Instant::now();
+            if let Some(read) = receipt::settled(sent, now, first, quiet, longest, closing) {
                 break read;
             }
         };
@@ -224,8 +246,13 @@ impl TextDelivery for MacDelivery {
             .unwrap_or_else(PoisonError::into_inner);
         autoreleasepool(|_| {
             let began = Instant::now();
-            // On the main thread the offered text could never be asked for.
             let mode = match mode {
+                DeliverMode::Paste | DeliverMode::Type if self.closing.begun() => {
+                    DeliverMode::CopyOnly {
+                        reason: CopyReason::Requested,
+                    }
+                }
+                // On the main thread the offered text could never be asked for.
                 DeliverMode::Paste | DeliverMode::Type if MainThreadMarker::new().is_some() => {
                     DeliverMode::CopyOnly {
                         reason: CopyReason::NoAccess,
@@ -234,7 +261,7 @@ impl TextDelivery for MacDelivery {
                 mode => mode,
             };
             let modifiers_held =
-                !matches!(mode, DeliverMode::CopyOnly { .. }) && !modifiers_released(began);
+                !matches!(mode, DeliverMode::CopyOnly { .. }) && !self.modifiers_released(began);
             // Looked at after the wait.
             let (now, same) = look(to);
             let terminal = now.kind == AppKind::Terminal || to.kind == AppKind::Terminal;
@@ -244,7 +271,12 @@ impl TextDelivery for MacDelivery {
                     code: ErrorCode::InvalidInput,
                 };
             }
-            let job = Job { text, to, began };
+            let job = Job {
+                text,
+                to,
+                began,
+                closing: &self.closing,
+            };
             let may_send = CGPreflightPostEventAccess();
             if let Some(reason) =
                 policy::refusal(mode, same, now.password, modifiers_held, may_send)

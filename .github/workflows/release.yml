@@ -35,7 +35,9 @@ jobs:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
         run: tools/installer/mac-certificate.sh
-      - run: node tools/installer/build.mjs
+      - env:
+          LOOSETYPE_CRASH_ADDRESS: ${{ vars.CRASH_REPORT_ADDRESS }}
+        run: node tools/installer/build.mjs
       - name: Collect the installer
         shell: bash
         run: |

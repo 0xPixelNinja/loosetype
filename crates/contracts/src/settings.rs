@@ -65,6 +65,11 @@ pub struct Settings {
     pub hide_idle_bar: bool,
     pub crash_reports: Consent,
     pub usage_counts: Consent,
+    /// What the system really does, see `StartAtLogin`.
+    pub start_at_login: bool,
+    pub sounds: bool,
+    /// When off, the app looks for updates only when the user asks.
+    pub auto_update: bool,
 }
 
 impl Settings {
@@ -85,6 +90,9 @@ impl Settings {
             hide_idle_bar: false,
             crash_reports: Consent::default(),
             usage_counts: Consent::default(),
+            start_at_login: true,
+            sounds: true,
+            auto_update: true,
         }
     }
 
@@ -107,6 +115,9 @@ impl Settings {
             SettingChange::HideIdleBar(v) => self.hide_idle_bar = v,
             SettingChange::CrashReports(v) => self.crash_reports = v,
             SettingChange::UsageCounts(v) => self.usage_counts = v,
+            SettingChange::StartAtLogin(v) => self.start_at_login = v,
+            SettingChange::Sounds(v) => self.sounds = v,
+            SettingChange::AutoUpdate(v) => self.auto_update = v,
         }
     }
 }
@@ -152,4 +163,7 @@ pub enum SettingChange {
     HideIdleBar(bool),
     CrashReports(Consent),
     UsageCounts(Consent),
+    StartAtLogin(bool),
+    Sounds(bool),
+    AutoUpdate(bool),
 }

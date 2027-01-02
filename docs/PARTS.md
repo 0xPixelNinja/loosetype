@@ -27,6 +27,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Windows: UI Automation waits up to 20 s by default. Set about 100 ms, and never call it on the window thread. If a call hangs, leave that thread and start another.
 - Mac: set `AXUIElementSetMessagingTimeout`. "No text" is a normal answer.
 - Skip terminals and password managers.
+- `Target::multiline` is `No` only when the system says the field has one line. Otherwise leave it `Unknown`.
 
 ## Bar window
 - It must never take focus. Test that with `GetForegroundWindow`: after the first click Tauri sends one `Focused(true)` although the other app keeps the focus and every key. Do not act on that event. Keep the window as small as what is drawn. Nothing moves while idle.
@@ -39,6 +40,17 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - With a Bluetooth default and a built-in microphone, use the built-in one. Opening a headset microphone lowers its sound quality.
 - If the device goes away, keep what was captured. Never change microphones silently. A speech check never removes audio from the recording.
 - `flacenc` uses `heapless` 0.8, which has open notices. They do not affect how it is used; the reasons are in `.cargo/audit.toml`.
+
+## Sounds
+- `Sounds::play` returns at once and has no error. Look up the output each time: through Bluetooth, play nothing.
+- The session plays `Started` when real samples arrive and `Stopped` when the recording ends, if the setting is on. A password field and a cancel are silent.
+
+## Start at login
+- The system's own switch wins. Windows keeps it apart from the app's entry, so read both. Never switch it on again after the user switched it off there. `StartAtLogin` says when the app may call `set`.
+
+## Updates
+- Automatic checks follow the `auto_update` setting. A check by the user always works.
+- Install on quit or by `restart_to_update`, never during a dictation or while results wait.
 
 ## Engine host and engines
 - `contracts::protocol` has the rules, `crates/contracts/fixtures/protocol` has byte examples and `testkit::EngineFault` every failure.
@@ -63,6 +75,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - In the middle of a sentence do not force a capital. Lower the first letter only for a word that is surely not a name, from a list of common short words for each language.
 - If `after` goes on in the same sentence, drop a single last full stop. Add a space behind when needed.
 - With cleanup off, only the spaces are added. Capitals, the full stop and the words stay as heard.
+- Spoken "new line" and "new paragraph" make breaks. With `single_line` they become a space and the result has no break.
 
 ## Crash reports
 - Build a new event from `CrashReport`. Do not clean an existing one. No messages, breadcrumbs, paths, names or memory dumps.

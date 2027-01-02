@@ -35,7 +35,51 @@ impl OverlayHost for FakeOverlay {
     }
 }
 
-/// Drops "um" and nothing else, which is enough to tell the original from the cleaned text.
+/// Notes what was asked, whatever the output is.
+#[derive(Clone, Default)]
+pub struct FakeSounds(Arc<Mutex<Vec<Cue>>>);
+
+impl FakeSounds {
+    pub fn played(&self) -> Vec<Cue> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl Sounds for FakeSounds {
+    fn play(&self, cue: Cue) {
+        self.0.lock().unwrap().push(cue);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct FakeStartup(Arc<Mutex<Startup>>);
+
+#[derive(Default)]
+struct Startup {
+    wanted: bool,
+    off_in_system: bool,
+}
+
+impl FakeStartup {
+    /// The user switches the app off, or on again, in the system's own settings.
+    pub fn switch_in_system(&self, on: bool) {
+        self.0.lock().unwrap().off_in_system = !on;
+    }
+}
+
+impl StartAtLogin for FakeStartup {
+    fn set(&self, on: bool) -> Result<()> {
+        self.0.lock().unwrap().wanted = on;
+        Ok(())
+    }
+
+    fn is_set(&self) -> Result<bool> {
+        let startup = self.0.lock().unwrap();
+        Ok(startup.wanted && !startup.off_in_system)
+    }
+}
+
+/// Drops "um", and line breaks when asked. Enough to tell the original from the cleaned text.
 #[derive(Clone, Copy, Default)]
 pub struct FakeText;
 
@@ -53,7 +97,12 @@ impl TextProcessor for FakeText {
             return raw.clone();
         }
         let words: Vec<_> = raw.expose().split(' ').filter(|w| *w != "um").collect();
-        Private::new(words.join(" "))
+        let text = words.join(" ");
+        Private::new(if options.single_line {
+            text.replace('\n', " ")
+        } else {
+            text
+        })
     }
 }
 

@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 
 use loosetype_contracts::*;
 
-use crate::{FakeAudio, FakeDesktop, FakePacks, MemoryStore, WavCodec, installed, samples};
+use crate::{
+    FakeAudio, FakeDesktop, FakePacks, FakeStartup, MemoryStore, WavCodec, installed, samples,
+};
 
 /// What the next dictations run into.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,6 +26,10 @@ pub enum Scene {
     TimeAlmostUp,
     /// Too many dictations wait, so every start is refused.
     Busy,
+    /// A check finds an update and downloads it.
+    Update,
+    /// The same, and the download fails.
+    UpdateFailed,
 }
 
 impl Scene {
@@ -41,6 +47,8 @@ impl Scene {
             "no_sound" => Self::NoSound,
             "time_almost_up" => Self::TimeAlmostUp,
             "busy" => Self::Busy,
+            "update" => Self::Update,
+            "update_failed" => Self::UpdateFailed,
             _ => return None,
         })
     }
@@ -71,6 +79,8 @@ struct Inner {
     waiting: Mutex<Vec<(u64, LanguageTag)>>,
     /// Kept in memory only, for a retention of 0.
     last: Mutex<Option<Dictation>>,
+    startup: FakeStartup,
+    update: Mutex<UpdateState>,
 }
 
 impl FakeApp {
@@ -91,6 +101,8 @@ impl FakeApp {
             started: Mutex::new(Instant::now()),
             waiting: Mutex::default(),
             last: Mutex::default(),
+            startup: FakeStartup::default(),
+            update: Mutex::default(),
         }));
         if scene == Scene::FirstRun {
             return app;
@@ -119,6 +131,11 @@ impl FakeApp {
 }
 
 impl FakeApp {
+    /// The system's own switch for starting at login.
+    pub fn startup(&self) -> FakeStartup {
+        self.0.startup.clone()
+    }
+
     /// The clipboard and the windows that this app works on.
     pub fn desktop(&self) -> FakeDesktop {
         self.0.desktop.clone()
@@ -295,6 +312,11 @@ impl Inner {
         Ok(())
     }
 
+    fn set_update(&self, state: UpdateState) {
+        *self.update.lock().unwrap() = state.clone();
+        self.emit(AppEvent::Update { state });
+    }
+
     fn forget(&self, id: &DictationId) {
         self.last.lock().unwrap().take_if(|last| last.id == *id);
     }
@@ -360,7 +382,12 @@ impl AppService for FakeApp {
 
     fn change_setting(&self, change: SettingChange) -> Result<Settings> {
         let mut settings = self.0.store.settings()?;
-        settings.apply(change);
+        if let SettingChange::StartAtLogin(on) = change {
+            self.0.startup.set(on)?;
+            settings.start_at_login = self.0.startup.is_set()?;
+        } else {
+            settings.apply(change);
+        }
         self.0.store.save_settings(&settings)?;
         self.0.store.set_retention(settings.retention_days)?;
         self.0.emit(AppEvent::Settings {
@@ -679,6 +706,53 @@ impl AppService for FakeApp {
 
     fn open_screen(&self, screen: Screen) -> Result<()> {
         self.0.emit(AppEvent::Open { screen });
+        Ok(())
+    }
+
+    fn update_state(&self) -> Result<UpdateState> {
+        Ok(self.0.update.lock().unwrap().clone())
+    }
+
+    fn check_for_update(&self) -> Result<UpdateState> {
+        let state = self.update_state()?;
+        let found = matches!(self.0.scene, Scene::Update | Scene::UpdateFailed);
+        if !found
+            || matches!(
+                state,
+                UpdateState::Downloading { .. } | UpdateState::Ready { .. }
+            )
+        {
+            return Ok(state);
+        }
+        self.0.set_update(UpdateState::Downloading { percent: 0 });
+        let app = Arc::clone(&self.0);
+        thread::spawn(move || {
+            for percent in [40, 80] {
+                thread::sleep(Duration::from_millis(400));
+                app.set_update(UpdateState::Downloading { percent });
+            }
+            thread::sleep(Duration::from_millis(400));
+            app.set_update(if app.scene == Scene::UpdateFailed {
+                UpdateState::Failed {
+                    code: ErrorCode::DownloadFailed,
+                }
+            } else {
+                UpdateState::Ready {
+                    version: "0.2.0".into(),
+                }
+            });
+        });
+        Ok(UpdateState::Downloading { percent: 0 })
+    }
+
+    fn restart_to_update(&self) -> Result<()> {
+        if !matches!(self.update_state()?, UpdateState::Ready { .. }) {
+            return Err(ErrorCode::NotFound.into());
+        }
+        if self.0.is_listening() || !self.0.waiting.lock().unwrap().is_empty() {
+            return Err(ErrorCode::Busy.into());
+        }
+        self.0.set_update(UpdateState::None);
         Ok(())
     }
 

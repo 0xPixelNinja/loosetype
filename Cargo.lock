@@ -2372,7 +2372,6 @@ name = "loosetype-overlay-win"
 version = "0.1.0"
 dependencies = [
  "loosetype-contracts",
- "loosetype-testkit",
  "tauri",
  "tracing",
  "windows 0.101.0",
@@ -2414,8 +2413,6 @@ name = "loosetype-permissions-win"
 version = "0.1.0"
 dependencies = [
  "loosetype-contracts",
- "loosetype-testkit",
- "tracing",
  "windows 0.101.0",
 ]
 

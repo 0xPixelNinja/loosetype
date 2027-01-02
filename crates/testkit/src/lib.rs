@@ -21,5 +21,5 @@ pub use input::{FakeAudio, FakeClock, FakeHotkeys};
 pub use marker::{LogCapture, MARKER, assert_unmarked};
 pub use pack_server::{PackServer, ServerFault};
 pub use packs::{FakePacks, example_manifest, installed};
-pub use parts::{FakeOverlay, FakeReporter, FakeText, WavCodec};
+pub use parts::{FakeOverlay, FakeReporter, FakeSounds, FakeStartup, FakeText, WavCodec};
 pub use store::MemoryStore;

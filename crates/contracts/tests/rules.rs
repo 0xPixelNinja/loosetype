@@ -244,3 +244,17 @@ fn messages_that_ask_for_something_stay_longer() {
     assert!(cancelled.shown_ms() < Some(limits::UNDO_DELETE_MS));
     assert_eq!(BarState::Working.shown_ms(), None);
 }
+
+#[test]
+fn line_breaks_are_dropped_only_where_one_line_is_known() {
+    let terminal = Target {
+        kind: AppKind::Terminal,
+        ..Target::default()
+    };
+    let search_box = Target {
+        multiline: Known::No,
+        ..Target::default()
+    };
+    assert!(terminal.is_single_line() && search_box.is_single_line());
+    assert!(!Target::default().is_single_line());
+}

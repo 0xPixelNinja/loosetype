@@ -56,6 +56,9 @@ forward! {
     request_permission(capability: Capability) -> ();
     open_permission_settings(capability: Capability) -> ();
     open_screen(screen: Screen) -> ();
+    update_state() -> UpdateState;
+    check_for_update() -> UpdateState;
+    restart_to_update() -> ();
     report_problem() -> ();
     sent_reports() -> Vec<SentReport>;
     report_fault(fault: ScreenFault) -> ();

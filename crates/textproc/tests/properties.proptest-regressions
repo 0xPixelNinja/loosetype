@@ -6,3 +6,10 @@
 # everyone who runs the test benefits from these saved cases.
 cc 5984f1d0bdf4050f2659fafe5b55226ec42486da830c3fb5ecfb1593d2c7b734 # shrinks to raw = "um ; .", language = LanguageTag("fr"), dictionary = []
 cc 68a8f12e2af36954918b3ed20df0153f695040235645cae666bab3043a2df6bf # shrinks to raw = "um !, ?", language = LanguageTag("ru"), dictionary = []
+cc 3c982c3b908377908d39316b8186d36f79f143c9e0cf437f5ac18d4b7125ba75 # shrinks to raw = "um\n,", language = LanguageTag("de"), dictionary = [], single_line = true
+cc acf736f70527b9bd1223e01a8fd3677cdb0c6bcfe4464956ed2c5bef6bf6f78d # shrinks to raw = "换行", language = LanguageTag("zh"), dictionary = [], single_line = true
+cc 452ed97901c9aa1dbdec71676fe4508ad44df8c68be245b28c05c94e7a3c76a0 # shrinks to raw = "um …换行。", language = LanguageTag("zh"), dictionary = [], single_line = false
+cc b474f39f8b359c004d75d0a0dee7af7886899603afca9f873da96d507fce442b # shrinks to raw = "换行…Um ", language = LanguageTag("zh"), dictionary = [DictionaryEntry { id: 0, term: [private], sounds_like: None, language: None, source: User, created_at: 0 }], single_line = false
+cc 75f471debb34f9955ba6b0fed3f9ae978a44c3ba578147bf307e650f24517f60 # shrinks to raw = "new line…a ", language = LanguageTag("en"), dictionary = [DictionaryEntry { id: 0, term: [private], sounds_like: Some([private]), language: None, source: User, created_at: 0 }], single_line = false
+cc 5f0fa458aa204b238da0ff753a2d074024d394be281580eb51f8c2ed64faac3a # shrinks to raw = "new line。 ,new line", language = LanguageTag("en"), dictionary = [], single_line = false
+cc f8c545b9d236a30c550b0a4a8abe564edb9a2e2655724dc0a775cefa13150b86 # shrinks to raw = "uh\u{2000}", language = LanguageTag("en"), dictionary = [], single_line = true

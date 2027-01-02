@@ -17,6 +17,7 @@ fn run(raw: &str, language: &str, before: Option<&str>, after: Option<&str>) -> 
         }],
         before: before.map(Private::from),
         after: after.map(Private::from),
+        single_line: false,
     };
     Processor.clean(&raw.into(), &options).into_inner()
 }
@@ -164,6 +165,7 @@ fn a_dictionary_title_keeps_its_capital() {
         }],
         before: Some("Wir lesen".into()),
         after: None,
+        single_line: false,
     };
     let text = Processor.clean(&"Die Zeit.".into(), &options);
     assert_eq!(text.into_inner(), " Die Zeit.");
@@ -209,6 +211,7 @@ fn off_adds_only_the_spaces() {
             dictionary: Vec::new(),
             before: Some(before.into()),
             after: Some(after.into()),
+            single_line: false,
         };
         Processor.clean(&raw.into(), &options).into_inner()
     };

@@ -362,3 +362,53 @@ fn the_last_text_comes_from_history_after_a_start() {
     app.copy_last().unwrap();
     assert_eq!(app.desktop().clipboard(), newest.cleaned);
 }
+
+fn next_update(events: &Receiver<AppEvent>) -> UpdateState {
+    loop {
+        if let AppEvent::Update { state } = events.recv_timeout(Duration::from_secs(10)).unwrap() {
+            return state;
+        }
+    }
+}
+
+#[test]
+fn an_update_waits_for_the_dictation() {
+    let app = FakeApp::new(Scene::Update);
+    let events = app.subscribe();
+    assert_eq!(
+        app.restart_to_update().unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    let first = app.check_for_update().unwrap();
+    assert!(matches!(first, UpdateState::Downloading { .. }));
+    while !matches!(next_update(&events), UpdateState::Ready { .. }) {}
+
+    app.start_dictation(false).unwrap();
+    assert_eq!(app.restart_to_update().unwrap_err().code, ErrorCode::Busy);
+    app.stop_dictation().unwrap();
+    assert_eq!(app.restart_to_update().unwrap_err().code, ErrorCode::Busy);
+    while !matches!(next_bar(&events), BarState::Typed { .. }) {}
+    app.restart_to_update().unwrap();
+}
+
+#[test]
+fn a_check_reports_no_update_or_a_failed_one() {
+    let app = FakeApp::new(Scene::Normal);
+    assert_eq!(app.check_for_update().unwrap(), UpdateState::None);
+    let app = FakeApp::new(Scene::UpdateFailed);
+    let events = app.subscribe();
+    app.check_for_update().unwrap();
+    while !matches!(next_update(&events), UpdateState::Failed { .. }) {}
+}
+
+#[test]
+fn the_system_switch_for_starting_at_login_wins() {
+    let app = FakeApp::new(Scene::Normal);
+    let turn_on = || {
+        app.change_setting(SettingChange::StartAtLogin(true))
+            .unwrap()
+    };
+    assert!(turn_on().start_at_login);
+    app.startup().switch_in_system(false);
+    assert!(!turn_on().start_at_login);
+}

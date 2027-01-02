@@ -277,6 +277,15 @@ test("the bar spot is chosen by name", async () => {
   expect(change).toHaveBeenCalledWith("top_left");
 });
 
+test.each(["en", "ar"])("arrow keys walk the eight places as they lie, in %s", async (language) => {
+  const change = vi.fn();
+  show(<SpotPicker value="top_left" onChange={change} />, language);
+  expect(screen.getAllByRole("radio")).toHaveLength(8);
+  await userEvent.tab();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(change).toHaveBeenLastCalledWith("top_center");
+});
+
 test("arrow keys move through the rows of every section", async () => {
   show(<List />);
   await userEvent.tab();

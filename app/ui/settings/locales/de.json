@@ -66,6 +66,7 @@
   "theme_light": "Hell",
   "theme_dark": "Dunkel",
   "bar": "Leiste",
+  "bar_drag": "Sie können die Leiste auch ziehen.",
   "bar_hide": "Ausblenden, bis ich spreche",
   "access": "Voller Zugriff",
   "access_more": "Bis dahin fügen Sie mit {{key}} ein.",

@@ -5,7 +5,6 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  overflow: auto;
   background: rgb(9 47 107 / 45%);
   transition: opacity 0.12s;
 }

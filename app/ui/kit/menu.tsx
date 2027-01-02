@@ -1,4 +1,5 @@
 import "./menu.css";
+import type { ReactElement } from "react";
 import {
   Menu as AriaMenu,
   MenuItem as AriaMenuItem,
@@ -26,16 +27,23 @@ export type MenuProps = {
   items: readonly MenuItem[];
   /** Shows the label on the button, in place of three dots. */
   showsLabel?: boolean;
+  /** Another button in place of both. */
+  trigger?: ReactElement;
 };
 
 /** Actions on one thing, behind a button with three dots. */
-export function Menu({ label, items, showsLabel = false }: MenuProps) {
+export function Menu({ label, items, showsLabel = false, trigger }: MenuProps) {
   return (
     <MenuTrigger>
-      {showsLabel ? <Button look="link">{label}</Button> : <IconButton icon="more" label={label} />}
+      {trigger ??
+        (showsLabel ? (
+          <Button look="link">{label}</Button>
+        ) : (
+          <IconButton icon="more" label={label} />
+        ))}
       <AriaPopover
         className="k-popover k-nick k-nick-line"
-        placement={showsLabel ? "bottom start" : "bottom end"}
+        placement={showsLabel || trigger ? "bottom start" : "bottom end"}
         offset={4}
       >
         <AriaMenu className="k-actions-menu">

@@ -6,12 +6,14 @@
   block-size: 100%;
   display: flex;
   flex-direction: column;
-  padding: 44px 64px 64px;
+  padding-block: 44px 64px;
+  padding-inline: 64px;
   outline: none;
 }
 
 .history-alone > .k-empty {
   flex: 1;
+  min-block-size: auto;
 }
 
 .history h1,
@@ -42,8 +44,6 @@
 
 .history-list .k-picks {
   block-size: 100%;
-  overflow: auto;
-  scrollbar-gutter: stable;
 }
 
 .history .k-split-details {
@@ -59,10 +59,6 @@
   display: flex;
 }
 
-.history-details > .k-empty {
-  overflow: auto;
-}
-
 .history-detail {
   flex: 1;
   min-inline-size: 0;
@@ -73,9 +69,8 @@
 .history-view {
   flex: 1;
   min-block-size: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  padding: 30px 64px 40px;
+  padding-block: 30px 40px;
+  padding-inline: 64px;
 }
 
 /* The page without words is centred in the room that is left. */
@@ -238,9 +233,8 @@
 .history-read {
   flex: none;
   inline-size: 328px;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  padding: 26px 24px;
+  padding-block: 26px;
+  padding-inline: 24px;
   border-inline-start: 1.5px solid var(--seam);
   background: var(--tint);
 }
@@ -276,25 +270,7 @@
   margin-block-start: 4px;
 }
 
-.history-reading .history-view,
-.history-reading .history-deck {
-  padding-inline: 40px;
-}
-
-.history-reading .history-text {
-  font-size: 26px;
-  line-height: 1.42;
-}
-
 @media (width <= 1320px) {
-  .history-reading .k-split {
-    grid-template-columns: 300px minmax(0, 1fr);
-  }
-
-  .history-reading .history-read {
-    inline-size: 300px;
-  }
-
   .history-text {
     font-size: 30px;
   }
@@ -306,8 +282,37 @@
   .history-text-long {
     font-size: 24px;
   }
+}
 
-  .history-reading .history-view,
+/* Beside the text. In a smaller window the panel lies over the foot, and nothing moves. */
+@media (width > 1000px) {
+  .history-reading .history-view {
+    padding-inline: 40px;
+  }
+
+  .history-reading .history-deck {
+    padding-inline: 40px;
+  }
+
+  .history-reading .history-text {
+    font-size: 26px;
+    line-height: 1.42;
+  }
+}
+
+@media (1000px < width <= 1320px) {
+  .history-reading .k-split {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .history-reading .history-read {
+    inline-size: 300px;
+  }
+
+  .history-reading .history-view {
+    padding-inline: 28px;
+  }
+
   .history-reading .history-deck {
     padding-inline: 28px;
   }
@@ -322,14 +327,16 @@
 }
 
 @media (width <= 1000px) {
-  .history-view,
+  .history-view {
+    padding-inline: 32px;
+  }
+
   .history-deck {
     padding-inline: 32px;
   }
 
   /* No room for a third column: the panel lies over the foot. */
-  .history-read,
-  .history-reading .history-read {
+  .history-read {
     position: fixed;
     inset-block-end: 0;
     inset-inline: 0;
@@ -347,7 +354,9 @@
 
 @media (width <= 820px) {
   .history-alone {
-    padding: 24px 16px 40px;
+    overflow: visible;
+    padding-block: 24px 40px;
+    padding-inline: 16px;
   }
 
   .history-list,
@@ -364,14 +373,17 @@
     padding-inline: 16px;
   }
 
+  .history-view {
+    overflow: visible;
+  }
+
   .history-facts .k-segments {
     margin-inline-start: 0;
   }
 
   .history-text,
   .history-text-short,
-  .history-text-long,
-  .history-reading .history-text {
+  .history-text-long {
     margin-block-start: 20px;
     font-size: 25px;
     line-height: 1.42;

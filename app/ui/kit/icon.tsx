@@ -6,6 +6,7 @@ const PATHS = {
   languages:
     "M2.5 5h8M6.5 3v2M9 5c-.6 3.2-3 5.6-6 7M4.5 7.5c1 2 2.6 3.4 4.5 4.3M10 17l3.8-9 3.8 9M11.3 14h5",
   settings: "M3 6h6M14 6h3M3 14h3M11 14h6M9.5 3.5h4v5h-4zM6.5 11.5h4v5h-4z",
+  help: "M5.5 7V3.5h9V9H10v2.5M10 16v.5",
   search: "M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM13 13l4 4",
   play: "M6 3.5v13l10-6.5z",
   pause: "M5 4h3.5v12H5zM11.5 4H15v12h-3.5z",

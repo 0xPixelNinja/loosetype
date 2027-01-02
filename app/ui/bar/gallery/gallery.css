@@ -1,3 +1,8 @@
+/* Unlike the screens, this page scrolls as a whole. */
+html {
+  overflow: auto;
+}
+
 .bar-gallery {
   display: grid;
   grid-template-columns: 1fr 1fr;

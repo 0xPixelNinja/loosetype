@@ -1,3 +1,8 @@
+/* Unlike the screens, this page scrolls as a whole. */
+html {
+  overflow: auto;
+}
+
 /* A stand-in, not a copy: enough of a settings window to judge the guide beside it. */
 .stand-in-screen {
   display: flex;

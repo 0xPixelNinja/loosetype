@@ -102,7 +102,7 @@ export function History() {
   }
   if (isEmpty) {
     return (
-      <div className="history-alone" ref={page} tabIndex={-1}>
+      <div className="history-alone k-scroll" ref={page} tabIndex={-1}>
         <h1>{t("title")}</h1>
         <NoHistory />
         {question}
@@ -143,7 +143,7 @@ export function History() {
           />
         }
       >
-        <div className="history-details">
+        <div className="history-details k-scroll">
           {current ? (
             <Details
               dictation={current}

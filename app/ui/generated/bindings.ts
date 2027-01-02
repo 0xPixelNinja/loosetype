@@ -432,7 +432,7 @@ export type SentReport = {
 };
 
 /**  One setting at a time, so two open windows cannot overwrite each other. */
-export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "usage_counts"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
+export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
 
 export type Settings = {
 	setup_done: boolean,
@@ -456,7 +456,6 @@ export type Settings = {
 	bar_spot: BarSpot,
 	hide_idle_bar: boolean,
 	crash_reports: Consent,
-	usage_counts: Consent,
 	/**  What the system really does, see `StartAtLogin`. */
 	start_at_login: boolean,
 	sounds: boolean,

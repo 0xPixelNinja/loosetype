@@ -185,7 +185,6 @@ export function createFake(options: FakeOptions = {}): Api {
     bar_spot: "bottom_center",
     hide_idle_bar: false,
     crash_reports: "not_asked",
-    usage_counts: "not_asked",
     start_at_login: true,
     sounds: true,
     auto_update: true,

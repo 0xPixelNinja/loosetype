@@ -251,7 +251,6 @@ fn settings() {
         SettingChange::BarSpot(BarSpot::TopLeft),
         SettingChange::HideIdleBar(true),
         SettingChange::CrashReports(Consent::Yes),
-        SettingChange::UsageCounts(Consent::No),
         SettingChange::StartAtLogin(false),
         SettingChange::Sounds(false),
         SettingChange::AutoUpdate(false),

@@ -65,10 +65,6 @@
     "value": "yes"
   },
   {
-    "name": "usage_counts",
-    "value": "no"
-  },
-  {
     "name": "start_at_login",
     "value": false
   },

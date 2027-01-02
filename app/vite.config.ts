@@ -9,7 +9,7 @@ export default defineConfig({
     outDir: "../dist",
     emptyOutDir: true,
     target: ["chrome120", "safari17"],
-    rolldownOptions: { input: ["ui/index.html", "ui/bar.html"] },
+    rolldownOptions: { input: ["ui/index.html", "ui/bar.html", "ui/guide.html"] },
   },
   test: {
     environment: "jsdom",

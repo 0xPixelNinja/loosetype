@@ -1,5 +1,5 @@
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
-import { type AppEvent, commands, events } from "../generated/bindings";
+import { type AppEvent, commands, events, type GuideView } from "../generated/bindings";
 import { fakeFromAddress } from "./fake";
 
 export * from "./hooks";
@@ -9,6 +9,8 @@ export type Api = typeof commands & {
   /** Returns a function that stops listening. */
   listen: (handler: (event: AppEvent) => void) => () => void;
   recordingUrl: (id: string) => string;
+  /** Hears of the guide beside System Settings when it moves. Returns the same as `listen`. */
+  listenGuide: (handler: (view: GuideView) => void) => () => void;
 };
 
 const real: Api = {
@@ -18,6 +20,10 @@ const real: Api = {
     return () => void stop.then((unlisten) => unlisten());
   },
   recordingUrl: (id) => convertFileSrc(id, "recording"),
+  listenGuide(handler) {
+    const stop = events.guideNotice.listen(({ payload }) => handler(payload));
+    return () => void stop.then((unlisten) => unlisten());
+  },
 };
 
 /** In a plain browser, where there is no app, the fake answers. */

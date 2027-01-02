@@ -19,6 +19,8 @@ struct FakeShell {
     menus: Mutex<Vec<Menu>>,
     addresses: Mutex<Vec<String>>,
     restarts: Mutex<usize>,
+    guide: Mutex<Vec<bool>>,
+    came_forward: Mutex<usize>,
 }
 
 impl Shell for FakeShell {
@@ -44,6 +46,14 @@ impl Shell for FakeShell {
 
     fn restart(&self) {
         *lock(&self.restarts) += 1;
+    }
+
+    fn show_guide(&self, show: bool) {
+        lock(&self.guide).push(show);
+    }
+
+    fn come_forward(&self) {
+        *lock(&self.came_forward) += 1;
     }
 }
 
@@ -491,6 +501,31 @@ fn a_changed_permission_is_noticed_once() {
     rig.desktop.set_grant(Capability::Microphone, Grant::Denied);
     rig.app.look_around();
     assert!(noticed());
+}
+
+#[test]
+fn access_given_in_the_settings_closes_the_guide_and_brings_the_app_back() {
+    let rig = rig(|_| {});
+    rig.desktop.set_grant(Capability::SendPaste, Grant::Denied);
+    rig.app.watch_access(true);
+    assert_eq!(*lock(&rig.shell.guide), [true]);
+    rig.desktop.set_grant(Capability::SendPaste, Grant::Granted);
+    waits_for("the app in front", || *lock(&rig.shell.came_forward) == 1);
+    assert_eq!(*lock(&rig.shell.guide), [true, false]);
+    let mut events = rig.events.try_iter();
+    assert!(events.any(|event| event == AppEvent::PermissionsChanged));
+}
+
+#[test]
+fn leaving_the_page_ends_the_wait() {
+    let rig = rig(|_| {});
+    rig.desktop.set_grant(Capability::SendPaste, Grant::Unknown);
+    rig.app.watch_access(true);
+    rig.app.watch_access(false);
+    rig.desktop.set_grant(Capability::SendPaste, Grant::Granted);
+    thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(*lock(&rig.shell.came_forward), 0);
+    assert_eq!(*lock(&rig.shell.guide), [true, false]);
 }
 
 #[test]

@@ -43,6 +43,38 @@ struct Running {
     shell: Arc<DesktopShell>,
 }
 
+/// The guide's commands, on a Mac.
+#[cfg(target_os = "macos")]
+struct AccessWait {
+    app: App,
+    shell: Arc<DesktopShell>,
+}
+
+#[cfg(target_os = "macos")]
+impl crate::guide::AccessGuide for AccessWait {
+    fn view(&self) -> crate::guide::GuideView {
+        system::guide_view(self.shell.shown_guide())
+    }
+
+    fn watch(&self, on: bool) {
+        self.app.watch_access(on);
+    }
+
+    fn close(&self) {
+        if let Some(guide) = self.shell.shown_guide() {
+            guide.hide();
+        }
+    }
+
+    fn resize(&self, width: u16, height: u16) {
+        // Its page may speak before the guide is put away here; this waits for that.
+        match self.shell.guide() {
+            Ok(guide) => guide.resize(width, height),
+            Err(error) => tracing::warn!(%error, "the guide was not made"),
+        }
+    }
+}
+
 /// A second start only shows the window of the first.
 pub fn one_copy(builder: Builder<Wry>) -> Builder<Wry> {
     builder.plugin(tauri_plugin_single_instance::init(
@@ -137,6 +169,11 @@ fn launch(
         is_fake: false,
     });
     crate::forward_events(handle, service.as_ref());
+    #[cfg(target_os = "macos")]
+    handle.manage::<crate::guide::Managed>(Arc::new(AccessWait {
+        app: app.clone(),
+        shell: Arc::clone(&shell),
+    }));
     handle.manage(Running {
         app,
         shell: Arc::clone(&shell),
@@ -166,6 +203,13 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
             label,
             ..
         } if label == "main" => look_around(handle),
+        // Without its page nobody waits for the permission.
+        #[cfg(target_os = "macos")]
+        RunEvent::WindowEvent {
+            event: WindowEvent::Destroyed,
+            label,
+            ..
+        } if label == "main" => running.app.watch_access(false),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             let shell = Arc::clone(&running.shell);

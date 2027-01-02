@@ -4,6 +4,7 @@
 mod app;
 mod commands;
 mod fake;
+mod guide;
 #[cfg(any(windows, target_os = "macos"))]
 mod real;
 mod recording;
@@ -26,6 +27,8 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tauri_specta::{Builder, ErrorHandlingMode, Event, collect_events};
 
+use crate::guide::GuideNotice;
+
 pub(crate) struct Service {
     pub app: Arc<dyn AppService>,
     /// The fake has no window parts, so the bar is placed without them.
@@ -41,7 +44,7 @@ pub struct AppNotice(pub AppEvent);
 pub fn interface() -> Builder<tauri::Wry> {
     Builder::new()
         .commands(commands::all())
-        .events(collect_events![AppNotice])
+        .events(collect_events![AppNotice, GuideNotice])
         .error_handling(ErrorHandlingMode::Result)
         .dangerously_cast_bigints_to_number()
         .disable_serde_phases()

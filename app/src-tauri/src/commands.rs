@@ -1,6 +1,7 @@
 use loosetype_contracts::*;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
+use crate::guide::{GuideView, Managed};
 use crate::{Service, fake};
 
 /// One command for each method of `AppService`, with the same name.
@@ -14,7 +15,14 @@ macro_rules! forward {
         )+
 
         pub fn all() -> tauri_specta::Commands<tauri::Wry> {
-            tauri_specta::collect_commands![place_bar, $($name),+]
+            tauri_specta::collect_commands![
+                place_bar,
+                guide_view,
+                watch_access,
+                close_guide,
+                size_guide,
+                $($name),+
+            ]
         }
     };
 }
@@ -74,4 +82,34 @@ fn place_bar(app: AppHandle, service: State<'_, Service>, placement: BarPlacemen
         fake::place(&app, placement).map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
     }
     service.app.place_bar(placement)
+}
+
+#[tauri::command(async)]
+fn guide_view(app: AppHandle) -> Result<GuideView> {
+    let guide = app.try_state::<Managed>();
+    Ok(guide.map(|guide| guide.view()).unwrap_or_default())
+}
+
+#[tauri::command(async)]
+fn watch_access(app: AppHandle, on: bool) -> Result<()> {
+    if let Some(guide) = app.try_state::<Managed>() {
+        guide.watch(on);
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn close_guide(app: AppHandle) -> Result<()> {
+    if let Some(guide) = app.try_state::<Managed>() {
+        guide.close();
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn size_guide(app: AppHandle, width: u16, height: u16) -> Result<()> {
+    if let Some(guide) = app.try_state::<Managed>() {
+        guide.resize(width, height);
+    }
+    Ok(())
 }

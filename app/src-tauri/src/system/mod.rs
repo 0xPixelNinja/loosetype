@@ -16,7 +16,7 @@ use loosetype_contracts::{
 };
 
 #[cfg(target_os = "macos")]
-pub use mac::{computer, open_address, overlay, parts};
+pub use mac::{Guide, computer, guide, guide_view, open_address, overlay, parts};
 #[cfg(target_os = "macos")]
 pub use native_menu::Menus;
 #[cfg(windows)]

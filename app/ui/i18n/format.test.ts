@@ -1,5 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createFormat, ownName } from "./format";
+import { languages } from "./index";
 
 const now = new Date(2027, 0, 1, 9).getTime();
 const at = (day: number, hour = 14) => new Date(2027, 0, day, hour, 2).getTime();
@@ -30,4 +31,14 @@ test("writes the length of a recording", () => {
 test("writes the own name of a language with a capital", () => {
   expect(ownName("es")).toBe("Español");
   expect(ownName("ja")).toBe("日本語");
+});
+
+test("names every language, also where the system has no name for it", () => {
+  /* As WebView2 does it. */
+  vi.spyOn(Intl.DisplayNames.prototype, "of").mockImplementation((tag) => tag);
+  expect(ownName("ba")).toBe("Башҡорт");
+  expect(ownName("sq")).toBe("Shqip");
+  const names = languages.map((language) => createFormat(language).languageName("ba"));
+  expect(new Set([...names, "ba"]).size).toBe(languages.length + 1);
+  vi.restoreAllMocks();
 });

@@ -1,12 +1,19 @@
-//! Clipboard and target app on macOS, without full access: the text is copied and the user
-//! presses Cmd+V. No keys are sent and no other app is looked into.
+//! Clipboard, paste and target window on macOS. With full access the text is pasted; without it
+//! the text is copied and the user presses Cmd+V.
+//!
+//! Of another app only the identity of the focused window and the role of the focused element are
+//! asked for, never its text.
 //!
 //! The rules that need no Mac are also built for tests on other systems.
 
 #[cfg(any(target_os = "macos", test))]
 mod apps;
 #[cfg(any(target_os = "macos", test))]
+mod layout;
+#[cfg(any(target_os = "macos", test))]
 mod policy;
+#[cfg(any(target_os = "macos", test))]
+mod receipt;
 #[cfg(any(target_os = "macos", test))]
 mod text;
 
@@ -16,6 +23,10 @@ mod ax;
 mod clipboard;
 #[cfg(target_os = "macos")]
 mod delivery;
+#[cfg(target_os = "macos")]
+mod keys;
+#[cfg(target_os = "macos")]
+mod main_thread;
 #[cfg(target_os = "macos")]
 mod probe;
 

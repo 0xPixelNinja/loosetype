@@ -1,46 +1,240 @@
-//! Writing to a pasteboard.
+//! The pasteboard: saving, offering text, noticing the read and putting the old content back.
 
-use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardTypeString};
-use objc2_foundation::{NSString, ns_string};
+use std::cell::RefCell;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use loosetype_contracts::Private;
+use objc2::rc::Retained;
+use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
+use objc2::{AnyThread, DefinedClass, define_class, msg_send};
+use objc2_app_kit::{
+    NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSPasteboardItemDataProvider,
+    NSPasteboardType, NSPasteboardTypeString, NSPasteboardWriting,
+};
+use objc2_foundation::{NSArray, NSData, NSString, ns_string};
+
+/// Saving stops here. Some programs make every format only when asked, which takes long.
+const SAVE_TIME: Duration = Duration::from_secs(1);
+const SAVE_BYTES: usize = 256 * 1024 * 1024;
+
+/// One list for each item: type names and raw bytes.
+pub(crate) type Saved = Vec<Vec<(String, Vec<u8>)>>;
+
+pub(crate) enum Old {
+    All(Saved),
+    /// Too large or too slow to copy. It has to be left where it is.
+    TooMuch,
+    /// The system gave us nothing of it, for example because the user forbids it.
+    Unreadable,
+}
+
+/// When the offered text was asked for.
+pub(crate) type Reads = Arc<Mutex<Option<Instant>>>;
+
+pub(crate) struct Offer {
+    text: Private<String>,
+    read: Reads,
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and there is no Drop.
+    #[unsafe(super(NSObject))]
+    #[ivars = Offer]
+    struct Provider;
+
+    // SAFETY: no requirements of its own.
+    unsafe impl NSObjectProtocol for Provider {}
+
+    // SAFETY: the signature is that of the protocol.
+    unsafe impl NSPasteboardItemDataProvider for Provider {
+        #[unsafe(method(pasteboard:item:provideDataForType:))]
+        fn provide(
+            &self,
+            _pasteboard: Option<&NSPasteboard>,
+            item: &NSPasteboardItem,
+            kind: &NSPasteboardType,
+        ) {
+            let offer = self.ivars();
+            item.setData_forType(&NSData::with_bytes(offer.text.expose().as_bytes()), kind);
+            let mut read = offer.read.lock().unwrap_or_else(PoisonError::into_inner);
+            read.get_or_insert_with(Instant::now);
+        }
+    }
+);
+
+thread_local! {
+    // Only the main thread offers text, and AppKit asks for it there.
+    static OFFERED: RefCell<Option<Retained<Provider>>> = const { RefCell::new(None) };
+}
+
+fn plain() -> &'static NSString {
+    // SAFETY: a constant of AppKit that never changes.
+    unsafe { NSPasteboardTypeString }
+}
+
+fn clear(pasteboard: &NSPasteboard) {
+    // Not offered to the user's other devices.
+    pasteboard.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
+}
+
+fn write(pasteboard: &NSPasteboard, items: Vec<Retained<NSPasteboardItem>>) -> bool {
+    let items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items
+        .into_iter()
+        .map(ProtocolObject::from_retained)
+        .collect();
+    items.is_empty() || pasteboard.writeObjects(&NSArray::from_retained_slice(&items))
+}
+
+/// An empty entry under a name that clipboard managers know (nspasteboard.org).
+fn mark(item: &NSPasteboardItem, name: &str) {
+    item.setData_forType(&NSData::new(), &NSString::from_str(name));
+}
 
 /// Replaces the content with `text`, which stays until the user copies something else.
 ///
-/// It is marked as concealed, so that clipboard history does not keep dictated text, and it is
-/// not offered to the user's other devices. It is not marked as transient: that says the content
-/// is about to be taken away again, and this one waits to be pasted.
+/// It is marked as concealed, so that clipboard history does not keep dictated text. It is not
+/// marked as transient: that says the content is about to be taken away again, and this one waits
+/// to be pasted.
 pub(crate) fn copy(pasteboard: &NSPasteboard, text: &str) -> bool {
-    pasteboard.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
-    // SAFETY: a constant of AppKit that never changes.
-    let plain = unsafe { NSPasteboardTypeString };
+    clear(pasteboard);
     // The mark goes first, so that the text is never there without it.
     pasteboard.setString_forType(ns_string!(""), ns_string!("org.nspasteboard.ConcealedType"))
-        && pasteboard.setString_forType(&NSString::from_str(text), plain)
+        && pasteboard.setString_forType(&NSString::from_str(text), plain())
+}
+
+/// Offers the text without handing it over, so that the read can be noticed. Only on the main
+/// thread.
+pub(crate) fn offer(pasteboard: &NSPasteboard, text: Private<String>, read: Reads) -> bool {
+    let provider = Provider::alloc().set_ivars(Offer { text, read });
+    // SAFETY: `init` of NSObject, on a freshly allocated object.
+    let provider: Retained<Provider> = unsafe { msg_send![super(provider), init] };
+    let item = NSPasteboardItem::new();
+    for name in [
+        "org.nspasteboard.TransientType",
+        "org.nspasteboard.ConcealedType",
+        "org.nspasteboard.AutoGeneratedType",
+    ] {
+        mark(&item, name);
+    }
+    let offered = item.setDataProvider_forTypes(
+        ProtocolObject::from_ref(&*provider),
+        &NSArray::from_slice(&[plain()]),
+    );
+    OFFERED.set(Some(provider));
+    if !offered {
+        return false;
+    }
+    clear(pasteboard);
+    write(pasteboard, vec![item])
+}
+
+/// Lets go of the offered text. Only on the main thread.
+pub(crate) fn withdraw() {
+    OFFERED.set(None);
+}
+
+/// Every type of every item, as raw bytes.
+pub(crate) fn save(pasteboard: &NSPasteboard) -> Old {
+    let Some(items) = pasteboard.pasteboardItems() else {
+        return Old::Unreadable;
+    };
+    let began = Instant::now();
+    let (mut size, mut listed, mut read) = (0, 0, 0);
+    let mut saved = Saved::new();
+    for item in &items {
+        let mut formats = Vec::new();
+        for kind in &item.types() {
+            listed += 1;
+            if let Some(data) = item.dataForType(&kind) {
+                size += data.len();
+                read += 1;
+                if size <= SAVE_BYTES {
+                    formats.push((kind.to_string(), data.to_vec()));
+                }
+            }
+            if size > SAVE_BYTES || began.elapsed() >= SAVE_TIME {
+                return Old::TooMuch;
+            }
+        }
+        saved.push(formats);
+    }
+    if listed > 0 && read == 0 {
+        return Old::Unreadable;
+    }
+    Old::All(saved)
+}
+
+/// Puts `saved` back. The caller has checked that the content is still ours.
+pub(crate) fn restore(pasteboard: &NSPasteboard, saved: &Saved) -> bool {
+    let mut all = true;
+    let items: Vec<_> = saved
+        .iter()
+        .filter(|formats| !formats.is_empty())
+        .map(|formats| {
+            let item = NSPasteboardItem::new();
+            for (kind, bytes) in formats {
+                let bytes = NSData::with_bytes(bytes);
+                all &= item.setData_forType(&bytes, &NSString::from_str(kind));
+            }
+            item
+        })
+        .collect();
+    // Clipboard history has seen this content once already.
+    if let Some(first) = items.first() {
+        mark(first, "org.nspasteboard.AutoGeneratedType");
+    }
+    clear(pasteboard);
+    write(pasteboard, items) && all
 }
 
 #[cfg(test)]
 mod tests {
-    use objc2::msg_send;
     use objc2::rc::autoreleasepool;
 
     use super::*;
 
-    #[test]
-    fn the_text_replaces_what_was_there_and_is_concealed() {
+    /// Never the general one: that is the user's.
+    fn with_pasteboard(test: impl FnOnce(&NSPasteboard)) {
         autoreleasepool(|_| {
-            // Never the general one: that is the user's.
             let pasteboard = NSPasteboard::pasteboardWithUniqueName();
-            assert!(copy(&pasteboard, "first"));
-            assert!(copy(&pasteboard, "zweite 🙂\nline"));
-            // SAFETY: a constant of AppKit that never changes.
-            let plain = unsafe { NSPasteboardTypeString };
-            let text = pasteboard.stringForType(plain).map(|text| text.to_string());
-            assert_eq!(text.as_deref(), Some("zweite 🙂\nline"));
-            let types = pasteboard.types().expect("types");
-            let has = |name: &str| types.iter().any(|kind| kind.to_string() == name);
-            assert!(has("org.nspasteboard.ConcealedType"));
-            assert!(!has("org.nspasteboard.TransientType"));
+            test(&pasteboard);
             // SAFETY: takes and returns nothing; the pasteboard is not used again.
             let () = unsafe { msg_send![&pasteboard, releaseGlobally] };
+        });
+    }
+
+    fn has(pasteboard: &NSPasteboard, name: &str) -> bool {
+        let types = pasteboard.types().expect("types");
+        types.iter().any(|kind| kind.to_string() == name)
+    }
+
+    fn text(pasteboard: &NSPasteboard) -> Option<String> {
+        let text = pasteboard.stringForType(plain());
+        text.map(|text| text.to_string())
+    }
+
+    #[test]
+    fn the_text_replaces_what_was_there_and_is_concealed() {
+        with_pasteboard(|pasteboard| {
+            assert!(copy(pasteboard, "first"));
+            assert!(copy(pasteboard, "zweite 🙂\nline"));
+            assert_eq!(text(pasteboard).as_deref(), Some("zweite 🙂\nline"));
+            assert!(has(pasteboard, "org.nspasteboard.ConcealedType"));
+            assert!(!has(pasteboard, "org.nspasteboard.TransientType"));
+        });
+    }
+
+    #[test]
+    fn what_was_saved_comes_back() {
+        with_pasteboard(|pasteboard| {
+            assert!(copy(pasteboard, "old"));
+            let Old::All(saved) = save(pasteboard) else {
+                panic!("not saved");
+            };
+            assert!(copy(pasteboard, "new"));
+            assert!(restore(pasteboard, &saved));
+            assert_eq!(text(pasteboard).as_deref(), Some("old"));
         });
     }
 }

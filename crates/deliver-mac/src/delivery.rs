@@ -1,22 +1,219 @@
-//! Leaving the text on the clipboard for the user to paste.
+//! Putting text into the window it was spoken into.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use loosetype_contracts::{
-    AppKind, DeliverMode, Delivery, ErrorCode, Private, Target, TargetProbe, TextDelivery,
+    AppKind, CopyReason, DeliverMode, Delivery, ErrorCode, Private, SameTarget, Target,
+    TargetProbe, TextDelivery, limits,
 };
+use objc2::MainThreadMarker;
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::NSPasteboard;
+use objc2_core_graphics::CGPreflightPostEventAccess;
 
-use crate::clipboard;
-use crate::policy::copy_reason;
-use crate::probe::{MacProbe, secure_input};
-use crate::text::prepare;
+use crate::clipboard::{self, Old, Reads};
+use crate::main_thread::{self, OnMain};
+use crate::probe::MacProbe;
+use crate::text::{prepare, strokes};
+use crate::{keys, policy, receipt};
 
-#[derive(Debug, Default)]
+/// How long the user may keep a modifier down before we give up on sending keys.
+const MODIFIER_WAIT: Duration = Duration::from_secs(5);
+/// Early readers of the clipboard show themselves in this time.
+const SETTLE: Duration = Duration::from_millis(50);
+/// A remote desktop copies the clipboard late.
+const REMOTE_SYNC: Duration = Duration::from_millis(1_000);
+const TYPE_PAUSE: Duration = Duration::from_millis(5);
+const LOOK_AGAIN: Duration = Duration::from_millis(10);
+
 pub struct MacDelivery {
-    /// Clearing and writing are separate steps that must not mix.
+    on_main: OnMain,
+    /// Clearing and writing the clipboard are separate steps that must not mix.
     one_at_a_time: Mutex<()>,
+}
+
+/// Waits for the user's modifiers to come up, no later than `MODIFIER_WAIT` after `began`.
+fn modifiers_released(began: Instant) -> bool {
+    while keys::modifiers_down() {
+        if began.elapsed() >= MODIFIER_WAIT {
+            return false;
+        }
+        thread::sleep(LOOK_AGAIN);
+    }
+    true
+}
+
+/// The app and window in front, looked at now.
+fn look(to: &Target) -> (Target, SameTarget) {
+    (MacProbe.snapshot(), MacProbe.is_same(to))
+}
+
+fn change_count() -> isize {
+    NSPasteboard::generalPasteboard().changeCount()
+}
+
+fn unavailable() -> Delivery {
+    Delivery::Failed {
+        code: ErrorCode::ClipboardUnavailable,
+    }
+}
+
+/// One delivery: the text ready for the app and where it was spoken.
+struct Job<'a> {
+    text: Private<String>,
+    to: &'a Target,
+    began: Instant,
+}
+
+impl Job<'_> {
+    fn copy(&self, reason: CopyReason) -> Delivery {
+        self.leave_on_clipboard(Delivery::CopiedOnly { reason })
+    }
+
+    /// For results that promise the text is on the clipboard.
+    fn leave_on_clipboard(&self, result: Delivery) -> Delivery {
+        if clipboard::copy(&NSPasteboard::generalPasteboard(), self.text.expose()) {
+            result
+        } else {
+            unavailable()
+        }
+    }
+
+    /// Why keys may not be sent at this moment.
+    fn stop(&self) -> Option<CopyReason> {
+        let (now, same) = look(self.to);
+        policy::refusal(
+            DeliverMode::Paste,
+            same,
+            now.password,
+            keys::modifiers_down(),
+            CGPreflightPostEventAccess(),
+        )
+    }
+}
+
+impl MacDelivery {
+    /// `on_main` runs work on the main thread, which offering the text and reading the keyboard
+    /// layout require. `deliver` only waits for it and never keeps it busy.
+    pub fn new(on_main: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) -> Self {
+        Self {
+            on_main: Box::new(on_main),
+            one_at_a_time: Mutex::default(),
+        }
+    }
+
+    /// The change count of the offered content, and where its read will show.
+    fn offer(&self, text: &Private<String>) -> Option<(isize, Reads)> {
+        let reads = Reads::default();
+        let (text, read) = (Private::new(text.expose().clone()), Arc::clone(&reads));
+        let change = main_thread::run(&self.on_main, move || {
+            let pasteboard = NSPasteboard::generalPasteboard();
+            clipboard::offer(&pasteboard, text, read).then(|| pasteboard.changeCount())
+        })??;
+        Some((change, reads))
+    }
+
+    fn paste(&self, job: &Job<'_>, remote: bool) -> Delivery {
+        // The old content is not put back behind a remote desktop, which may fetch ours late.
+        let saved = if remote {
+            None
+        } else {
+            match clipboard::save(&NSPasteboard::generalPasteboard()) {
+                Old::All(saved) => Some(saved),
+                Old::TooMuch => return self.type_out(job),
+                Old::Unreadable => None,
+            }
+        };
+        // A remote desktop is given the text itself, which it can pass on at any time.
+        let publish = || {
+            if remote {
+                clipboard::copy(&NSPasteboard::generalPasteboard(), job.text.expose())
+                    .then(|| (change_count(), Reads::default()))
+            } else {
+                self.offer(&job.text)
+            }
+        };
+        let wait = if remote { REMOTE_SYNC } else { SETTLE };
+        let Some(mut offered) = publish() else {
+            return unavailable();
+        };
+        thread::sleep(wait);
+        // Another program may have taken the clipboard; our paste would then paste its content.
+        if change_count() != offered.0 {
+            let Some(again) = publish() else {
+                return unavailable();
+            };
+            offered = again;
+        }
+        let (change, reads) = offered;
+        // The user may have taken up a modifier since the first look.
+        if !modifiers_released(job.began) {
+            return job.copy(CopyReason::NoAccess);
+        }
+        let Some(key) = main_thread::run(&self.on_main, keys::paste_key) else {
+            return job.copy(CopyReason::NoAccess);
+        };
+        if let Some(reason) = job.stop() {
+            return job.copy(reason);
+        }
+        if change_count() != change {
+            return unavailable();
+        }
+        let sent = Instant::now();
+        tracing::debug!(after = ?job.began.elapsed(), "sending the paste keys");
+        if !keys::paste(key) {
+            return job.copy(CopyReason::NoAccess);
+        }
+        if remote {
+            return job.leave_on_clipboard(Delivery::SentUnconfirmed);
+        }
+        let quiet = Duration::from_millis(limits::CLIPBOARD_QUIET_MS.into());
+        let longest = Duration::from_millis(limits::CLIPBOARD_MAX_MS.into());
+        let read = loop {
+            thread::sleep(LOOK_AGAIN);
+            let first = *reads.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(read) = receipt::settled(sent, Instant::now(), first, quiet, longest) {
+                break read;
+            }
+        };
+        let result = if read {
+            Delivery::Read
+        } else {
+            Delivery::SentUnconfirmed
+        };
+        tracing::debug!(?result, "pasted");
+        // What another program has copied since is newer than our text and stays.
+        if change_count() != change {
+            return result;
+        }
+        match saved {
+            Some(saved) if read => {
+                if !clipboard::restore(&NSPasteboard::generalPasteboard(), &saved) {
+                    tracing::warn!("the old clipboard was not put back");
+                }
+                result
+            }
+            // No offer outlives the delivery.
+            _ => job.leave_on_clipboard(result),
+        }
+    }
+
+    fn type_out(&self, job: &Job<'_>) -> Delivery {
+        tracing::debug!(after = ?job.began.elapsed(), "typing");
+        for (index, stroke) in strokes(job.text.expose()).iter().enumerate() {
+            let reason = job
+                .stop()
+                .or_else(|| (!keys::type_stroke(stroke)).then_some(CopyReason::NoAccess));
+            match reason {
+                Some(reason) if index == 0 => return job.copy(reason),
+                Some(_) => break,
+                None => thread::sleep(TYPE_PAUSE),
+            }
+        }
+        job.leave_on_clipboard(Delivery::SentUnconfirmed)
+    }
 }
 
 impl TextDelivery for MacDelivery {
@@ -25,24 +222,43 @@ impl TextDelivery for MacDelivery {
             .one_at_a_time
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let now = MacProbe.snapshot();
-        // The user may paste into either app.
-        let terminal = now.kind == AppKind::Terminal || to.kind == AppKind::Terminal;
-        let text = Private::new(prepare(text.expose(), terminal));
-        if text.expose().is_empty() {
-            return Delivery::Failed {
-                code: ErrorCode::InvalidInput,
+        autoreleasepool(|_| {
+            let began = Instant::now();
+            // On the main thread the offered text could never be asked for.
+            let mode = match mode {
+                DeliverMode::Paste | DeliverMode::Type if MainThreadMarker::new().is_some() => {
+                    DeliverMode::CopyOnly {
+                        reason: CopyReason::NoAccess,
+                    }
+                }
+                mode => mode,
             };
-        }
-        let reason = copy_reason(mode, MacProbe.is_same(to), secure_input());
-        let copied =
-            autoreleasepool(|_| clipboard::copy(&NSPasteboard::generalPasteboard(), text.expose()));
-        if copied {
-            Delivery::CopiedOnly { reason }
-        } else {
-            Delivery::Failed {
-                code: ErrorCode::ClipboardUnavailable,
+            let modifiers_held =
+                !matches!(mode, DeliverMode::CopyOnly { .. }) && !modifiers_released(began);
+            // Looked at after the wait.
+            let (now, same) = look(to);
+            let terminal = now.kind == AppKind::Terminal || to.kind == AppKind::Terminal;
+            let text = Private::new(prepare(text.expose(), terminal));
+            if text.expose().is_empty() {
+                return Delivery::Failed {
+                    code: ErrorCode::InvalidInput,
+                };
             }
-        }
+            let job = Job { text, to, began };
+            let may_send = CGPreflightPostEventAccess();
+            if let Some(reason) =
+                policy::refusal(mode, same, now.password, modifiers_held, may_send)
+            {
+                return job.copy(reason);
+            }
+            let result = if mode == DeliverMode::Type {
+                self.type_out(&job)
+            } else {
+                self.paste(&job, now.kind == AppKind::RemoteDesktop)
+            };
+            // Nothing else holds the text once the clipboard has been replaced.
+            (self.on_main)(Box::new(clipboard::withdraw));
+            result
+        })
     }
 }

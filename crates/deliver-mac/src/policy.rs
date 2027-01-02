@@ -78,15 +78,20 @@ pub(crate) fn same(now: Option<u64>, to: &Target) -> SameTarget {
     }
 }
 
-/// Keys are never sent, so a paste that was asked for ends as a copy too.
-pub(crate) fn copy_reason(mode: DeliverMode, same: SameTarget, secure_input: bool) -> CopyReason {
+/// Why nothing may be sent, if so.
+pub(crate) fn refusal(
+    mode: DeliverMode,
+    same: SameTarget,
+    password: Known,
+    modifiers_held: bool,
+    may_send: bool,
+) -> Option<CopyReason> {
     match mode {
-        DeliverMode::CopyOnly { reason } => reason,
-        DeliverMode::Paste | DeliverMode::Type if same != SameTarget::Same => {
-            CopyReason::WindowChanged
-        }
-        DeliverMode::Paste | DeliverMode::Type if secure_input => CopyReason::PasswordField,
-        DeliverMode::Paste | DeliverMode::Type => CopyReason::NoAccess,
+        DeliverMode::CopyOnly { reason } => Some(reason),
+        _ if same != SameTarget::Same => Some(CopyReason::WindowChanged),
+        _ if password == Known::Yes => Some(CopyReason::PasswordField),
+        _ if modifiers_held || !may_send => Some(CopyReason::NoAccess),
+        DeliverMode::Paste | DeliverMode::Type => None,
     }
 }
 
@@ -174,26 +179,30 @@ mod tests {
         let start = target(front(7, "com.apple.Terminal"), Focus::default(), false);
         assert!(start.is_single_line());
         let mode = delivery_mode(&start, &start, SameTarget::Same, &Grant::Denied);
-        assert_eq!(
-            copy_reason(mode, SameTarget::Same, false),
-            CopyReason::NoAccess
-        );
+        let why = refusal(mode, SameTarget::Same, start.password, false, false);
+        assert_eq!(why, Some(CopyReason::NoAccess));
     }
 
     #[test]
     fn a_paste_that_was_asked_for_says_why_it_became_a_copy() {
-        let paste = DeliverMode::Paste;
-        let changed = copy_reason(paste, SameTarget::Changed, true);
-        assert_eq!(changed, CopyReason::WindowChanged);
-        let secure = copy_reason(paste, SameTarget::Same, true);
-        assert_eq!(secure, CopyReason::PasswordField);
-        let typed = copy_reason(DeliverMode::Type, SameTarget::Same, false);
-        assert_eq!(typed, CopyReason::NoAccess);
+        use DeliverMode::{Paste, Type};
+        use SameTarget::{Changed, Same};
+        let why = |mode, same, password, held, may| refusal(mode, same, password, held, may);
+        assert_eq!(why(Paste, Same, Known::Unknown, false, true), None);
+        assert_eq!(why(Type, Same, Known::Unknown, false, true), None);
+        let changed = why(Paste, Changed, Known::Yes, true, false);
+        assert_eq!(changed, Some(CopyReason::WindowChanged));
+        let secure = why(Paste, Same, Known::Yes, true, false);
+        assert_eq!(secure, Some(CopyReason::PasswordField));
+        for (held, may) in [(true, true), (false, false)] {
+            let kept = why(Paste, Same, Known::Unknown, held, may);
+            assert_eq!(kept, Some(CopyReason::NoAccess));
+        }
         let asked = DeliverMode::CopyOnly {
             reason: CopyReason::Requested,
         };
-        let kept = copy_reason(asked, SameTarget::Changed, true);
-        assert_eq!(kept, CopyReason::Requested);
+        let kept = why(asked, Changed, Known::Yes, false, true);
+        assert_eq!(kept, Some(CopyReason::Requested));
     }
 
     #[test]

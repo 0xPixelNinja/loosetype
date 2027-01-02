@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use loosetype_contracts::LostReason;
+
 use super::*;
 
 const SPACE: u16 = 0x31;
@@ -11,6 +13,9 @@ struct State {
     taken: Vec<Shortcut>,
     keys: Vec<u16>,
     modifiers: Vec<Modifier>,
+    watching: bool,
+    /// The user has not given full access.
+    refuses_watching: bool,
 }
 
 #[derive(Clone, Default)]
@@ -53,6 +58,23 @@ impl Keyboard for Fake {
 
     fn modifier_down(&self, modifier: Modifier) -> bool {
         self.0.borrow().modifiers.contains(&modifier)
+    }
+
+    fn button_down(&self, _number: u8) -> bool {
+        false
+    }
+
+    fn watch(&self, _watch: Watch) -> std::result::Result<(), ErrorCode> {
+        let mut state = self.0.borrow_mut();
+        if state.refuses_watching {
+            return Err(ErrorCode::PermissionDenied);
+        }
+        state.watching = true;
+        Ok(())
+    }
+
+    fn unwatch(&self) {
+        self.0.borrow_mut().watching = false;
     }
 }
 
@@ -187,26 +209,94 @@ fn a_function_key_works_alone_with_a_bare_escape() {
 #[test]
 fn refusals_say_why() {
     for (modifiers, key) in [
-        (vec![], "MetaRight"),
         (vec![], "Fn"),
+        (vec![], "CapsLock"),
         (vec![Modifier::Ctrl], "ShiftLeft"),
+        (vec![], "F21"),
+        (vec![], "PrintScreen"),
+        (vec![], ""),
+        (vec![Modifier::Ctrl, Modifier::Meta], ""),
     ] {
         let error = error_for(Shortcut::new(modifiers, key));
-        assert_eq!(error, Some(ErrorCode::PermissionDenied), "{key}");
-    }
-    let pair = Shortcut::new([Modifier::Ctrl, Modifier::Meta], "");
-    assert_eq!(error_for(pair), Some(ErrorCode::ShortcutUnsupported));
-    for key in [
-        "CapsLock",
-        "F21",
-        "PrintScreen",
-        "",
-        "MouseMiddle",
-        "MouseBack",
-    ] {
-        let error = error_for(Shortcut::new([], key));
         assert_eq!(error, Some(ErrorCode::ShortcutUnsupported), "{key}");
     }
+}
+
+#[test]
+fn a_watched_shortcut_needs_full_access() {
+    for key in ["MetaRight", "AltRight", "MouseMiddle", "MouseBack"] {
+        let fake = Fake::default();
+        fake.0.borrow_mut().refuses_watching = true;
+        let mut shortcuts = Shortcuts::new(fake);
+        let outcomes = shortcuts
+            .bind(&[binding(BindingId::Dictate, Shortcut::new([], key))])
+            .unwrap();
+        assert_eq!(
+            outcomes[0].error,
+            Some(ErrorCode::PermissionDenied),
+            "{key}"
+        );
+        assert_eq!(shortcuts.watched(Signal::Down, 1), None);
+    }
+}
+
+fn watching(key: &str) -> (Fake, Shortcuts<Fake>) {
+    let fake = Fake::default();
+    let mut shortcuts = Shortcuts::new(fake.clone());
+    let outcomes = shortcuts
+        .bind(&[
+            binding(BindingId::Cancel, Shortcut::new([], "Escape")),
+            binding(BindingId::Dictate, Shortcut::new([], key)),
+        ])
+        .unwrap();
+    assert!(outcomes.iter().all(|o| o.error.is_none()));
+    (fake, shortcuts)
+}
+
+#[test]
+fn a_held_modifier_takes_escape_with_it() {
+    let (fake, mut shortcuts) = watching("MetaRight");
+    assert!(fake.0.borrow().watching);
+    assert_eq!(
+        shortcuts.watched(Signal::Down, 1),
+        Some(HotkeyEvent::Pressed {
+            id: BindingId::Dictate,
+            at_ms: 1
+        })
+    );
+    assert_eq!(
+        fake.registered(),
+        [Shortcut::new([Modifier::Meta], "Escape")]
+    );
+    assert_eq!(
+        shortcuts.watched(Signal::OtherKey, 2),
+        Some(HotkeyEvent::OtherKey { at_ms: 2 })
+    );
+    assert_eq!(
+        shortcuts.watched(Signal::Up, 3),
+        Some(HotkeyEvent::Released {
+            id: BindingId::Dictate,
+            at_ms: 3
+        })
+    );
+    assert!(fake.registered().is_empty());
+
+    shortcuts.bind(&[]).unwrap();
+    assert!(!fake.0.borrow().watching);
+}
+
+#[test]
+fn a_lost_watch_frees_escape_and_allows_a_new_binding() {
+    let (fake, mut shortcuts) = watching("MouseBack");
+    shortcuts.watched(Signal::Down, 1);
+    assert_eq!(shortcuts.bind(&[]).unwrap_err().code, ErrorCode::Busy);
+    let reason = LostReason::PermissionRemoved;
+    assert_eq!(
+        shortcuts.watched(Signal::Lost(reason), 2),
+        Some(HotkeyEvent::Lost { reason })
+    );
+    assert!(fake.registered().is_empty());
+    assert!(shortcuts.bind(&[]).is_ok());
 }
 
 #[test]
@@ -230,5 +320,46 @@ fn a_shortcut_that_is_owned_or_bound_twice_is_taken() {
             None,
             Some(ErrorCode::ShortcutTaken)
         ]
+    );
+}
+
+#[test]
+fn escape_stays_while_a_dictation_records_with_no_key_held() {
+    let (fake, mut shortcuts) = bound();
+    press(&fake, &mut shortcuts);
+    shortcuts.set_recording(true);
+    assert_eq!(fake.registered(), [option_space(), option_escape()]);
+
+    fake.hold(&[], &[]);
+    shortcuts.event(number(&option_space()), false, 2);
+    let escape = Shortcut::new([], "Escape");
+    assert_eq!(fake.registered(), [option_space(), escape.clone()]);
+    assert_eq!(
+        shortcuts.event(number(&escape), true, 3),
+        Some(HotkeyEvent::Pressed {
+            id: BindingId::Cancel,
+            at_ms: 3
+        })
+    );
+
+    shortcuts.set_recording(false);
+    assert_eq!(fake.registered(), [option_space()]);
+}
+
+#[test]
+fn a_new_binding_during_a_recording_keeps_escape() {
+    let (fake, mut shortcuts) = bound();
+    shortcuts.set_recording(true);
+    shortcuts.bind(&[]).unwrap();
+    assert!(fake.registered().is_empty());
+    shortcuts
+        .bind(&[
+            binding(BindingId::Cancel, Shortcut::new([], "Escape")),
+            binding(BindingId::Dictate, option_space()),
+        ])
+        .unwrap();
+    assert_eq!(
+        fake.registered(),
+        [option_space(), Shortcut::new([], "Escape")]
     );
 }

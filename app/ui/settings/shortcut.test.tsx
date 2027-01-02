@@ -130,6 +130,7 @@ test("Escape stops the recording and leaves the dialog open", async () => {
 test.each([
   ["shortcut_taken", "Another program uses this key."],
   ["shortcut_unsupported", "This key is not supported."],
+  ["permission_denied", "Needs full access."],
 ] as const)("keeps the dialog open on %s", async (code, text) => {
   const { api, saved } = await open();
   const change = vi
@@ -227,15 +228,21 @@ test("the left and right buttons go on clicking while recording", async () => {
   await closed();
 });
 
-test.each(["mac", "linux"] satisfies Platform[])(
-  "records no mouse button on %s",
-  async (platform) => {
-    await open(platform);
-    await record();
-    expect(mouse(3)).toEqual([true, true]);
-    screen.getByRole("button", { name: "Press your keys" });
-  },
-);
+test("records a mouse button on the Mac", async () => {
+  const { saved } = await open("mac");
+  await record();
+  expect(mouse(3)).toEqual([false, false]);
+  await save();
+  await closed();
+  expect((await saved())?.shortcut).toEqual({ modifiers: [], key: "MouseBack" });
+});
+
+test("records no mouse button on linux", async () => {
+  await open("linux");
+  await record();
+  expect(mouse(3)).toEqual([true, true]);
+  screen.getByRole("button", { name: "Press your keys" });
+});
 
 test("records the Copilot key", async () => {
   const { dialog, saved } = await open();
@@ -245,4 +252,19 @@ test("records the Copilot key", async () => {
   await save();
   await closed();
   expect((await saved())?.shortcut).toEqual({ modifiers: ["shift", "meta"], key: "F23" });
+});
+
+test("the row says when access for a single key is gone", async () => {
+  const api = createFake({ pace: 0, platform: "mac", scene: "no_access" });
+  await api.changeSetting({ name: "shortcut", value: { modifiers: [], key: "MetaRight" } });
+  render(
+    <ApiProvider value={api}>
+      <I18nextProvider i18n={createI18n("en")}>
+        <Settings />
+      </I18nextProvider>
+    </ApiProvider>,
+  );
+  await screen.findByText("Needs full access.");
+  await act(() => api.requestPermission("send_paste"));
+  await waitFor(() => expect(screen.queryByText("Needs full access.")).toBeNull());
 });

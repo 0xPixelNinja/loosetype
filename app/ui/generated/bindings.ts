@@ -470,9 +470,13 @@ export type Settings = {
  *  bind them; elsewhere `bind` answers `ShortcutUnsupported`. Nothing is taken from other
  *  programs, so the system's own shortcuts that start with the same two go on working.
  * 
- *  Three names are ours, for mouse buttons: `MouseMiddle`, `MouseBack` and `MouseForward`. Only
- *  Windows can bind them; elsewhere `bind` answers `ShortcutUnsupported`. They want exactly their
- *  modifiers, and the press does not reach other programs. Left and right are never shortcuts.
+ *  Three names are ours, for mouse buttons: `MouseMiddle`, `MouseBack` and `MouseForward`. Windows
+ *  and the Mac can bind them; elsewhere `bind` answers `ShortcutUnsupported`. They want exactly
+ *  their modifiers, and the press does not reach other programs. Left and right are never
+ *  shortcuts.
+ * 
+ *  On the Mac a mouse button and a modifier alone need full access, without it `bind` answers
+ *  `PermissionDenied`.
  */
 export type Shortcut = {
 	modifiers: Modifier[],

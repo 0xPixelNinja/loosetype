@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type Api, useLoaded } from "../api";
 import { Button, KeyCap, useShortcutName } from "../kit";
+import { isWatched } from "./record";
 import { Row } from "./row";
 import type { GroupProps } from "./save";
 import { REASONS, ShortcutDialog } from "./shortcut-dialog";
 
 const loadProblem = (api: Api) => api.shortcutProblem();
+const loadPermissions = (api: Api) => api.permissions();
 
 export function ShortcutRow(props: GroupProps) {
   const { t } = useTranslation("settings");
@@ -14,8 +16,15 @@ export function ShortcutRow(props: GroupProps) {
   const [isOpen, setOpen] = useState(false);
   const { settings, info, notSaved } = props;
   const broken = useLoaded(loadProblem, ["settings"]).data;
+  const permissions = useLoaded(loadPermissions, ["permissions_changed"]).data;
+  /* Access taken away while the app runs, which no binding reports. */
+  const refused =
+    info.platform === "mac" &&
+    isWatched(settings.shortcut) &&
+    permissions?.some((p) => p.capability === "send_paste" && p.grant.kind !== "granted");
   const problem =
     (notSaved === "press_mode" && t("not_saved")) ||
+    (refused && t("needs_access")) ||
     (broken && t(REASONS[broken] ?? "shortcut_fails"));
   return (
     <>

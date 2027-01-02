@@ -385,3 +385,16 @@ fn a_part_that_panics_does_not_leave_the_session_working() {
         }
     );
 }
+
+#[test]
+fn the_keys_hear_how_long_a_dictation_records() {
+    let mut rig = toggling();
+    assert!(!rig.keys.is_recording());
+    rig.press();
+    rig.release();
+    assert!(rig.keys.is_recording(), "also after the key is up");
+    rig.say(1_000);
+    rig.cancel();
+    assert!(!rig.keys.is_recording());
+    assert_eq!(rig.phase(), Phase::Cancelled);
+}

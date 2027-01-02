@@ -16,4 +16,5 @@ loosetype-contracts.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 tracing.workspace = true
 global-hotkey.workspace = true
+objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true

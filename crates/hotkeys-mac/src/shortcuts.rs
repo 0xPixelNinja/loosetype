@@ -4,6 +4,8 @@ use loosetype_contracts::{
     BindOutcome, Binding, BindingId, ErrorCode, HotkeyEvent, Modifier, Result, Shortcut,
 };
 
+use crate::watch::{Signal, Watch};
+
 /// What the system does for us.
 pub(crate) trait Keyboard {
     /// The number that the events of this shortcut carry.
@@ -11,14 +13,33 @@ pub(crate) trait Keyboard {
     fn unregister(&self, shortcut: &Shortcut);
     fn key_down(&self, code: u16) -> bool;
     fn modifier_down(&self, modifier: Modifier) -> bool;
+    fn button_down(&self, number: u8) -> bool;
+    /// Reports this one to `Shortcuts::watched` until `unwatch`.
+    fn watch(&self, watch: Watch) -> std::result::Result<(), ErrorCode>;
+    fn unwatch(&self);
+}
+
+#[derive(Clone, Copy)]
+enum Key {
+    /// A key's virtual key code, also a modifier's.
+    Code(u16),
+    Button(u8),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    /// The system's shortcut service, whose events carry this number.
+    Registered(u32),
+    Watched,
+    /// A bare `Escape`, which is registered only while it is wanted.
+    Cancel,
 }
 
 struct Bound {
     id: BindingId,
     shortcut: Shortcut,
-    code: u16,
-    /// `None` for a bare `Escape`, which is registered only while the dictation key is held.
-    number: Option<u32>,
+    key: Key,
+    source: Source,
     pressed: bool,
     /// The key state showed the last press, so it can be trusted to show the release.
     seen: bool,
@@ -28,6 +49,8 @@ pub(crate) struct Shortcuts<K> {
     keyboard: K,
     bound: Vec<Bound>,
     cancel: Option<(Shortcut, u32)>,
+    /// A dictation is recording, so `Escape` is ours also with no key held.
+    recording: bool,
 }
 
 impl<K: Keyboard> Shortcuts<K> {
@@ -36,6 +59,7 @@ impl<K: Keyboard> Shortcuts<K> {
             keyboard,
             bound: Vec::new(),
             cancel: None,
+            recording: false,
         }
     }
 
@@ -48,49 +72,69 @@ impl<K: Keyboard> Shortcuts<K> {
             return Err(ErrorCode::Busy.into());
         }
         self.clear();
-        Ok(bindings
+        let outcomes = bindings
             .iter()
             .map(|binding| BindOutcome {
                 id: binding.id,
                 error: self.add(binding).err(),
             })
-            .collect())
+            .collect();
+        self.sync_cancel();
+        Ok(outcomes)
+    }
+
+    pub fn set_recording(&mut self, recording: bool) {
+        self.recording = recording;
+        self.sync_cancel();
     }
 
     pub fn clear(&mut self) {
         self.drop_cancel();
         for bound in self.bound.drain(..) {
-            if bound.number.is_some() {
-                self.keyboard.unregister(&bound.shortcut);
+            match bound.source {
+                Source::Registered(_) => self.keyboard.unregister(&bound.shortcut),
+                Source::Watched => self.keyboard.unwatch(),
+                Source::Cancel => {}
             }
         }
     }
 
     fn add(&mut self, binding: &Binding) -> std::result::Result<(), ErrorCode> {
         let shortcut = &binding.shortcut;
-        if shortcut.is_modifier_pair() {
-            return Err(ErrorCode::ShortcutUnsupported);
-        }
-        if shortcut.needs_listener() && shortcut.key != "CapsLock" {
-            return Err(ErrorCode::PermissionDenied);
-        }
-        let code = crate::keys::code(&shortcut.key).ok_or(ErrorCode::ShortcutUnsupported)?;
+        let watch = Watch::of(shortcut);
+        let key = match &watch {
+            Some(Watch::Modifier(modifier)) => Key::Code(modifier.code),
+            Some(Watch::Button { number, .. }) => Key::Button(*number),
+            None if shortcut.is_modifier_pair() || shortcut.needs_listener() => {
+                return Err(ErrorCode::ShortcutUnsupported);
+            }
+            None => {
+                let code = crate::keys::code(&shortcut.key);
+                Key::Code(code.ok_or(ErrorCode::ShortcutUnsupported)?)
+            }
+        };
         if self.bound.iter().any(|b| b.shortcut == *shortcut) {
             return Err(ErrorCode::ShortcutTaken);
         }
         let held_only = binding.id == BindingId::Cancel
             && shortcut.key == "Escape"
             && shortcut.modifiers.is_empty();
-        let number = if held_only {
-            None
+        let source = if let Some(watch) = watch {
+            if binding.id != BindingId::Dictate {
+                return Err(ErrorCode::ShortcutUnsupported);
+            }
+            self.keyboard.watch(watch)?;
+            Source::Watched
+        } else if held_only {
+            Source::Cancel
         } else {
-            Some(self.keyboard.register(shortcut)?)
+            Source::Registered(self.keyboard.register(shortcut)?)
         };
         self.bound.push(Bound {
             id: binding.id,
             shortcut: shortcut.clone(),
-            code,
-            number,
+            key,
+            source,
             pressed: false,
             seen: false,
         });
@@ -99,31 +143,45 @@ impl<K: Keyboard> Shortcuts<K> {
 
     /// A registered shortcut went down or up.
     pub fn event(&mut self, number: u32, pressed: bool, at_ms: u64) -> Option<HotkeyEvent> {
-        let id = if self.cancel.as_ref().is_some_and(|c| c.1 == number) {
-            BindingId::Cancel
-        } else {
-            let index = self.bound.iter().position(|b| b.number == Some(number))?;
-            let seen = pressed && self.down(&self.bound[index]);
-            let bound = &mut self.bound[index];
-            bound.pressed = pressed;
-            if pressed {
-                bound.seen = seen;
+        if self.cancel.as_ref().is_some_and(|c| c.1 == number) {
+            return Some(edge(BindingId::Cancel, pressed, at_ms));
+        }
+        let index = self.position(Source::Registered(number))?;
+        Some(self.changed(index, pressed, at_ms))
+    }
+
+    /// News of the watched key or button.
+    pub fn watched(&mut self, signal: Signal, at_ms: u64) -> Option<HotkeyEvent> {
+        let index = self.position(Source::Watched)?;
+        Some(match signal {
+            Signal::Down => self.changed(index, true, at_ms),
+            Signal::Up => self.changed(index, false, at_ms),
+            Signal::OtherKey => HotkeyEvent::OtherKey { at_ms },
+            Signal::Lost(reason) => {
+                self.bound[index].pressed = false;
+                self.bound[index].seen = false;
+                self.sync_cancel();
+                HotkeyEvent::Lost { reason }
             }
-            let id = bound.id;
-            if id == BindingId::Dictate {
-                if pressed {
-                    self.take_cancel(index);
-                } else {
-                    self.drop_cancel();
-                }
-            }
-            id
-        };
-        Some(if pressed {
-            HotkeyEvent::Pressed { id, at_ms }
-        } else {
-            HotkeyEvent::Released { id, at_ms }
         })
+    }
+
+    fn position(&self, source: Source) -> Option<usize> {
+        self.bound.iter().position(|b| b.source == source)
+    }
+
+    fn changed(&mut self, index: usize, pressed: bool, at_ms: u64) -> HotkeyEvent {
+        let seen = pressed && self.down(&self.bound[index]);
+        let bound = &mut self.bound[index];
+        bound.pressed = pressed;
+        if pressed {
+            bound.seen = seen;
+        }
+        let id = bound.id;
+        if id == BindingId::Dictate {
+            self.sync_cancel();
+        }
+        edge(id, pressed, at_ms)
     }
 
     /// `None` when the shortcut is not bound or the key state did not show its press.
@@ -135,12 +193,19 @@ impl<K: Keyboard> Shortcuts<K> {
     /// Gives `Escape` back when the release of the dictation key never came.
     pub fn drop_stale_cancel(&mut self) {
         if self.poll_down(BindingId::Dictate) == Some(false) {
-            self.drop_cancel();
+            if let Some(bound) = self.bound.iter_mut().find(|b| b.id == BindingId::Dictate) {
+                bound.pressed = false;
+            }
+            self.sync_cancel();
         }
     }
 
     fn down(&self, bound: &Bound) -> bool {
-        self.keyboard.key_down(bound.code)
+        let key_down = match bound.key {
+            Key::Code(code) => self.keyboard.key_down(code),
+            Key::Button(number) => self.keyboard.button_down(number),
+        };
+        key_down
             && bound
                 .shortcut
                 .modifiers
@@ -148,17 +213,15 @@ impl<K: Keyboard> Shortcuts<K> {
                 .all(|m| self.keyboard.modifier_down(*m))
     }
 
-    /// The system matches modifiers exactly, so `Escape` is registered with those that the
-    /// dictation key keeps held.
-    fn take_cancel(&mut self, dictate: usize) {
-        let Some(cancel) = self.bound.iter().find(|b| b.number.is_none()) else {
-            return;
-        };
-        if self.cancel.is_some() {
+    /// Takes `Escape` while the dictation key is held or a dictation records, and gives it
+    /// back otherwise.
+    fn sync_cancel(&mut self) {
+        let wanted = self.wanted_cancel();
+        if self.cancel.as_ref().map(|(shortcut, _)| shortcut) == wanted.as_ref() {
             return;
         }
-        let modifiers = self.bound[dictate].shortcut.modifiers.iter().copied();
-        let shortcut = Shortcut::new(modifiers, &cancel.shortcut.key);
+        self.drop_cancel();
+        let Some(shortcut) = wanted else { return };
         match self.keyboard.register(&shortcut) {
             Ok(number) => self.cancel = Some((shortcut, number)),
             // The dictation still works without it.
@@ -169,10 +232,32 @@ impl<K: Keyboard> Shortcuts<K> {
         }
     }
 
+    /// The system matches modifiers exactly, so `Escape` is registered with those that the
+    /// dictation key keeps held.
+    fn wanted_cancel(&self) -> Option<Shortcut> {
+        let cancel = self.bound.iter().find(|b| b.source == Source::Cancel)?;
+        let dictate = self.bound.iter().find(|b| b.id == BindingId::Dictate);
+        let held = dictate.filter(|b| b.pressed);
+        if held.is_none() && !self.recording {
+            return None;
+        }
+        let modifiers = held.map(|b| Watch::held_modifiers(&b.shortcut));
+        let modifiers = modifiers.unwrap_or_default();
+        Some(Shortcut::new(modifiers, &cancel.shortcut.key))
+    }
+
     fn drop_cancel(&mut self) {
         if let Some((shortcut, _)) = self.cancel.take() {
             self.keyboard.unregister(&shortcut);
         }
+    }
+}
+
+fn edge(id: BindingId, pressed: bool, at_ms: u64) -> HotkeyEvent {
+    if pressed {
+        HotkeyEvent::Pressed { id, at_ms }
+    } else {
+        HotkeyEvent::Released { id, at_ms }
     }
 }
 

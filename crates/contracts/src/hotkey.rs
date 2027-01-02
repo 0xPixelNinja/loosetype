@@ -23,9 +23,13 @@ pub enum Modifier {
 /// bind them; elsewhere `bind` answers `ShortcutUnsupported`. Nothing is taken from other
 /// programs, so the system's own shortcuts that start with the same two go on working.
 ///
-/// Three names are ours, for mouse buttons: `MouseMiddle`, `MouseBack` and `MouseForward`. Only
-/// Windows can bind them; elsewhere `bind` answers `ShortcutUnsupported`. They want exactly their
-/// modifiers, and the press does not reach other programs. Left and right are never shortcuts.
+/// Three names are ours, for mouse buttons: `MouseMiddle`, `MouseBack` and `MouseForward`. Windows
+/// and the Mac can bind them; elsewhere `bind` answers `ShortcutUnsupported`. They want exactly
+/// their modifiers, and the press does not reach other programs. Left and right are never
+/// shortcuts.
+///
+/// On the Mac a mouse button and a modifier alone need full access, without it `bind` answers
+/// `PermissionDenied`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 pub struct Shortcut {
     pub modifiers: Vec<Modifier>,
@@ -124,4 +128,7 @@ pub trait HotkeySource: Send {
     fn bind(&mut self, bindings: &[Binding]) -> Result<Vec<BindOutcome>>;
     /// Asks the system whether the key is down now. `None` when the system cannot tell.
     fn poll_down(&self, id: BindingId) -> Option<bool>;
+    /// Says when a dictation starts and stops recording. A source that can take the cancel key
+    /// from other programs for just that long does so, which `press on, press off` needs.
+    fn set_recording(&mut self, _recording: bool) {}
 }

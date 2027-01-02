@@ -482,7 +482,7 @@ fn quitting_keeps_what_was_said_and_refuses_more() {
     rig.talk();
     rig.keys.release(BindingId::Dictate, 0);
     rig.bar(|state| matches!(state, BarState::Working | BarState::Typed { .. }));
-    rig.app.shut_down();
+    rig.app.shut_down(Ending::Quit);
     assert!(!rig.audio.is_open());
     assert!(rig.app.start_dictation(true).is_err());
 }
@@ -638,7 +638,7 @@ fn an_update_is_fetched_by_itself_and_installed_when_the_app_closes() {
     rig.update(ready);
     assert!(rig.tray_offers_the_update());
     assert!(lock(&releases.installed).is_empty());
-    rig.app.shut_down();
+    rig.app.shut_down(Ending::Quit);
     assert_eq!(*lock(&releases.installed), [false]);
 }
 
@@ -659,7 +659,7 @@ fn restarting_to_update_waits_for_the_dictation() {
         thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(*lock(&rig.shell.restarts), 1);
-    rig.app.shut_down();
+    rig.app.shut_down(Ending::Quit);
     assert_eq!(*lock(&releases.installed), [true]);
 }
 
@@ -669,7 +669,16 @@ fn nothing_is_installed_when_the_app_closes_during_a_dictation() {
     let rig = releases.rig(true);
     rig.update(ready);
     rig.talk();
-    rig.app.shut_down();
+    rig.app.shut_down(Ending::Quit);
+    assert!(lock(&releases.installed).is_empty());
+}
+
+#[test]
+fn nothing_is_installed_while_the_system_ends_the_session() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    rig.app.shut_down(Ending::BySystem);
     assert!(lock(&releases.installed).is_empty());
 }
 

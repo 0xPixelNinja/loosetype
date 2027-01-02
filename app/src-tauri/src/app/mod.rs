@@ -57,6 +57,15 @@ pub trait Shell: Send + Sync {
     fn come_forward(&self) {}
 }
 
+/// Who ends the app.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    /// The app itself, as the user or an update asked for.
+    Quit,
+    /// Windows, which is ending all programs: an installer could be stopped halfway.
+    BySystem,
+}
+
 /// The facts about this computer.
 pub struct Computer {
     pub about: faults::Computer,
@@ -241,10 +250,10 @@ impl App {
     }
 
     /// Returns when every recording is on disk, or after a few seconds if the disk hangs. A
-    /// downloaded update is installed then, unless a dictation was under way; on Windows that ends
-    /// the process.
-    pub fn shut_down(&self) {
-        let install = self.0.may_install();
+    /// downloaded update is installed then, unless a dictation was under way or the system is
+    /// ending the session; on Windows that ends the process.
+    pub fn shut_down(&self, ending: Ending) {
+        let install = ending == Ending::Quit && self.0.may_install();
         let session = self
             .0
             .session

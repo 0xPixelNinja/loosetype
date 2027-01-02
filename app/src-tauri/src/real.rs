@@ -1,6 +1,7 @@
 //! The app on a system where it can dictate.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{env, process, thread};
 
 use loosetype_audio::{FlacCodec, MicrophoneSource};
@@ -16,7 +17,7 @@ use loosetype_textproc::Processor;
 use tauri::{AppHandle, Builder, Manager, RunEvent, WindowEvent, Wry};
 
 use crate::app::texts::Texts;
-use crate::app::{App, Computer, Parts, faults};
+use crate::app::{App, Computer, Ending, Parts, faults};
 use crate::shell::DesktopShell;
 use crate::{Service, releases, store, system};
 
@@ -41,6 +42,8 @@ impl Default for Replace {
 struct Running {
     app: App,
     shell: Arc<DesktopShell>,
+    /// The app is ending because it asked to. Windows ends it without asking.
+    leaving: AtomicBool,
 }
 
 /// The guide's commands, on a Mac.
@@ -177,6 +180,7 @@ fn launch(
     handle.manage(Running {
         app,
         shell: Arc::clone(&shell),
+        leaving: AtomicBool::new(false),
     });
     let hidden = env::args().any(|argument| argument == HIDDEN_ARGUMENT);
     // Read here, as setup runs while the app is still finishing its launch.
@@ -198,6 +202,7 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
         RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),
+        RunEvent::ExitRequested { .. } => running.leaving.store(true, Ordering::Relaxed),
         RunEvent::WindowEvent {
             event: WindowEvent::Focused(true),
             label,
@@ -215,7 +220,16 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
             let shell = Arc::clone(&running.shell);
             thread::spawn(move || shell.open_window(None));
         }
-        RunEvent::Exit => running.app.shut_down(),
+        RunEvent::Exit => {
+            // On Windows an end nobody asked for is the session ending, which the window library
+            // answers by exiting at once. A Mac swaps the app in one step, so it always may.
+            let asked = cfg!(target_os = "macos") || running.leaving.load(Ordering::Relaxed);
+            running.app.shut_down(if asked {
+                Ending::Quit
+            } else {
+                Ending::BySystem
+            });
+        }
         _ => {}
     }
 }

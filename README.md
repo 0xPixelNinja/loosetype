@@ -7,9 +7,9 @@
 </p>
 
 > [!IMPORTANT]
-> Loosetype is being built. There is no download yet, and the app in this repository runs on sample data: it does not dictate.
+> Loosetype is being built, and there is no download yet. On Windows it already dictates if you build it yourself. On a Mac it copies the text for you to paste, and nobody has tried it on a real Mac yet. On Linux it only shows sample data.
 
-## What it will do
+## What it does
 - Turn speech into text on your own computer. Your voice and your words stay there.
 - Work without the internet once you have downloaded a language.
 - Remove hesitation sounds, fix spacing and capitals, and use the words in your dictionary.

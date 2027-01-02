@@ -35,6 +35,7 @@ struct Keyboard {
     taken: Vec<Shortcut>,
     down: Vec<BindingId>,
     other_key_sent: bool,
+    recording: bool,
 }
 
 impl FakeHotkeys {
@@ -46,6 +47,11 @@ impl FakeHotkeys {
     /// The other program has let go of it.
     pub fn give_back(&self, shortcut: &Shortcut) {
         self.0.lock().unwrap().taken.retain(|s| s != shortcut);
+    }
+
+    /// What `set_recording` said last.
+    pub fn is_recording(&self) -> bool {
+        self.0.lock().unwrap().recording
     }
 
     pub fn bound(&self, id: BindingId) -> Option<Shortcut> {
@@ -127,6 +133,10 @@ impl HotkeySource for FakeHotkeys {
             .map(|(b, _)| b.clone())
             .collect();
         Ok(outcomes)
+    }
+
+    fn set_recording(&mut self, recording: bool) {
+        self.0.lock().unwrap().recording = recording;
     }
 
     fn poll_down(&self, id: BindingId) -> Option<bool> {

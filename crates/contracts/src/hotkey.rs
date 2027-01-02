@@ -124,4 +124,7 @@ pub trait HotkeySource: Send {
     fn bind(&mut self, bindings: &[Binding]) -> Result<Vec<BindOutcome>>;
     /// Asks the system whether the key is down now. `None` when the system cannot tell.
     fn poll_down(&self, id: BindingId) -> Option<bool>;
+    /// Says when a dictation starts and stops recording. A source that can take the cancel key
+    /// from other programs for just that long does so, which `press on, press off` needs.
+    fn set_recording(&mut self, _recording: bool) {}
 }

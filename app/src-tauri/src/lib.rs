@@ -63,6 +63,9 @@ pub fn run_with(#[cfg(any(windows, target_os = "macos"))] replace: Replace) -> t
     let builder = tauri::Builder::default();
     #[cfg(any(windows, target_os = "macos"))]
     let builder = real::one_copy(builder).plugin(tauri_plugin_updater::Builder::new().build());
+    // A start at login must not take the focus. Opening a window takes it on its own.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(false);
     let app = builder
         // Otherwise the window library reads the keyboard itself while our window has the focus, and
         // Windows then tells the shortcut nothing.

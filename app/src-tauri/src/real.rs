@@ -141,7 +141,11 @@ fn launch(
         app,
         shell: Arc::clone(&shell),
     });
-    if !env::args().any(|argument| argument == HIDDEN_ARGUMENT) {
+    let hidden = env::args().any(|argument| argument == HIDDEN_ARGUMENT);
+    // Read here, as setup runs while the app is still finishing its launch.
+    #[cfg(target_os = "macos")]
+    let hidden = hidden || loosetype_startup::launched_at_login();
+    if !hidden {
         thread::spawn(move || shell.open_window(None));
     }
     (replace.started)(service);

@@ -220,12 +220,14 @@
 }
 
 .setup-broken {
+  --tilt: -7deg;
   display: grid;
-  transform: rotate(-7deg);
 }
 
+/* Each half turns by itself. Turning their shared box makes the page scroll sideways. */
 .setup-half {
   grid-area: 1 / 1;
+  transform: rotate(var(--tilt));
 }
 
 .setup-half-top {
@@ -234,15 +236,15 @@
 
 .setup-half-foot {
   clip-path: polygon(0 48%, 34% 55%, 55% 39%, 72% 48%, 100% 39%, 100% 100%, 0 100%);
-  transform: translate(20px, 20px) rotate(9deg);
+  transform: rotate(var(--tilt)) translate(20px, 20px) rotate(9deg);
 }
 
 [dir="rtl"] .setup-broken {
-  transform: rotate(7deg);
+  --tilt: 7deg;
 }
 
 [dir="rtl"] .setup-half-foot {
-  transform: translate(-20px, 20px) rotate(-9deg);
+  transform: rotate(var(--tilt)) translate(-20px, 20px) rotate(-9deg);
 }
 
 .setup-quote {

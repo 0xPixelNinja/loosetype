@@ -4,11 +4,9 @@ use std::sync::Arc;
 
 use loosetype_contracts::{AppService, BarPlacement, BarSpot};
 use loosetype_testkit::{FakeApp, Scene};
-use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindowBuilder,
-};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize};
 
-use crate::{Service, forward_events};
+use crate::{Service, forward_events, frame};
 
 const MARGIN: f64 = 24.0;
 
@@ -33,7 +31,7 @@ pub fn start(handle: &AppHandle, scene: Scene) -> tauri::Result<()> {
     forward_events(handle, service.as_ref());
     for config in &handle.config().app.windows {
         if !config.create {
-            WebviewWindowBuilder::from_config(handle, config)?.build()?;
+            frame::builder(handle, config)?.build()?;
         }
     }
     Ok(())

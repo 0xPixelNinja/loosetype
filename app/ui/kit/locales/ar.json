@@ -22,5 +22,9 @@
   "key_mouse_middle": "زر الفأرة الأوسط",
   "key_mouse_back": "زر الرجوع في الفأرة",
   "key_mouse_forward": "زر التقدم في الفأرة",
-  "key_copilot": "مفتاح Copilot"
+  "key_copilot": "مفتاح Copilot",
+  "window_minimize": "تصغير",
+  "window_maximize": "تكبير",
+  "window_restore": "استعادة",
+  "window_close": "إغلاق"
 }

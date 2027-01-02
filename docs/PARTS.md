@@ -41,6 +41,13 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - The bar is dragged natively (`OverlayHost::drag`), following the system's pointer: its window is too small for the page to do it.
 - A screen reader cannot find the bar, so send each state through `OverlayHost::announce`.
 
+## Main window
+- It has no title bar of the system. The strip at the top is the page's own (`kit/strip.tsx`). On Windows `app-region: drag` makes the browser answer for it, so dragging, the double click and the window menu are native.
+- Windows shows its window layouts only where `WM_NCHITTEST` answers `HTMAXBUTTON`. The page is in a window of the browser, so a clear child window lies over the maximise button, takes its clicks and tells the page when the pointer is there.
+- While Windows tells of a new size, Tauri's `is_maximized` still has the old answer. Ask `IsZoomed`. With the focus in the page, `is_focused` says no; ask `GetForegroundWindow`.
+- Its place and size are kept in `window.json`. Show a window before it is maximised, or Windows forgets its other size.
+- Mac: Apple's buttons lie over the side menu, in line with the logo (`trafficLightPosition`).
+
 ## Guide to the Mac settings
 - A panel of its own beside System Settings, only while that app is in front. `CGWindowList` gives a window's owner and bounds without a permission; its name would need one.
 - Match the settings by process and bundle id: the owner's name is translated.

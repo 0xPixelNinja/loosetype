@@ -4,7 +4,7 @@ import { type Api, useAppEvent, useLoaded } from "../api";
 import { Dictionary } from "../dictionary";
 import type { Screen } from "../generated/bindings";
 import { History } from "../history";
-import { AppFrame, type IconName, SideMenu, WantedRow } from "../kit";
+import { AppFrame, type IconName, SideMenu, Strip, WantedRow } from "../kit";
 import { Packs } from "../packs";
 import { Settings } from "../settings";
 import { Setup } from "../setup";
@@ -32,6 +32,14 @@ type Place = { screen: Screen; row?: string };
 const loadSettings = (api: Api) => api.settings();
 
 export function Main() {
+  return (
+    <Strip>
+      <Screens />
+    </Strip>
+  );
+}
+
+function Screens() {
   const { t } = useTranslation("main");
   const settings = useLoaded(loadSettings, ["settings"]).data;
   const [{ screen, row }, go] = useState<Place>({ screen: "history" });

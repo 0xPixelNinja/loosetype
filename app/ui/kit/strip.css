@@ -1,0 +1,133 @@
+.k-window {
+  --strip: 0px;
+  position: relative;
+  overflow: hidden;
+  block-size: 100vh;
+  display: grid;
+  grid-template-rows: var(--strip) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.k-window[data-strip="windows"] {
+  --strip: 36px;
+}
+
+.k-window[data-strip="mac"] {
+  --strip: 40px;
+}
+
+.k-window-body {
+  grid-row: 2;
+  overflow: auto;
+}
+
+/* Over everything, also a dialog: the window can always be moved and closed. */
+.k-strip {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 20;
+  block-size: var(--strip);
+  display: flex;
+  justify-content: flex-end;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Windows then moves, maximises and shows its menu by itself. */
+[data-strip="windows"] .k-strip {
+  app-region: drag;
+}
+
+.k-strip button {
+  inline-size: 46px;
+  display: grid;
+  place-items: center;
+  cursor: default;
+  app-region: no-drag;
+}
+
+.k-strip .k-icon {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.k-strip button:is(:hover, [data-pointer="over"]) {
+  background: var(--tint2);
+}
+
+.k-strip button:is(:active, [data-pointer="pressed"]) {
+  background: var(--seam);
+}
+
+.k-strip [data-action="close"]:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.k-strip [data-action="close"]:active {
+  background: var(--soft);
+}
+
+.k-strip[data-behind] button:not(:hover) {
+  color: var(--edge);
+}
+
+@media (forced-colors: active) {
+  .k-strip button {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
+
+  .k-strip button:is(:hover, [data-pointer="over"], [data-pointer="pressed"]),
+  .k-strip [data-action="close"]:hover {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .k-strip[data-behind] button:not(:hover) {
+    color: GrayText;
+  }
+}
+
+/* The side menu runs up to the top edge. The page scrolls under the strip and not behind it. */
+@media (width > 820px) {
+  .k-window-body:has(> .k-frame) {
+    grid-row: 1 / -1;
+    overflow: hidden;
+  }
+
+  .k-window .k-frame > main {
+    padding-block-start: var(--strip);
+  }
+
+  [data-strip="mac"] .k-menu {
+    padding-block-start: calc(var(--strip) + 12px);
+  }
+
+  [data-strip] .k-page,
+  [data-strip] .k-split-details {
+    padding-block-start: 20px;
+  }
+
+  [data-strip] .k-split-header {
+    padding-block-start: 6px;
+  }
+
+  /* The line between list and text goes on up to the top edge. */
+  [data-strip] .k-split-side {
+    margin-block-start: calc(-1 * var(--strip));
+    padding-block-start: var(--strip);
+  }
+}
+
+@media (width <= 820px) {
+  .k-window:has(.k-frame) {
+    background: linear-gradient(var(--rail) var(--strip), transparent 0);
+  }
+}
+
+[data-strip] .setup-head {
+  padding-block-start: 16px;
+}

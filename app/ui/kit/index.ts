@@ -61,6 +61,7 @@ export { SpotPicker, type SpotPickerProps } from "./spot-picker";
 export { EmptyState, type EmptyStateProps, Notice, type NoticeProps, StatusLine } from "./status";
 export { Stepper, type StepperProps } from "./stepper";
 export { type Step, Steps, type StepsProps } from "./steps";
+export { Strip } from "./strip";
 export { Switch, type SwitchProps } from "./switch";
 export { Table, type TableColumn, type TableProps } from "./table";
 export { Tooltip, type TooltipProps } from "./tooltip";

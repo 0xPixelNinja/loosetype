@@ -1,6 +1,6 @@
 .setup {
   --in: max(64px, calc((100vw - 1120px) / 2));
-  min-block-size: 100vh;
+  min-block-size: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);

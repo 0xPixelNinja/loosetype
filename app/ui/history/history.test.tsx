@@ -288,7 +288,7 @@ test("says that a recording was cut off and lets the microphone be chosen", asyn
   const { api } = await start([row("9", "The meeting moved to", { error: "microphone_lost" })]);
   expect(screen.getByText("Microphone disconnected")).toBeTruthy();
   expect(screen.getByText("Stopped at 6 seconds. That part is saved.")).toBeTruthy();
-  await press("Choose microphone");
+  await userEvent.click(await screen.findByRole("button", { name: "Choose microphone" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "USB headset" }));
   await screen.findByText("Using USB headset");
   const settings = await api.settings();

@@ -341,7 +341,8 @@ impl TextDelivery for MacDelivery {
             .unwrap_or_else(PoisonError::into_inner);
         autoreleasepool(|_| {
             let (now, same) = look(to);
-            now.field.is_some()
+            !self.closing.begun()
+                && now.field.is_some()
                 && now.field == to.field
                 && policy::refusal(
                     DeliverMode::Paste,

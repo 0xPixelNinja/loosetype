@@ -108,10 +108,13 @@ impl Pipeline {
         let store = &self.services.store;
         match speech {
             Speech::Fresh(recording) => {
-                *kept = Kept {
-                    id: Some(recording.new.id.clone()),
-                    mark_failure: true,
-                };
+                // Without a row there is nothing to mark, or to offer a retry of.
+                if recording.stored {
+                    *kept = Kept {
+                        id: Some(recording.new.id.clone()),
+                        mark_failure: true,
+                    };
+                }
                 Ok(Loaded {
                     id: recording.new.id,
                     samples: Private::new(recording.samples),

@@ -46,6 +46,13 @@ test.each([
   ).toEqual(names);
 });
 
+test("says that two quick presses keep the recording going", async () => {
+  await open();
+  const hold = screen.getByRole("radio", { name: "Hold while you talk" });
+  const more = screen.getByText("Tap twice to keep talking without holding.");
+  expect(hold.getAttribute("aria-describedby")?.split(" ")).toContain(more.id);
+});
+
 test("saves a suggested key and how it is pressed, and gives the focus back", async () => {
   const { change, saved } = await open();
   await userEvent.click(screen.getByRole("radio", { name: "F9" }));

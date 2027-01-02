@@ -15,6 +15,7 @@
   "suggested": "Vorgeschlagene Tasten",
   "press_how": "Bedienung",
   "hold": "Halten, solange Sie reden",
+  "hold_more": "Zweimal tippen, dann ohne Halten weiterreden.",
   "toggle": "Einmal an, einmal aus",
   "taken": "Ein anderes Programm nutzt diese Taste.",
   "unsupported": "Diese Taste geht nicht.",

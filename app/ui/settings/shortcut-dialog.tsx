@@ -73,7 +73,7 @@ export function ShortcutDialog(props: GroupProps & { onClose: () => void }) {
       <RadioCards
         label={t("press_how")}
         cards={[
-          { value: "hold", title: t("hold") },
+          { value: "hold", title: t("hold"), description: t("hold_more") },
           { value: "toggle", title: t("toggle") },
         ]}
         value={mode}

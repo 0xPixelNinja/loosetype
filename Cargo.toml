@@ -15,6 +15,7 @@ loosetype-contracts = { path = "crates/contracts" }
 loosetype-worker = { path = "crates/worker" }
 loosetype-testkit = { path = "crates/testkit" }
 
+block2 = "0.6.2"
 cpal = { package = "handy-cpal", version = "=0.18.2" }
 crossbeam-channel = "0.5.17"
 earshot = "2.1.0"

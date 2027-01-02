@@ -27,7 +27,19 @@ pub(crate) struct Db {
     pub audio_limit: u64,
     pub dir: PathBuf,
     /// Held as long as the store is open: repairing assumes nobody else is writing.
-    _lock: File,
+    pub _lock: Lock,
+}
+
+pub(crate) struct Lock(pub File);
+
+impl Drop for Lock {
+    /// Closing the file is not enough: a program started at this moment holds a copy of it, and
+    /// the lock would last as long as that copy.
+    fn drop(&mut self) {
+        if let Err(error) = self.0.unlock() {
+            tracing::warn!(%error, "the store lock was not released");
+        }
+    }
 }
 
 impl Db {
@@ -83,13 +95,13 @@ impl Db {
 }
 
 /// Only one store, or one `set_aside`, works in a folder at a time.
-pub(crate) fn lock(dir: &Path) -> Result<File> {
+pub(crate) fn lock(dir: &Path) -> Result<Lock> {
     let lock = files::private_file(&dir.join(LOCK))?;
     lock.try_lock().map_err(|e| match e {
         TryLockError::WouldBlock => Error::new(ErrorCode::Busy),
         TryLockError::Error(e) => files::error(e),
     })?;
-    Ok(lock)
+    Ok(Lock(lock))
 }
 
 /// Refuses a database that is damaged or from a newer app, without changing it.

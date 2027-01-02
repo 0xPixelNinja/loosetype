@@ -15,6 +15,8 @@
   "paste_with": "Einfügen mit",
   "no_microphone": "Kein Mikrofon gefunden",
   "choose_microphone": "Auswählen",
+  "microphone_denied": "Mikrofonzugriff ist aus",
+  "open_settings": "Einstellungen",
   "language_missing": "{{language}} ist nicht geladen",
   "download": "Laden",
   "downloading": "{{language}} wird geladen",

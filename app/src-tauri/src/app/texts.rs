@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use loosetype_contracts::{BarState, CopyReason, LanguageTag};
+use loosetype_contracts::{BarState, CopyReason, ErrorCode, LanguageTag};
 
 type Words = HashMap<String, String>;
 
@@ -72,6 +72,10 @@ impl Texts {
             BarState::Offline => ("offline", None),
             BarState::PasswordField => ("password_field", None),
             BarState::Failed { id: Some(_), .. } => ("failed", None),
+            BarState::Failed {
+                id: None,
+                code: ErrorCode::MicrophoneDenied,
+            } => ("microphone_denied", None),
             BarState::Failed { id: None, .. } => ("failed_nothing", None),
         };
         let text = self.bar.get(key).cloned().unwrap_or_default();
@@ -94,8 +98,6 @@ fn copied(reason: CopyReason) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use loosetype_contracts::ErrorCode;
-
     use super::*;
 
     #[test]
@@ -152,6 +154,10 @@ mod tests {
                 code,
             },
             BarState::Failed { id: None, code },
+            BarState::Failed {
+                id: None,
+                code: ErrorCode::MicrophoneDenied,
+            },
         ];
         let reasons = [
             CopyReason::WindowChanged,

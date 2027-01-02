@@ -7,6 +7,7 @@ export type LineAction =
   | { kind: "original"; id: string }
   | { kind: "undo"; id: string }
   | { kind: "open"; screen: Screen }
+  | { kind: "allow_microphone" }
   | { kind: "download"; language: string };
 
 /**
@@ -199,6 +200,14 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
           mark: "missing",
           title: t("no_speech"),
           more: t("no_speech_help"),
+        });
+      }
+      if (state.code === "microphone_denied") {
+        return white({
+          shape: "microphone_denied",
+          mark: "silent",
+          title: t("microphone_denied"),
+          button: { text: t("open_settings"), action: { kind: "allow_microphone" } },
         });
       }
       return white({

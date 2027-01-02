@@ -73,6 +73,7 @@ function act(api: Api, action: LineAction) {
   if (action.kind === "original") void putOriginal(action.id);
   else if (action.kind === "undo") void api.undoCancel(action.id);
   else if (action.kind === "open") void api.openScreen(action.screen);
+  else if (action.kind === "allow_microphone") void api.openPermissionSettings("microphone");
   else void download(api, action.language);
 }
 

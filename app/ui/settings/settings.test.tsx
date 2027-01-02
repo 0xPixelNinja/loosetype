@@ -247,12 +247,9 @@ test.each([
 ] satisfies [Platform, string][])(
   "says where to turn it on when %s has it off",
   async (platform, text) => {
-    const { api } = await open({ platform, settings: { start_at_login: false } });
-    const real = await saved(api);
-    vi.spyOn(api, "changeSetting").mockImplementation(() =>
-      Promise.resolve({ status: "ok", data: real }),
-    );
-    await userEvent.click(toggle("Start with the computer"));
+    const api = createFake({ pace: 0, platform, settings: { start_at_login: false } });
+    api.loginBlocked = () => Promise.resolve({ status: "ok", data: true });
+    show(api);
     await screen.findByText(text);
     expect(toggle("Start with the computer").checked).toBe(false);
   },

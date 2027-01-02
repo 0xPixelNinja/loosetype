@@ -1,9 +1,11 @@
 import "./select.css";
+import { useContext } from "react";
 import { Button as AriaButton } from "react-aria-components/Button";
 import { Label } from "react-aria-components/Label";
 import { ListBox, ListBoxItem } from "react-aria-components/ListBox";
 import { Popover } from "react-aria-components/Popover";
 import { Select as AriaSelect, SelectValue } from "react-aria-components/Select";
+import { FormChange } from "./form-change";
 import { Icon } from "./icon";
 import { useNaming } from "./row-label";
 
@@ -22,6 +24,7 @@ export type SelectProps<T extends string> = {
 };
 
 export function Select<T extends string>(props: SelectProps<T>) {
+  const noteChange = useContext(FormChange);
   const { label, options, value, onChange, placeholder = "", isDisabled = false, wide } = props;
   const naming = useNaming(undefined);
   return (
@@ -33,7 +36,9 @@ export function Select<T extends string>(props: SelectProps<T>) {
       placeholder={placeholder}
       onChange={(chosen) => {
         const option = options.find((o) => o.value === chosen);
-        if (option) onChange(option.value);
+        if (!option) return;
+        noteChange();
+        onChange(option.value);
       }}
     >
       {label !== undefined && <Label>{label}</Label>}

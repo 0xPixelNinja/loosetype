@@ -125,6 +125,32 @@ function AddWord({ onAdd }: { onAdd: (word: string) => void }) {
   );
 }
 
+function Choose({ onClose }: { onClose: () => void }) {
+  const [search, setSearch] = useState("");
+  const [model, setModel] = useState("small");
+  const [isOn, setOn] = useState(false);
+  return (
+    <FormDialog title="Choose" submit="Save" isOpen onClose={onClose} onSubmit={() => {}}>
+      <SearchField label="Search" value={search} onChange={setSearch} />
+      <Select
+        label="Model"
+        value={model}
+        onChange={setModel}
+        options={[
+          { value: "small", label: "Small" },
+          { value: "large", label: "Large" },
+        ]}
+      />
+      <Switch label="Sound" isSelected={isOn} onChange={setOn} />
+    </FormDialog>
+  );
+}
+
+async function pressOutside() {
+  const back = document.querySelector(".k-dialog-back");
+  if (back) await userEvent.click(back);
+}
+
 function KeyName({ shortcut, platform }: { shortcut: Shortcut; platform: Platform }) {
   return useShortcutName()(shortcut, platform);
 }
@@ -284,8 +310,7 @@ test("a question starts on the safe answer and gives the focus back", async () =
   await userEvent.click(screen.getByRole("button", { name: "Delete all" }));
   const dialog = screen.getByRole("alertdialog", { name: "Delete every dictation?" });
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
-  const back = document.querySelector(".k-dialog-back");
-  if (back) await userEvent.click(back);
+  await pressOutside();
   expect(screen.getByRole("alertdialog")).toBe(dialog);
   await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Cancel"));
   await userEvent.keyboard("{Escape}");
@@ -430,12 +455,47 @@ test("a form dialog starts in its first field and Enter sends it", async () => {
   await vi.waitFor(() => expect(document.activeElement).toBe(opener));
 });
 
+test("a press outside closes a form dialog while nothing was typed", async () => {
+  show(<AddWord onAdd={() => {}} />);
+  const opener = screen.getByRole("button", { name: "New word" });
+  await userEvent.click(opener);
+  await pressOutside();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+  await userEvent.click(opener);
+  await userEvent.keyboard("P");
+  await pressOutside();
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("INPUT"));
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await userEvent.click(opener);
+  await pressOutside();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a press outside keeps a choice in a form dialog, but not a search", async () => {
+  const close = vi.fn();
+  const { unmount } = show(<Choose onClose={close} />);
+  await userEvent.type(screen.getByRole("searchbox"), "a");
+  await pressOutside();
+  expect(close).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole("switch", { name: "Sound" }));
+  await pressOutside();
+  expect(close).toHaveBeenCalledOnce();
+  unmount();
+  show(<Choose onClose={close} />);
+  await userEvent.click(screen.getByRole("button", { name: /Model/ }));
+  await userEvent.click(screen.getByRole("option", { name: "Large" }));
+  await pressOutside();
+  expect(close).toHaveBeenCalledOnce();
+});
+
 test("a press outside keeps the input of a form dialog, Escape closes it", async () => {
   show(<AddWord onAdd={() => {}} />);
   await userEvent.click(screen.getByRole("button", { name: "New word" }));
   await userEvent.keyboard("Priya");
-  const back = document.querySelector(".k-dialog-back");
-  if (back) await userEvent.click(back);
+  await pressOutside();
   const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Word" });
   expect(field.value).toBe("Priya");
   await vi.waitFor(() => expect(document.activeElement).toBe(field));

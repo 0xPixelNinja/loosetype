@@ -11,6 +11,8 @@ mod policy;
 mod text;
 
 #[cfg(target_os = "macos")]
+mod ax;
+#[cfg(target_os = "macos")]
 mod clipboard;
 #[cfg(target_os = "macos")]
 mod delivery;

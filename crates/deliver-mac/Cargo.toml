@@ -14,6 +14,8 @@ workspace = true
 loosetype-contracts.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
+objc2-application-services.workspace = true
+objc2-core-foundation.workspace = true
 objc2-foundation.workspace = true
 
 # Not only for macOS: the rules that need no Mac are tested everywhere.

@@ -2462,6 +2462,8 @@ dependencies = [
  "loosetype-testkit",
  "objc2",
  "objc2-app-kit",
+ "objc2-application-services",
+ "objc2-core-foundation",
  "objc2-foundation",
 ]
 

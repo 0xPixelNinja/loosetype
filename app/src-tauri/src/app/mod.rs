@@ -177,6 +177,12 @@ impl App {
         app.listen(news, |app, event| app.session_event(event));
         app.listen(progress, |app, progress| app.downloaded(progress));
         app.listen(to_announce, |app, state| app.announce(&state));
+        let inner = Arc::clone(&app.0);
+        thread::spawn(move || {
+            if let Err(error) = inner.remove_unused_packs() {
+                tracing::warn!(code = %error.code, "unused packs not removed");
+            }
+        });
         let inner = Arc::downgrade(&app.0);
         let clock = Arc::clone(&app.0.services.clock);
         cleaning::start(app.0.services.store.clone(), clock, asked, move || {

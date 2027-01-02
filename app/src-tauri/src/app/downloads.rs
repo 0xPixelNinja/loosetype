@@ -82,6 +82,31 @@ impl Inner {
             .any(|pack| pack.id == *id && pack.supports(language))
     }
 
+    /// Frees the disk from packs for languages the user no longer speaks. The chosen model stays,
+    /// and helpers go with the last pack that needs them.
+    pub fn remove_unused_packs(&self) -> Result<()> {
+        let _one = lock(&self.changing);
+        let settings = self.store.settings()?;
+        let languages = &settings.dictation_languages;
+        if !settings.setup_done || languages.is_empty() {
+            return Ok(());
+        }
+        for InstalledPack { pack, .. } in self.store.installed_packs()? {
+            let is_chosen = matches!(&settings.model, ModelChoice::Pack { id } if *id == pack.id);
+            let is_spoken = languages.iter().any(|language| pack.supports(language));
+            if pack.kind == PackKind::Speech && !is_chosen && !is_spoken {
+                self.services.packs.remove(&pack.id)?;
+                self.emit(AppEvent::Pack {
+                    progress: PackProgress {
+                        id: pack.id,
+                        status: PackStatus::Available,
+                    },
+                });
+            }
+        }
+        Ok(())
+    }
+
     pub fn remove_pack(&self, id: PackId) -> Result<()> {
         // The engine keeps its files open, and ending it would end a dictation too.
         if matches!(

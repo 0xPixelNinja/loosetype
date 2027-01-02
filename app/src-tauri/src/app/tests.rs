@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use loosetype_testkit::{
     FakeAudio, FakeDesktop, FakeHotkeys, FakeOverlay, FakePacks, FakeReporter, FakeSounds,
     FakeStartup, FakeText, FakeTranscriber, LogCapture, MARKER, MemoryStore, WavCodec,
-    assert_unmarked, example_manifest, samples,
+    assert_unmarked, example_manifest, installed, samples,
 };
 
 use super::*;
@@ -66,6 +66,9 @@ fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
     };
     change(&mut settings);
     store.save_settings(&settings).unwrap();
+    for pack in example_manifest().packs {
+        store.save_installed_pack(&installed(pack)).unwrap();
+    }
 
     let (keys, audio, desktop) = (
         FakeHotkeys::default(),
@@ -307,6 +310,22 @@ fn a_download_for_a_missing_language_shows_on_the_bar() {
     rig.app.download_pack(id).unwrap();
     rig.bar(|state| matches!(state, BarState::Downloading { .. }));
     rig.bar(|state| *state == BarState::Idle);
+}
+
+#[test]
+fn a_pack_without_a_language_of_the_user_goes_unless_it_was_chosen() {
+    let id = PackId::from("example-en-uk");
+    let german = |settings: &mut Settings| settings.dictation_languages = vec![tag("de")];
+    let removed = |rig: &Rig| {
+        rig.app.0.remove_unused_packs().unwrap();
+        rig.app.packs().unwrap()[0].status == PackStatus::Available
+    };
+    assert!(!removed(&rig(|_| {})));
+    assert!(removed(&rig(german)));
+    assert!(!removed(&rig(|settings| {
+        german(settings);
+        settings.model = ModelChoice::Pack { id };
+    })));
 }
 
 #[test]

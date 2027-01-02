@@ -78,6 +78,19 @@ test.each([
   expect((await saved())?.shortcut).toEqual(shortcut);
 });
 
+test("the shortcuts pause while a key is recorded", async () => {
+  const { api } = await open();
+  const pause = vi.spyOn(api, "pauseShortcuts");
+  await record();
+  expect(pause.mock.calls).toEqual([[true]]);
+  await userEvent.keyboard("[F8]");
+  expect(pause.mock.calls).toEqual([[true], [false]]);
+  await record();
+  await userEvent.keyboard("{Escape}{Escape}");
+  await closed();
+  expect(pause).toHaveBeenLastCalledWith(false);
+});
+
 test("two modifiers alone are not a shortcut", async () => {
   await open();
   await record();

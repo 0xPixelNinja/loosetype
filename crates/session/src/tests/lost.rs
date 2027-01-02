@@ -1,8 +1,13 @@
 //! Ways in which words could be lost, each found in a review.
 
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
 use loosetype_contracts::*;
 
 use super::rig::*;
+use super::threads::running;
 use crate::message::Command;
 
 /// A is being transcribed; B was recorded after it and then cancelled.
@@ -108,4 +113,22 @@ fn deleting_the_history_drops_what_waits_and_not_what_is_being_said() {
     rig.release();
     assert_eq!(rig.desktop.typed().len(), 1);
     assert_eq!(rig.history().len(), 1);
+}
+
+#[test]
+fn quitting_waits_for_a_paste_under_way() {
+    let app = running();
+    app.listen();
+    let (reached, release) = app.parts.stall.arm("deliver");
+    app.session.stop_dictation().unwrap();
+    reached.recv().unwrap();
+    let store = Arc::clone(&app.parts.store);
+    let paste = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(400));
+        release.send(()).unwrap();
+    });
+    drop(app.session);
+    let items = store.history(&HistoryQuery::default()).unwrap().items;
+    assert_eq!(items[0].state, DictationState::Delivered);
+    paste.join().unwrap();
 }

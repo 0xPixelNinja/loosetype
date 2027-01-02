@@ -40,11 +40,20 @@ impl Gate {
     /// False when the dictation was cancelled or the app is quitting, and then nothing may be
     /// typed or copied.
     pub fn commit(&self) -> bool {
-        !self.shut.load(Ordering::SeqCst) && self.advance(State::Committed)
+        let mut state = self.state();
+        if self.shut.load(Ordering::SeqCst) || *state == State::Cancelled {
+            return false;
+        }
+        *state = State::Committed;
+        true
     }
 
-    pub fn shut(&self) {
+    /// True when the text is already being delivered.
+    pub fn shut(&self) -> bool {
+        // Under the lock, so that a commit is either seen here or refused.
+        let state = self.state();
         self.shut.store(true, Ordering::SeqCst);
+        *state == State::Committed
     }
 
     pub fn is_cancelled(&self) -> bool {

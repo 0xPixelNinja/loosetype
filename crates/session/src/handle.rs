@@ -10,8 +10,9 @@ use crate::message::{Command, Msg};
 use crate::runtime::Threads;
 use crate::{Devices, Services};
 
-/// Dropping the session returns within this, also when the microphone or the disk hangs.
-const QUIT_LIMIT: Duration = Duration::from_secs(3);
+/// Dropping the session returns within this, also when the microphone, the disk or a paste
+/// hangs.
+const QUIT_LIMIT: Duration = Duration::from_secs(4);
 
 /// Well inside `limits::MAX_RELEASE_DELAY_MS`.
 const TICK: Duration = Duration::from_millis(50);

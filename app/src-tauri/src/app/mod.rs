@@ -51,10 +51,10 @@ pub trait Shell: Send + Sync {
     fn restart(&self);
     #[cfg(any(target_os = "macos", test))]
     /// Shows or takes away the guide beside the system's settings.
-    fn show_guide(&self, show: bool);
+    fn show_guide(&self, _show: bool) {}
     #[cfg(any(target_os = "macos", test))]
     /// Brings our window before the other apps, on the screen it was on.
-    fn come_forward(&self);
+    fn come_forward(&self) {}
 }
 
 /// The facts about this computer.

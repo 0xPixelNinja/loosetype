@@ -56,6 +56,11 @@ pub(crate) enum Msg {
         run: u64,
         speech: Speech,
     },
+    /// A cancel was taken back on disk, and the recording can have its turn.
+    Restored {
+        run: u64,
+        speech: Speech,
+    },
     /// A cancelled recording is on disk, deleted, and can be brought back.
     CancelKept {
         id: DictationId,

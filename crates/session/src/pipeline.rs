@@ -129,11 +129,7 @@ impl Pipeline {
                     fresh: true,
                 })
             }
-            Speech::Stored { id, restore } => {
-                if restore {
-                    store.undo_delete(&id)?;
-                    let _ = self.inbox.send(Msg::HistoryChanged);
-                }
+            Speech::Stored { id } => {
                 let state = store.dictation(&id)?.state;
                 *kept = Kept {
                     id: Some(id.clone()),

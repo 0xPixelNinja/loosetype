@@ -260,14 +260,23 @@ impl Core {
             .disk(Box::new(move || save::drop_spool(&services, &id)));
     }
 
+    /// Takes a cancel back on disk at once, before the clean-up erases the recording, and
+    /// queues it. One with no room to wait is then in history, to be retried.
+    pub fn restore(&mut self, id: DictationId) -> Result<()> {
+        let queued = self.queue_saved(id.clone(), None);
+        let run = queued.is_ok().then_some(self.run);
+        // Held back until it is on disk again.
+        let turn = run.and_then(|run| Some((run, self.dictation(run)?.ready.take()?)));
+        let (services, inbox) = (self.services.clone(), self.inbox.clone());
+        self.runtime.disk(Box::new(move || {
+            save::restore(&services, &id, turn, &inbox)
+        }));
+        queued
+    }
+
     /// Queues a saved recording. It goes before the one being recorded, which was not spoken
     /// yet when this was asked for.
-    pub fn queue_saved(
-        &mut self,
-        id: DictationId,
-        language: Option<LanguageTag>,
-        restore: bool,
-    ) -> Result<()> {
+    pub fn queue_saved(&mut self, id: DictationId, language: Option<LanguageTag>) -> Result<()> {
         self.room()?;
         if matches!(&self.held, Some(
             BarState::Copied { id: held, .. } | BarState::Failed { id: Some(held), .. }
@@ -283,7 +292,7 @@ impl Core {
         let mut dictation = Dictation::new(self.run);
         dictation.settings = Some(settings);
         dictation.choices = self.choices;
-        dictation.ready = Some(Speech::Stored { id, restore });
+        dictation.ready = Some(Speech::Stored { id });
         let recording = self.dictations.iter().position(Dictation::is_recording);
         let place = recording.unwrap_or(self.dictations.len());
         self.dictations.insert(place, dictation);

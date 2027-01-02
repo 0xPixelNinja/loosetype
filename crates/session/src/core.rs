@@ -108,6 +108,11 @@ impl Core {
                 samples,
             } => self.looked(run, &target, samples),
             Msg::Saved { run, speech } => self.saved(run, speech),
+            Msg::Restored { run, speech } => {
+                if let Some(dictation) = self.dictation(run) {
+                    dictation.ready = Some(speech);
+                }
+            }
             Msg::CancelKept { id } => self.announce(BarState::Cancelled { id }),
             Msg::Progress { run, step } => self.progress(run, step),
             Msg::Done { run } => self.done(run),

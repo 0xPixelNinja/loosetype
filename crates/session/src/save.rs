@@ -6,7 +6,7 @@ use loosetype_contracts::*;
 
 use crate::Services;
 use crate::gate::Gate;
-use crate::message::Msg;
+use crate::message::{Msg, Step};
 use crate::report::Guard;
 
 /// A recording as the microphone left it.
@@ -27,7 +27,7 @@ pub(crate) enum Speech {
     /// Just recorded and on disk.
     Fresh(Box<Recording>),
     /// From history: a retry, or a cancel taken back.
-    Stored { id: DictationId, restore: bool },
+    Stored { id: DictationId },
 }
 
 impl Recording {
@@ -87,6 +87,28 @@ pub(crate) fn delete(services: &Services, id: DictationId, offer_undo: bool, inb
         Err(error) => tracing::warn!(code = %error.code, "cancelled recording not deleted"),
     }
     let _ = inbox.send(Msg::HistoryChanged);
+}
+
+/// Takes a delete back. `turn` is the place kept for it in the queue.
+pub(crate) fn restore(
+    services: &Services,
+    id: &DictationId,
+    turn: Option<(u64, Speech)>,
+    inbox: &Sender<Msg>,
+) {
+    let restored = services.store.undo_delete(id);
+    let _ = inbox.send(Msg::HistoryChanged);
+    let Some((run, speech)) = turn else { return };
+    let _ = inbox.send(match restored {
+        Ok(()) => Msg::Restored { run, speech },
+        Err(error) => Msg::Progress {
+            run,
+            step: Step::Failed {
+                id: None,
+                code: error.code,
+            },
+        },
+    });
 }
 
 pub(crate) fn drop_spool(services: &Services, id: &DictationId) {

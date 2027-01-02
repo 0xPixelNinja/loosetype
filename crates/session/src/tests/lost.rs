@@ -1,0 +1,47 @@
+//! Ways in which words could be lost, each found in a review.
+
+use loosetype_contracts::*;
+
+use super::rig::*;
+use crate::message::Command;
+
+/// A is being transcribed; B was recorded after it and then cancelled.
+fn a_busy_b_cancelled() -> (Rig, Stalled, DictationId) {
+    let mut rig = Rig::new();
+    rig.press();
+    rig.say(1_000);
+    rig.let_go();
+    let a = rig.stall_job("transcribe");
+    rig.press();
+    rig.say(1_500);
+    rig.release();
+    rig.cancel();
+    let b = rig.cancelled();
+    (rig, a, b)
+}
+
+#[test]
+fn an_undo_behind_a_slow_one_is_not_lost_to_the_clean_up() {
+    let (mut rig, a, b) = a_busy_b_cancelled();
+    let deleted_at = rig.clock.now_ms();
+    rig.command(Command::UndoCancel(b.clone())).unwrap();
+    let late = deleted_at + i64::from(limits::UNDO_DELETE_MS) + 200;
+    rig.store.purge(late).unwrap();
+    a.finish(&mut rig);
+    assert_eq!(
+        rig.store.dictation(&b).unwrap().state,
+        DictationState::Delivered
+    );
+}
+
+#[test]
+fn an_undo_is_kept_when_the_app_quits_before_its_turn() {
+    let (mut rig, a, b) = a_busy_b_cancelled();
+    let deleted_at = rig.clock.now_ms();
+    rig.command(Command::UndoCancel(b.clone())).unwrap();
+    a.release_and_join();
+    let next = rig.crash();
+    let late = deleted_at + i64::from(limits::UNDO_DELETE_MS) + 200;
+    next.purge(late).unwrap();
+    assert!(next.dictation(&b).is_ok());
+}

@@ -18,6 +18,7 @@
   "toggle": "Einmal an, einmal aus",
   "taken": "Ein anderes Programm nutzt diese Taste.",
   "unsupported": "Diese Taste geht nicht.",
+  "shortcut_fails": "Das Tastenkürzel geht nicht.",
   "microphone": "Mikrofon",
   "mic_missing": "Nicht angeschlossenes Mikrofon",
   "mic_unplugged": "Nicht angeschlossen. Wählen Sie ein anderes.",

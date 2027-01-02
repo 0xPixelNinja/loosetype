@@ -16,7 +16,7 @@ import type { GroupProps } from "./save";
 
 const same = (a: Shortcut, b: Shortcut) => JSON.stringify(a) === JSON.stringify(b);
 
-const REASONS: Partial<Record<ErrorCode, "taken" | "unsupported">> = {
+export const REASONS: Partial<Record<ErrorCode, "taken" | "unsupported">> = {
   shortcut_taken: "taken",
   shortcut_unsupported: "unsupported",
 };

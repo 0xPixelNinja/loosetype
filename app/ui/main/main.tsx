@@ -39,8 +39,13 @@ export function Main() {
   useAppEvent((event) => {
     if (event.kind === "open") choose(event.screen);
   });
-  const status = useReadiness(settings, () => choose("packs"));
-  const { help, about } = useHelp((name) => go({ screen: "settings", row: name }));
+  const openSetting = (name: string) => go({ screen: "settings", row: name });
+  const status = useReadiness(
+    settings,
+    () => choose("packs"),
+    () => openSetting("shortcut"),
+  );
+  const { help, about } = useHelp(openSetting);
   /* The same object on every draw. A new one would take the focus again. */
   const wanted = useMemo(
     () => row && { name: row, onLeave: () => go(({ screen }) => ({ screen })) },

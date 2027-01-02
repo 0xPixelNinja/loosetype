@@ -5,7 +5,7 @@ import { I18nextProvider } from "react-i18next";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ApiProvider } from "../api";
 import { createFake } from "../api/fake";
-import type { Settings } from "../generated/bindings";
+import type { ErrorCode, Settings } from "../generated/bindings";
 import { createI18n, LONG, languages } from "../i18n";
 import { Button, SettingRow } from "../kit";
 import { Main } from "./main";
@@ -27,8 +27,14 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-function open(language: string, setup_done = true, settings: Partial<Settings> = {}) {
+function open(
+  language: string,
+  setup_done = true,
+  settings: Partial<Settings> = {},
+  problem: ErrorCode | null = null,
+) {
   const api = createFake({ pace: 0, settings: { setup_done, ...settings } });
+  api.shortcutProblem = () => Promise.resolve({ status: "ok", data: problem });
   const view = render(
     <ApiProvider value={api}>
       <I18nextProvider i18n={createI18n(language)}>
@@ -74,6 +80,21 @@ test("the menu names the key, as it is pressed", async () => {
       "Press Right Ctrl. Press again to type",
     ),
   );
+});
+
+test.each([
+  ["shortcut_taken", "Another program uses F9"],
+  ["internal", "F9 does not work"],
+] as const)("says that the key does not work on %s, until it does", async (code, text) => {
+  const { api } = open("en", true, { shortcut: { modifiers: [], key: "F9" } }, code);
+  await screen.findByText("Not ready");
+  expect(screen.getByRole("banner").textContent).toContain(text);
+  await userEvent.click(screen.getByRole("button", { name: "Change shortcut" }));
+  const row = () => document.activeElement?.closest(".k-setting")?.textContent;
+  await waitFor(() => expect(row()).toContain("shortcut"));
+  api.shortcutProblem = () => Promise.resolve({ status: "ok", data: null });
+  await api.changeSetting({ name: "shortcut", value: { modifiers: [], key: "F8" } });
+  await screen.findByText("Ready");
 });
 
 test("without a language the menu says so and leads to it", async () => {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
@@ -139,4 +139,24 @@ test("a recorded key is not lost to a press outside", async () => {
   await userEvent.keyboard("[F8]");
   await pressOutside();
   screen.getByRole("dialog");
+});
+
+test.each([
+  ["shortcut_taken", "Another program uses this key."],
+  ["shortcut_unsupported", "This key is not supported."],
+  ["internal", "The shortcut does not work."],
+] as const)("the row says that the key does not work on %s, until it does", async (code, text) => {
+  const api = createFake({ pace: 0 });
+  api.shortcutProblem = () => Promise.resolve({ status: "ok", data: code });
+  render(
+    <ApiProvider value={api}>
+      <I18nextProvider i18n={createI18n("en")}>
+        <Settings />
+      </I18nextProvider>
+    </ApiProvider>,
+  );
+  await screen.findByText(text);
+  api.shortcutProblem = () => Promise.resolve({ status: "ok", data: null });
+  await act(() => api.changeSetting({ name: "sounds", value: false }));
+  await waitFor(() => expect(screen.queryByText(text)).toBeNull());
 });

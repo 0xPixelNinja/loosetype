@@ -2,7 +2,7 @@
 
 use loosetype_contracts::*;
 
-use crate::capture::Holder;
+use crate::capture::{Holder, QUIET_MS};
 use crate::core::Core;
 use crate::message::Command;
 
@@ -19,12 +19,8 @@ impl Core {
             } => self.cancel(),
             HotkeyEvent::Released {
                 id: BindingId::Dictate,
-                ..
-            } => {
-                if self.holder() == Some(Holder::Key) {
-                    self.stop(StopReason::KeyUp);
-                }
-            }
+                at_ms,
+            } => self.released(at_ms, StopReason::KeyUp),
             HotkeyEvent::Released {
                 id: BindingId::Cancel,
                 ..
@@ -65,10 +61,20 @@ impl Core {
     }
 
     fn pressed(&mut self, at_ms: u64) {
+        let holder = self.holder();
+        if matches!(holder, Some(Holder::Tapped | Holder::Key { second: false }))
+            && self.is_tap(at_ms)
+        {
+            return self.pressed_twice(at_ms);
+        }
+        // It came too late for a double tap, and before a tick could notice.
+        if holder == Some(Holder::Tapped) {
+            self.stop(StopReason::KeyUp);
+        }
         if self.recording().is_none() {
             if self.room().is_ok() {
                 let holder = match self.settings.press_mode {
-                    PressMode::Hold => Holder::Key,
+                    PressMode::Hold => Holder::Key { second: false },
                     PressMode::Toggle => Holder::Nobody,
                 };
                 self.begin(holder, Some(at_ms));
@@ -78,9 +84,47 @@ impl Core {
         match self.holder() {
             Some(Holder::Nobody) => self.stop(StopReason::PressedAgain),
             // Repeats are never reported, so the release between the two presses was missed.
-            Some(Holder::Key) => self.stop(StopReason::KeyFoundUp),
-            Some(Holder::Bar) | None => {}
+            Some(Holder::Key { .. }) => self.stop(StopReason::KeyFoundUp),
+            Some(Holder::Tapped | Holder::Bar) | None => {}
         }
+    }
+
+    /// The same recording goes on, so nothing said between the taps is lost.
+    fn pressed_twice(&mut self, at_ms: u64) {
+        let Some(run) = self.recording_run() else {
+            return;
+        };
+        if let Some(capture) = self.capture(run) {
+            capture.holder = Holder::Key { second: true };
+            capture.pressed_at = Some(at_ms);
+            if capture.quiet_until.is_some() {
+                capture.quiet_until = Some(at_ms + QUIET_MS);
+            }
+        }
+    }
+
+    /// The key went up, or was found up.
+    pub fn released(&mut self, at_ms: u64, reason: StopReason) {
+        let Some(Holder::Key { second }) = self.holder() else {
+            return;
+        };
+        if !self.is_tap(at_ms) {
+            self.stop(reason);
+        } else if second {
+            self.keep_listening();
+        } else if let Some(run) = self.recording_run()
+            && let Some(capture) = self.capture(run)
+        {
+            capture.holder = Holder::Tapped;
+        }
+    }
+
+    /// Whether `now` is soon enough after the press for a double tap.
+    pub fn is_tap(&self, now: u64) -> bool {
+        let capture = self.recording().and_then(|d| d.capture.as_ref());
+        capture
+            .and_then(|c| c.pressed_at)
+            .is_some_and(|at| now.saturating_sub(at) <= u64::from(limits::DOUBLE_TAP_MS))
     }
 
     fn holder(&self) -> Option<Holder> {

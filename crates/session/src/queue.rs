@@ -149,12 +149,12 @@ impl Core {
         self.recover_next();
     }
 
-    /// Only the oldest is delivered, and not into the keys the user holds to record the next.
+    /// Only the oldest is delivered, and not into keys the user holds or is tapping.
     fn deliver_next(&mut self) {
         let key_held = self
             .recording()
             .and_then(|d| d.capture.as_ref())
-            .is_some_and(|c| c.holder == Holder::Key);
+            .is_some_and(|c| matches!(c.holder, Holder::Key { .. } | Holder::Tapped));
         let Some(dictation) = self.dictations.first_mut() else {
             return;
         };

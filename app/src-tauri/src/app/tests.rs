@@ -220,7 +220,7 @@ impl Rig {
     /// The id of a whole dictation.
     fn dictate(&self) -> DictationId {
         self.talk();
-        self.keys.release(BindingId::Dictate, 0);
+        self.keys.release(BindingId::Dictate, 1_000);
         match self.bar(|state| matches!(state, BarState::Typed { .. })) {
             BarState::Typed { id, .. } => id,
             _ => unreachable!(),
@@ -525,7 +525,7 @@ fn a_pack_without_a_language_of_the_user_goes_unless_it_was_chosen() {
 fn quitting_keeps_what_was_said_and_refuses_more() {
     let rig = rig(|_| {});
     rig.talk();
-    rig.keys.release(BindingId::Dictate, 0);
+    rig.keys.release(BindingId::Dictate, 1_000);
     rig.bar(|state| matches!(state, BarState::Working | BarState::Typed { .. }));
     rig.app.shut_down(Ending::Quit);
     assert!(!rig.audio.is_open());

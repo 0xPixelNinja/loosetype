@@ -142,11 +142,11 @@ fn a_new_recording_does_not_lose_the_tail_of_the_one_before() {
     // The release is handled, its last audio event is not.
     rig.core.handle(Msg::Key(HotkeyEvent::Released {
         id: BindingId::Dictate,
-        at_ms: 0,
+        at_ms: NO_TAP_MS,
     }));
     rig.core.handle(Msg::Key(HotkeyEvent::Pressed {
         id: BindingId::Dictate,
-        at_ms: 0,
+        at_ms: NO_TAP_MS,
     }));
     rig.clock.advance(FINISHING_DEADLINE_MS);
     rig.core.tick();

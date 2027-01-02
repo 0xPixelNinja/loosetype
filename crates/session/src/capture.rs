@@ -27,8 +27,10 @@ const MAX_SAMPLES: usize = ((limits::MAX_DICTATION_MS + limits::TAIL_MS) / 1_000
 /// What ends the recording.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Holder {
-    /// The release of the key.
-    Key,
+    /// The release of the key. A short first press becomes `Tapped`, a short second one `Nobody`.
+    Key { second: bool },
+    /// The second press of a double tap has to come soon, or this was a single one.
+    Tapped,
     /// The release of the pointer.
     Bar,
     /// Another press or the stop button.
@@ -38,7 +40,7 @@ pub(crate) enum Holder {
 /// A recording under way.
 pub(crate) struct Capture {
     pub holder: Holder,
-    /// When the key went down, for a dictation the key began.
+    /// When the key last went down, for a dictation the key began.
     pub pressed_at: Option<u64>,
     /// No sound until this has passed, see `cue_started`.
     pub quiet_until: Option<u64>,
@@ -423,8 +425,10 @@ impl Core {
         let (holder, elapsed) = (capture.holder, now.saturating_sub(capture.since));
         if phase == Phase::Arming && elapsed >= ARMING_DEADLINE_MS {
             self.fail(run, ErrorCode::MicrophoneBusy, None);
-        } else if holder == Holder::Key && self.key_is_up() {
-            self.stop(StopReason::KeyFoundUp);
+        } else if matches!(holder, Holder::Key { .. }) && self.key_is_up() {
+            self.released(now, StopReason::KeyFoundUp);
+        } else if holder == Holder::Tapped && !self.is_tap(now) {
+            self.stop(StopReason::KeyUp);
         } else if phase == Phase::Listening {
             if elapsed >= u64::from(limits::MAX_DICTATION_MS) {
                 self.stop(StopReason::TimeLimit);

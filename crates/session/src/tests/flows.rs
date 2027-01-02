@@ -99,6 +99,7 @@ fn a_press_while_the_key_seems_held_ends_the_recording() {
     let mut rig = Rig::new();
     rig.press();
     rig.say(500);
+    rig.clock.advance(NO_TAP_MS);
     rig.press();
     assert_eq!(rig.desktop.typed().len(), 1);
     assert!(!rig.audio.is_open());
@@ -377,8 +378,7 @@ fn a_part_that_panics_does_not_leave_the_session_working() {
     rig.notes.lock().unwrap().transcribe_panics = true;
     rig.press();
     rig.say(500);
-    rig.keys.release(BindingId::Dictate, 0);
-    rig.deliver_messages();
+    rig.let_go();
     // The save, and then the recognition that breaks.
     rig.run_job();
     let job = rig.jobs.next_job().unwrap();

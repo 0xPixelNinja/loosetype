@@ -12,6 +12,8 @@ use crate::{Devices, Services};
 
 /// The longest a loop of the real session waits between ticks.
 pub const TICK_MS: u64 = 50;
+/// A key held this long was not tapped.
+pub const NO_TAP_MS: u64 = limits::DOUBLE_TAP_MS as u64 + 1;
 
 /// Microphone calls run at once, which keeps their order. Other jobs wait for the test.
 #[derive(Clone, Default)]
@@ -457,8 +459,9 @@ impl Rig {
         }
     }
 
-    /// The key goes up and the recording is on its way to disk.
+    /// The key goes up, held too long for a tap, and the recording is on its way to disk.
     pub fn let_go(&mut self) {
+        self.clock.advance(NO_TAP_MS);
         self.keys.release(BindingId::Dictate, self.clock.mono_ms());
         self.deliver_messages();
     }
@@ -468,7 +471,13 @@ impl Rig {
         self.settle();
     }
 
+    /// Held too long for a tap.
     pub fn release(&mut self) {
+        self.clock.advance(NO_TAP_MS);
+        self.release_now();
+    }
+
+    pub fn release_now(&mut self) {
         self.keys.release(BindingId::Dictate, self.clock.mono_ms());
         self.settle();
     }

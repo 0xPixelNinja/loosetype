@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use loosetype_contracts::*;
 
+use crate::capture::Holder;
 use crate::core::Core;
 
 impl Core {
@@ -16,7 +17,11 @@ impl Core {
         let Some(capture) = self.capture(run) else {
             return;
         };
-        if capture.sounded || capture.quiet_until.is_some_and(|until| now <= until) {
+        // After one tap the recording may be over at once.
+        if capture.holder == Holder::Tapped
+            || capture.sounded
+            || capture.quiet_until.is_some_and(|until| now <= until)
+        {
             return;
         }
         capture.sounded = true;

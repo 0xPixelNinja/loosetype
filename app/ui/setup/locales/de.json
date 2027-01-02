@@ -22,6 +22,7 @@
   "added": "{{name}} hinzugefügt",
   "download": "{{size}} laden",
   "choose_language": "Sprache wählen",
+  "fewer_mistakes": "Weniger Fehler auf {{languages}}, {{size}} mehr",
   "download_progress": "Download",
   "downloading": "{{percent}}. Sie können weitermachen.",
   "downloaded": "Geladen",

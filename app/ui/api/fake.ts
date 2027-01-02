@@ -136,8 +136,13 @@ function dictation(index: number, age: number, app: string, text?: [string, stri
   };
 }
 
-function pack(id: string, languages: string[]): Pack {
-  const size = { bytes: 32_000_000, sha256: "0".repeat(64) };
+/** The size of a pack here, and of the larger and more accurate one. */
+const PACK_BYTES = 32_000_000;
+const LARGE_BYTES = 672_000_000;
+const LARGE = "example-large";
+
+function pack(id: string, languages: string[], bytes = PACK_BYTES): Pack {
+  const size = { bytes, sha256: "0".repeat(64) };
   return {
     id,
     version: "1",
@@ -225,7 +230,10 @@ export function createFake(options: FakeOptions = {}): Api {
     pack("example-ar", ["ar"]),
     pack("example-ja", ["ja"]),
     pack("example-hi", ["hi"]),
+    /* Only a new user is offered it, so that the other screens stay as small as they were. */
+    ...(scene === "first_run" ? [pack(LARGE, ["en", "es", "fr", "de", "pt"], LARGE_BYTES)] : []),
   ];
+  const sizeOf = (id: string) => (id === LARGE ? LARGE_BYTES : PACK_BYTES);
   const status = new Map<string, PackStatus>(
     scene === "language_missing" || nothing
       ? []
@@ -283,14 +291,18 @@ export function createFake(options: FakeOptions = {}): Api {
   const repeated = (draft: DictionaryDraft, except?: number) =>
     !draft.term.trim() ||
     words.some((w) => w.id !== except && w.term.toLowerCase() === draft.term.trim().toLowerCase());
-  const recommend = (languages: string[]) => [
-    ...new Set(
-      languages.flatMap(
-        (language) =>
-          packs.find((p) => p.languages.includes(language.split("-")[0] ?? language))?.id ?? [],
-      ),
-    ),
-  ];
+  /* As the app does: the usual pack of each language first, then the larger ones. */
+  const recommend = (languages: string[]) => {
+    const able = (language: string) =>
+      packs.filter((p) => p.languages.includes(language.split("-")[0] ?? language));
+    const usual = languages.flatMap((language) => able(language)[0]?.id ?? []);
+    const larger = languages.flatMap((language) =>
+      able(language)
+        .slice(1)
+        .map(({ id }) => id),
+    );
+    return [...new Set([...usual, ...larger])];
+  };
 
   const setUpdate = (state: UpdateState) => {
     update = state;
@@ -534,7 +546,7 @@ export function createFake(options: FakeOptions = {}): Api {
         packs.map((p) => ({
           pack: p,
           status: status.get(p.id) ?? { kind: "available" as const },
-          download_bytes: 32_000_000,
+          download_bytes: sizeOf(p.id),
           recommended: recommended.includes(p.id),
         })),
       );
@@ -542,7 +554,7 @@ export function createFake(options: FakeOptions = {}): Api {
     recommendPacks: (languages) => ok(recommend(languages)),
     downloadPack(id) {
       if (!findPack(id)) return fail("not_found");
-      const total_bytes = 32_000_000;
+      const total_bytes = sizeOf(id);
       const step = (percent: number) => {
         if (percent > 0 && status.get(id)?.kind !== "downloading") return;
         if (scene === "offline" && percent >= 48) {

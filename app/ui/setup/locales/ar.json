@@ -22,6 +22,7 @@
   "added": "أُضيفت {{name}}",
   "download": "تنزيل {{size}}",
   "choose_language": "اختر لغة",
+  "fewer_mistakes": "أخطاء أقل في {{languages}}، مقابل {{size}} إضافية",
   "download_progress": "التنزيل",
   "downloading": "{{percent}}. يمكنك المتابعة.",
   "downloaded": "اكتمل التنزيل",

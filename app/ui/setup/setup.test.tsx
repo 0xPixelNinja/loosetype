@@ -172,6 +172,47 @@ test("asks for a language before it downloads, and saves the choice", async () =
   expect((await settingsOf(api)).dictation_languages).toEqual(["de", "fr"]);
 });
 
+const larger = (name: RegExp) => screen.findByRole("checkbox", { name });
+const LARGER = /^Fewer mistakes in English, 672 MB more$/;
+
+test("downloads only the small pack unless more is asked for", async () => {
+  const { api } = app();
+  const download = vi.spyOn(api, "downloadPack");
+  show(api);
+  expect(((await larger(LARGER)) as HTMLInputElement).checked).toBe(false);
+  await press("Download 32 MB");
+  await screen.findByText("Downloaded");
+  expect(download.mock.calls).toEqual([["example-en-uk"]]);
+  /* It is still offered, and fetched by itself. */
+  await userEvent.click(await larger(LARGER));
+  await press("Download 672 MB");
+  await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
+  expect(download.mock.calls).toEqual([["example-en-uk"], ["example-large"]]);
+});
+
+test("fetches the small pack before the larger one", async () => {
+  const { api } = app({ pace: 1000 });
+  const download = vi.spyOn(api, "downloadPack");
+  show(api);
+  await userEvent.click(await larger(LARGER));
+  await press("Download 704 MB");
+  await waitFor(() => expect(download.mock.calls).toEqual([["example-en-uk"], ["example-large"]]));
+  const box = (await larger(LARGER)) as HTMLInputElement;
+  await waitFor(() => expect(box.disabled).toBe(true));
+  expect(box.checked).toBe(true);
+});
+
+test("names the chosen languages that the larger pack is for", async () => {
+  const { api } = app();
+  show(api);
+  await choose(/Français/);
+  await choose(/العربية/);
+  await larger(/^Fewer mistakes in English and French, 672 MB more$/);
+  await press("Remove English");
+  await press("Remove Français");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
 test("finds a language by either name or its tag, with the keyboard alone", async () => {
   const { api } = app();
   show(api);

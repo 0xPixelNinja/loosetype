@@ -132,3 +132,33 @@ fn quitting_waits_for_a_paste_under_way() {
     assert_eq!(items[0].state, DictationState::Delivered);
     paste.join().unwrap();
 }
+
+/// Long enough to be offered back, with its start on disk already.
+fn speak_into_the_spool(rig: &mut Rig) {
+    // A failed save leaves the spool to the next start, unless the session erases it.
+    rig.spool_may_stay = true;
+    rig.press();
+    rig.say(1_500);
+    rig.advance(300);
+    rig.say(1_500);
+    rig.advance(1_500);
+    rig.notes.lock().unwrap().encode_fails = Some(ErrorCode::DiskFull);
+}
+
+#[test]
+fn a_cancelled_one_that_could_not_be_saved_stays_gone() {
+    let mut rig = Rig::new();
+    speak_into_the_spool(&mut rig);
+    rig.cancel();
+    assert!(rig.crash().unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn one_cancelled_after_its_save_failed_stays_gone() {
+    let mut rig = Rig::new();
+    speak_into_the_spool(&mut rig);
+    rig.let_go();
+    rig.stall_job("transcribe").release_and_join();
+    rig.cancel();
+    assert!(rig.crash().unfinished().unwrap().is_empty());
+}

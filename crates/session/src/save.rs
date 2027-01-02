@@ -74,6 +74,8 @@ pub(crate) fn save(
         });
     } else if recording.stored {
         delete(services, id, long, inbox);
+    } else {
+        drop_spool(services, &id);
     }
 }
 
@@ -84,7 +86,11 @@ pub(crate) fn delete(services: &Services, id: DictationId, offer_undo: bool, inb
             let _ = inbox.send(Msg::CancelKept { id });
         }
         Ok(()) => {}
-        Err(error) => tracing::warn!(code = %error.code, "cancelled recording not deleted"),
+        Err(error) => {
+            tracing::warn!(code = %error.code, "cancelled recording not deleted");
+            // After a failed save there is no row, and the spool would bring it back.
+            drop_spool(services, &id);
+        }
     }
     let _ = inbox.send(Msg::HistoryChanged);
 }

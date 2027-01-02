@@ -1,2 +1,5 @@
 line nueva línea
 paragraph nuevo párrafo
+enter presiona enter
+enter pulsa enter
+enter pulsa intro

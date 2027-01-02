@@ -1,3 +1,5 @@
 line новая строка
 line с новой строки
 paragraph новый абзац
+enter нажми enter
+enter нажми энтер

@@ -76,6 +76,18 @@ impl TextProcessor for Processor {
         }
         Private::new(spaced(text, before, after))
     }
+
+    fn before_enter(
+        &self,
+        raw: &Private<String>,
+        options: &CleanOptions,
+    ) -> Option<Private<String>> {
+        let raw = raw.expose();
+        let dictionary = Dictionary::new(&options.dictionary, &options.language);
+        let protected = dictionary.term_spans(raw);
+        let language = options.language.primary();
+        breaks::before_enter(raw, language, &protected).map(Private::from)
+    }
 }
 
 /// The pieces with their breaks, each new line starting with a capital.

@@ -7,6 +7,7 @@ use objc2_application_services::AXIsProcessTrusted;
 
 use crate::ax::App;
 use crate::policy::{self, Focus, Front};
+use crate::windows;
 
 // SAFETY: the declaration matches HIToolbox (CarbonEventsCore.h); the function takes nothing and
 // only reads a flag.
@@ -41,6 +42,7 @@ impl TargetProbe for MacProbe {
                 pid: app.processIdentifier(),
                 bundle_id: app.bundleIdentifier().map(|id| id.to_string()),
                 name: app.localizedName().map(|name| name.to_string()),
+                windows: windows::in_front(app.processIdentifier()),
             });
             let focus = front
                 .as_ref()
@@ -55,7 +57,8 @@ impl TargetProbe for MacProbe {
             let app = NSWorkspace::sharedWorkspace().frontmostApplication();
             let now = app.and_then(|app| {
                 let pid = app.processIdentifier();
-                policy::window(pid, asked(pid).and_then(|app| app.window()))
+                let named = asked(pid).and_then(|app| app.window());
+                policy::window(pid, named, windows::in_front(pid))
             });
             policy::same(now, target)
         })

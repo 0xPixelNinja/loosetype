@@ -1,7 +1,7 @@
 //! Clipboard, paste and target window on macOS. With full access the text is pasted; without it
 //! the text is copied and the user presses Cmd+V.
 //!
-//! Of another app only the identity of the focused window and the role of the focused element are
+//! Of another app only the identity of its front windows and the role of the focused element are
 //! asked for, never its text.
 //!
 //! The rules that need no Mac are also built for tests on other systems.
@@ -31,6 +31,8 @@ mod keys;
 mod main_thread;
 #[cfg(target_os = "macos")]
 mod probe;
+#[cfg(target_os = "macos")]
+mod windows;
 
 #[cfg(target_os = "macos")]
 pub use delivery::MacDelivery;

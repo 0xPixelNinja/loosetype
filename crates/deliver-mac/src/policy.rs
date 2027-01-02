@@ -9,6 +9,8 @@ pub(crate) struct Front {
     pub pid: i32,
     pub bundle_id: Option<String>,
     pub name: Option<String>,
+    /// From [`in_front`].
+    pub windows: Option<u32>,
 }
 
 /// What full access shows of the app in front. Everything is `None` without it.
@@ -47,34 +49,74 @@ pub(crate) fn target(front: Option<Front>, focus: Focus, secure_input: bool) -> 
             .map_or(AppKind::Normal, apps::kind);
         target.app_id = front.bundle_id.map(Private::new);
         target.app_name = front.name.map(Private::new);
-        target.window = window(front.pid, focus.window);
+        target.window = window(front.pid, focus.window, front.windows);
     }
     target
 }
 
-/// The process in the upper half, and the window's hash in the lower one. Zero there means that
-/// the window is not known, and then the process stands for it.
-pub(crate) fn window(pid: i32, hash: Option<u64>) -> Option<u64> {
-    let pid = u64::try_from(pid).ok().filter(|&pid| pid > 0)?;
-    // A known window must not look like an unknown one.
-    let low = hash.map_or(0, |hash| (hash & u64::from(u32::MAX)).max(1));
-    Some(pid << 32 | low)
+/// Windows above this level are menus, tooltips and the like (`kCGDockWindowLevel`).
+const LEVELS_WITH_FIELDS: std::ops::Range<i64> = 0..20;
+
+/// One number for the front windows of an app, from the level and number of each of its windows,
+/// front to back. A dialog or a floating panel may have the focus instead of the window behind it,
+/// so the first window of every level counts. Full-screen games may have only a window far above.
+pub(crate) fn in_front(windows: impl Iterator<Item = (i64, u32)>) -> Option<u32> {
+    let windows: Vec<_> = windows.collect();
+    let mut levels = Vec::new();
+    let mut folded = None;
+    for &(level, number) in &windows {
+        if LEVELS_WITH_FIELDS.contains(&level) && !levels.contains(&level) {
+            levels.push(level);
+            let before: u32 = folded.unwrap_or(0);
+            folded = Some(before.wrapping_mul(0x9E37_79B1) ^ number);
+        }
+    }
+    folded.or(windows.first().map(|&(_, number)| number))
 }
 
-/// `now` comes from [`window`]. When only one of the two windows of an app is known, they cannot
-/// be told apart, and the answer is not `Same`.
+const HASH_BITS: u32 = 22;
+const FRONT_BITS: u32 = 24;
+
+/// The process, a hash of what the app calls its focused window, and the number from [`in_front`],
+/// from the upper to the lower bits. Zero in either of the last two means that it is not known.
+pub(crate) fn window(pid: i32, hash: Option<u64>, front: Option<u32>) -> Option<u64> {
+    let pid = u64::try_from(pid).ok().filter(|&pid| pid > 0)?;
+    // What is known must not look unknown. The multiplication brings every bit of the hash into
+    // those that are kept.
+    let hash = hash.map_or(0, |hash| {
+        (hash.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (u64::BITS - HASH_BITS)).max(1)
+    });
+    let front = front.map_or(0, |front| {
+        (u64::from(front) & ((1 << FRONT_BITS) - 1)).max(1)
+    });
+    // No process number on a Mac is above 99999.
+    Some(pid << (HASH_BITS + FRONT_BITS) | hash << FRONT_BITS | front)
+}
+
+/// The process, the hash and the front number.
+fn parts(window: u64) -> (u64, Option<u64>, Option<u64>) {
+    let known = |bits: u64| (bits != 0).then_some(bits);
+    (
+        window >> (HASH_BITS + FRONT_BITS),
+        known(window >> FRONT_BITS & ((1 << HASH_BITS) - 1)),
+        known(window & ((1 << FRONT_BITS) - 1)),
+    )
+}
+
+/// `now` comes from [`window`]. The app's own word decides. An app that was too busy to answer both
+/// times is judged by its windows in front, and without those nothing is certain.
 pub(crate) fn same(now: Option<u64>, to: &Target) -> SameTarget {
-    match (now, to.window) {
-        (Some(now), Some(then)) if now == then => SameTarget::Same,
-        (Some(now), Some(then)) if now >> 32 == then >> 32 => {
-            if now as u32 == 0 || then as u32 == 0 {
-                SameTarget::Unknown
-            } else {
-                SameTarget::Changed
-            }
-        }
-        (Some(_), Some(_)) => SameTarget::Changed,
-        _ => SameTarget::Unknown,
+    let (Some(now), Some(then)) = (now, to.window) else {
+        return SameTarget::Unknown;
+    };
+    let ((pid, hash, front), (old_pid, old_hash, old_front)) = (parts(now), parts(then));
+    if pid != old_pid {
+        return SameTarget::Changed;
+    }
+    match (hash.zip(old_hash), front.zip(old_front)) {
+        (Some((now, then)), _) | (None, Some((now, then))) if now == then => SameTarget::Same,
+        (None, None) => SameTarget::Unknown,
+        _ => SameTarget::Changed,
     }
 }
 
@@ -107,6 +149,7 @@ mod tests {
             pid,
             bundle_id: Some(bundle_id.to_owned()),
             name: Some("Name".to_owned()),
+            windows: None,
         })
     }
 
@@ -129,33 +172,89 @@ mod tests {
         }
     }
 
-    fn at(pid: i32, hash: Option<u64>) -> Target {
+    fn at(pid: i32, hash: Option<u64>, windows: Option<u32>) -> Target {
+        let app = front(pid, "com.apple.Notes").map(|app| Front { windows, ..app });
         let shown = Focus {
             window: hash,
             ..Focus::default()
         };
-        target(front(pid, "com.apple.Notes"), shown, false)
+        target(app, shown, false)
     }
 
     #[test]
     fn another_app_or_another_window_is_a_change() {
-        let start = at(7, Some(100));
-        assert_eq!(same(window(7, Some(100)), &start), SameTarget::Same);
-        assert_eq!(same(window(7, Some(101)), &start), SameTarget::Changed);
-        assert_eq!(same(window(8, Some(100)), &start), SameTarget::Changed);
+        let start = at(7, Some(100), Some(1));
+        assert_eq!(
+            same(window(7, Some(100), Some(1)), &start),
+            SameTarget::Same
+        );
+        assert_eq!(
+            same(window(7, Some(101), Some(1)), &start),
+            SameTarget::Changed
+        );
+        assert_eq!(
+            same(window(8, Some(100), Some(1)), &start),
+            SameTarget::Changed
+        );
         assert_eq!(same(None, &start), SameTarget::Unknown);
-        assert_eq!(same(window(-1, None), &start), SameTarget::Unknown);
+        assert_eq!(same(window(-1, None, Some(1)), &start), SameTarget::Unknown);
         let nowhere = target(None, Focus::default(), false);
-        assert_eq!(same(window(7, None), &nowhere), SameTarget::Unknown);
+        assert_eq!(
+            same(window(7, None, Some(1)), &nowhere),
+            SameTarget::Unknown
+        );
+        // The app says it is the same window; only something opened in front of it.
+        assert_eq!(
+            same(window(7, Some(100), Some(2)), &start),
+            SameTarget::Same
+        );
     }
 
     #[test]
-    fn a_window_seen_only_once_is_not_taken_for_the_same() {
-        assert_eq!(same(window(7, None), &at(7, None)), SameTarget::Same);
-        assert_eq!(same(window(7, None), &at(7, Some(1))), SameTarget::Unknown);
-        assert_eq!(same(window(7, Some(1)), &at(7, None)), SameTarget::Unknown);
-        // A hash whose lower half is zero still counts as a window.
-        assert_ne!(window(7, Some(1 << 32)), window(7, None));
+    fn an_app_that_does_not_name_its_window_is_judged_by_the_one_in_front() {
+        for (then, now) in [(None, None), (Some(1), None), (None, Some(1))] {
+            let start = at(7, then, Some(40));
+            assert_eq!(same(window(7, now, Some(40)), &start), SameTarget::Same);
+            assert_eq!(same(window(7, now, Some(41)), &start), SameTarget::Changed);
+            assert_eq!(same(window(7, now, None), &start), SameTarget::Unknown);
+            let unseen = at(7, then, None);
+            assert_eq!(same(window(7, now, None), &unseen), SameTarget::Unknown);
+        }
+    }
+
+    #[test]
+    fn the_largest_process_number_and_odd_hashes_keep_their_place() {
+        let start = at(99_999, None, Some(u32::MAX));
+        let same_now = same(window(99_999, None, Some(u32::MAX)), &start);
+        assert_eq!(same_now, SameTarget::Same);
+        assert_eq!(
+            same(window(99_998, None, Some(u32::MAX)), &start),
+            SameTarget::Changed
+        );
+        // Known, even when the bits that are kept are all zero.
+        assert_ne!(window(7, Some(0), None), window(7, None, None));
+        assert_ne!(window(7, None, Some(1 << 24)), window(7, None, None));
+        // Hashes of neighbouring objects differ in few bits, wherever those are.
+        assert_ne!(
+            window(7, Some(1 << 40), None),
+            window(7, Some(1 << 41), None)
+        );
+    }
+
+    #[test]
+    fn the_front_window_of_each_level_counts_and_menus_do_not() {
+        let number = |windows: &[(i64, u32)]| in_front(windows.iter().copied());
+        let plain = number(&[(0, 5), (0, 4)]);
+        assert!(plain.is_some());
+        assert_eq!(number(&[(101, 9), (0, 5), (0, 4)]), plain);
+        assert_eq!(number(&[(0, 5), (0, 3)]), plain);
+        assert_ne!(number(&[(0, 4), (0, 5)]), plain);
+        let panel = number(&[(3, 8), (0, 5)]);
+        assert_ne!(panel, plain);
+        assert_ne!(number(&[(3, 8), (0, 4)]), panel);
+        assert_ne!(number(&[(3, 7), (0, 5)]), panel);
+        assert_eq!(number(&[(2_147_483_628, 6)]), Some(6));
+        assert_eq!(number(&[]), None);
     }
 
     #[test]

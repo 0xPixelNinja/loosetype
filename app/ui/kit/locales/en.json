@@ -15,5 +15,9 @@
   "key_ctrl": "Ctrl",
   "key_shift": "Shift",
   "key_space": "Space",
-  "key_caps_lock": "Caps Lock"
+  "key_caps_lock": "Caps Lock",
+  "key_mouse_middle": "Middle mouse button",
+  "key_mouse_back": "Back mouse button",
+  "key_mouse_forward": "Forward mouse button",
+  "key_copilot": "Copilot key"
 }

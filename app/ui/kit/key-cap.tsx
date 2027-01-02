@@ -38,19 +38,35 @@ function keyName(t: Translate, key: string, platform: Platform) {
       key: long ? "Command" : modifierName(t, modifier, platform),
     });
   }
+  if (key in MOUSE) return t(MOUSE[key as keyof typeof MOUSE]);
   if (key === "Space") return t("key_space");
   if (key === "CapsLock") return t("key_caps_lock");
   return key.replace(/^(Key|Digit)/, "").replace(/([a-z])([A-Z0-9])/g, "$1 $2");
 }
 
+const MOUSE = {
+  MouseMiddle: "key_mouse_middle",
+  MouseBack: "key_mouse_back",
+  MouseForward: "key_mouse_forward",
+} as const;
+
+/* The Copilot key of a laptop sends these three together. */
+const isCopilot = ({ modifiers, key }: Shortcut) =>
+  key === "F23" && modifiers.includes("shift") && modifiers.includes("meta");
+
 /** Names a shortcut the way the keys of that system are marked. */
 export function useShortcutName() {
   const { t } = useTranslation("kit");
-  return (shortcut: Shortcut, platform: Platform) =>
-    [
-      ...shortcut.modifiers.map((modifier) => modifierName(t, modifier, platform)),
-      keyName(t, shortcut.key, platform),
+  return (shortcut: Shortcut, platform: Platform) => {
+    const copilot = isCopilot(shortcut);
+    const modifiers = copilot
+      ? shortcut.modifiers.filter((modifier) => modifier !== "shift" && modifier !== "meta")
+      : shortcut.modifiers;
+    return [
+      ...modifiers.map((modifier) => modifierName(t, modifier, platform)),
+      copilot ? t("key_copilot") : keyName(t, shortcut.key, platform),
     ].join("+");
+  };
 }
 
 export const pasteShortcut = (platform: Platform): Shortcut => ({

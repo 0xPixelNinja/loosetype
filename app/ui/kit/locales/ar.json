@@ -15,5 +15,9 @@
   "key_ctrl": "Ctrl",
   "key_shift": "Shift",
   "key_space": "Space",
-  "key_caps_lock": "Caps Lock"
+  "key_caps_lock": "Caps Lock",
+  "key_mouse_middle": "زر الفأرة الأوسط",
+  "key_mouse_back": "زر الرجوع في الفأرة",
+  "key_mouse_forward": "زر التقدم في الفأرة",
+  "key_copilot": "مفتاح Copilot"
 }

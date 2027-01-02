@@ -117,6 +117,7 @@ impl Capture {
             context: self.context.unwrap_or(ContextResult::TimedOut),
             target: self.target.unwrap_or_default(),
             copy: self.copy,
+            stored: true,
         }
     }
 }

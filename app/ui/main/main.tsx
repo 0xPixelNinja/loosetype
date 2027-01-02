@@ -19,11 +19,11 @@ const SCREENS: Record<Screen, ComponentType> = {
   setup: Setup,
 };
 
-const MENU: readonly { id: Screen; icon: IconName }[] = [
+const MENU: readonly { id: Screen; icon: IconName; atFoot?: boolean }[] = [
   { id: "history", icon: "history" },
   { id: "dictionary", icon: "dictionary" },
   { id: "packs", icon: "languages" },
-  { id: "settings", icon: "settings" },
+  { id: "settings", icon: "settings", atFoot: true },
 ];
 
 /** `row` is the setting to go to on the settings screen. */
@@ -48,11 +48,7 @@ function Screens() {
     if (event.kind === "open") choose(event.screen);
   });
   const openSetting = (name: string) => go({ screen: "settings", row: name });
-  const status = useReadiness(
-    settings,
-    () => choose("packs"),
-    () => openSetting("shortcut"),
-  );
+  const readiness = useReadiness(settings, () => choose("packs"), openSetting);
   const { help, about } = useHelp(openSetting);
   /* The same object on every draw. A new one would take the focus again. */
   const wanted = useMemo(
@@ -75,7 +71,7 @@ function Screens() {
           onChange={choose}
           help={help}
           takesFocus={cameFromSetup}
-          {...(status ? { status } : {})}
+          {...readiness}
         />
       }
     >

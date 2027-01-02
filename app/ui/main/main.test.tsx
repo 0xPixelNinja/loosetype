@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { I18nextProvider } from "react-i18next";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ApiProvider } from "../api";
-import { createFake } from "../api/fake";
+import { createFake, type Scene } from "../api/fake";
 import type { ErrorCode, Settings } from "../generated/bindings";
 import { createI18n, LONG, languages } from "../i18n";
 import { Button, SettingRow } from "../kit";
@@ -43,8 +43,9 @@ function open(
   setup_done = true,
   settings: Partial<Settings> = {},
   problem: ErrorCode | null = null,
+  scene: Scene = "normal",
 ) {
-  const api = createFake({ pace: 0, settings: { setup_done, ...settings } });
+  const api = createFake({ pace: 0, scene, settings: { setup_done, ...settings } });
   api.shortcutProblem = () => Promise.resolve({ status: "ok", data: problem });
   const view = render(
     <ApiProvider value={api}>
@@ -70,6 +71,12 @@ test("moves between screens with the keyboard and by event", async () => {
   await userEvent.tab();
   await userEvent.keyboard("{Enter}");
   await screen.findByRole("heading", { name: "Dictionary" });
+  const menu = screen.getByRole("navigation", { name: "Screens" });
+  expect(
+    within(menu)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["History", "Dictionary", "Languages", "Settings", "Help"]);
   await api.openScreen("settings");
   await screen.findByRole("heading", { name: "Settings" });
 });
@@ -84,14 +91,10 @@ test("shows setup until it is done", async () => {
 
 test("the menu names the key, as it is pressed", async () => {
   const { api } = open("en");
-  await screen.findByText("Ready");
-  expect(screen.getByRole("banner").textContent).toContain("Hold and talk: Ctrl + Win");
+  const menu = await screen.findByRole("banner");
+  await waitFor(() => expect(menu.textContent).toContain("Hold Ctrl + Win to talk"));
   await api.changeSetting({ name: "press_mode", value: "toggle" });
-  await waitFor(() =>
-    expect(screen.getByRole("banner").textContent).toContain(
-      "Press Ctrl + Win. Press again to type",
-    ),
-  );
+  await waitFor(() => expect(menu.textContent).toContain("Press Ctrl + Win to talk"));
 });
 
 test.each([
@@ -99,19 +102,29 @@ test.each([
   ["internal", "F9 does not work"],
 ] as const)("says that the key does not work on %s, until it does", async (code, text) => {
   const { api } = open("en", true, { shortcut: { modifiers: [], key: "F9" } }, code);
-  await screen.findByText("Not ready");
-  expect(screen.getByRole("banner").textContent).toContain(text);
-  await userEvent.click(screen.getByRole("button", { name: "Change shortcut" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Change shortcut" }));
+  const menu = screen.getByRole("banner");
+  expect(menu.textContent).toContain(text);
+  expect(menu.textContent).not.toContain("to talk");
   const row = () => document.activeElement?.closest(".k-setting")?.textContent;
   await waitFor(() => expect(row()).toContain("shortcut"));
   api.shortcutProblem = () => Promise.resolve({ status: "ok", data: null });
   await api.changeSetting({ name: "shortcut", value: { modifiers: [], key: "F8" } });
-  await screen.findByText("Ready");
+  await waitFor(() => expect(menu.textContent).toContain("Hold F8 to talk"));
+});
+
+test("without a microphone the menu says so and leads to it", async () => {
+  open("en", true, {}, null, "no_microphone");
+  await screen.findByText("No microphone found");
+  await userEvent.click(screen.getByRole("button", { name: "Check microphone" }));
+  await waitFor(() =>
+    expect(document.activeElement?.closest(".k-setting")?.textContent).toContain("microphone"),
+  );
 });
 
 test("without a language the menu says so and leads to it", async () => {
   open("en", true, { dictation_languages: ["ja"] });
-  await screen.findByText("Not ready");
+  await screen.findByText("No language yet");
   await userEvent.click(screen.getByRole("button", { name: "Add a language" }));
   await screen.findByRole("heading", { name: "Languages" });
 });

@@ -533,15 +533,12 @@ export function Gallery() {
           value={screen}
           onChange={setScreen}
           items={MENU.map((id) => ({ id, icon: id, label: texts[id] }))}
-          status={{
-            title: texts.ready,
-            children: (
-              <>
-                {texts.hold}{" "}
-                <KeyCap>{nameOf({ modifiers: [], key: "ControlRight" }, "windows")}</KeyCap>
-              </>
-            ),
-          }}
+          hint={
+            <>
+              {texts.hold}{" "}
+              <KeyCap>{nameOf({ modifiers: [], key: "ControlRight" }, "windows")}</KeyCap>
+            </>
+          }
         />
       }
     >

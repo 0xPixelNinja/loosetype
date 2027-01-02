@@ -11,3 +11,5 @@ mod uia;
 
 #[cfg(windows)]
 pub use reader::WindowsContextReader;
+#[cfg(windows)]
+pub use uia::start_ui_automation;

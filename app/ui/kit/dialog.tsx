@@ -1,10 +1,11 @@
 import "./dialog.css";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Dialog as AriaDialog } from "react-aria-components/Dialog";
 import { Heading } from "react-aria-components/Heading";
 import { Modal, ModalOverlay } from "react-aria-components/Modal";
 import { useTranslation } from "react-i18next";
 import { Button } from "./button";
+import { FormChange } from "./form-change";
 
 export type DialogProps = {
   title: string;
@@ -34,7 +35,7 @@ function DialogFrame(props: FrameProps) {
         if (!open) onClose();
       }}
     >
-      <Modal className="k-dialog">
+      <Modal className="k-dialog k-nick k-nick-line">
         <AriaDialog role={isQuestion ? "alertdialog" : "dialog"}>
           <Heading slot="title">{title}</Heading>
           {children}
@@ -94,7 +95,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 export type FormDialogProps = {
   title: string;
   isOpen: boolean;
-  /** Called by Escape and Cancel. A press outside does nothing, so no input is lost by accident. */
+  /** Called by Escape, by Cancel, and by a press outside while nothing was typed or chosen. */
   onClose: () => void;
   /** The fields. The first one gets the focus. */
   children: ReactNode;
@@ -109,30 +110,43 @@ export type FormDialogProps = {
 };
 
 export function FormDialog({ title, isOpen, onClose, ...form }: FormDialogProps) {
+  const [isChanged, setChanged] = useState(false);
   return (
-    <DialogFrame title={title} isOpen={isOpen} onClose={onClose}>
-      <DialogForm {...form} onClose={onClose} />
+    <DialogFrame title={title} isOpen={isOpen} onClose={onClose} closesOutside={!isChanged}>
+      <DialogForm {...form} onClose={onClose} setChanged={setChanged} />
     </DialogFrame>
   );
 }
 
-function DialogForm(props: Omit<FormDialogProps, "title" | "isOpen">) {
-  const { children, submit, onSubmit, onClose, isBlocked = false, error } = props;
+type DialogFormProps = Omit<FormDialogProps, "title" | "isOpen"> & {
+  setChanged: (isChanged: boolean) => void;
+};
+
+function DialogForm(props: DialogFormProps) {
+  const { children, submit, onSubmit, onClose, isBlocked = false, error, setChanged } = props;
   const { t } = useTranslation("kit");
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     form.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
-  }, []);
+    return () => setChanged(false);
+  }, [setChanged]);
+  const onChange = ({ target }: ChangeEvent<HTMLElement>) => {
+    /* Words to search with are no loss. */
+    if (!target.matches("[type=search]")) setChanged(true);
+  };
   return (
     <form
       ref={form}
       noValidate
+      onChangeCapture={onChange}
       onSubmit={(event) => {
         event.preventDefault();
         if (!isBlocked) onSubmit();
       }}
     >
-      <div className="k-dialog-fields">{children}</div>
+      <FormChange value={() => setChanged(true)}>
+        <div className="k-dialog-fields">{children}</div>
+      </FormChange>
       <p className="k-dialog-error" role="alert">
         {error}
       </p>

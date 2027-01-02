@@ -1,6 +1,8 @@
 //! The calls into UI Automation. Only ever used from a pool thread, never from a window thread.
 //! Nothing here asks for a name, a value or an address, and nothing moves focus or selection.
 
+use std::sync::Once;
+use std::thread;
 use std::time::Instant;
 
 use loosetype_contracts::{ContextResult, Private, SkipReason, limits};
@@ -56,6 +58,25 @@ impl Drop for Com {
     }
 }
 
+/// Makes the process's first UI Automation call, once, and returns when it is over. Threads that
+/// make their first calls at the same moment get `E_FAIL`, so the app calls this before it starts
+/// anything that uses UI Automation.
+pub fn start_ui_automation() {
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| {
+        // On a thread of its own, as the caller's may belong to another COM apartment.
+        let first = thread::Builder::new().spawn(|| {
+            if let Ok(uia) = Uia::open() {
+                // SAFETY: a call on a live object. The desktop's own element waits for no app.
+                let _ = unsafe { uia.automation.GetRootElement() };
+            }
+        });
+        if !first.is_ok_and(|first| first.join().is_ok()) {
+            tracing::warn!("UI Automation was not started ahead");
+        }
+    });
+}
+
 pub(crate) struct Uia {
     // Dropped before `_com`, as fields go in this order.
     automation: IUIAutomation,
@@ -64,6 +85,11 @@ pub(crate) struct Uia {
 
 impl Uia {
     pub(crate) fn new() -> windows::core::Result<Self> {
+        start_ui_automation();
+        Self::open()
+    }
+
+    fn open() -> windows::core::Result<Self> {
         let com = Com::join()?;
         // SAFETY: COM is up on this thread and the class is the system's own.
         let automation: IUIAutomation =

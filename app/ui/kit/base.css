@@ -120,6 +120,24 @@ button {
   --nick-from: calc(100% - var(--nick-at) - var(--nick-wide));
 }
 
+/* With a line around it. The line follows the nick. */
+.k-nick-line {
+  border: var(--nick-line) solid var(--ink);
+}
+
+.k-nick-line::after {
+  content: "";
+  position: absolute;
+  inset-block-end: calc(-1 * var(--nick-line));
+  inset-inline-start: calc(var(--nick-at) - 2 * var(--nick-line));
+  box-sizing: border-box;
+  inline-size: calc(var(--nick-wide) + 2 * var(--nick-line));
+  block-size: calc(var(--nick-deep) + var(--nick-line));
+  border: var(--nick-line) solid var(--ink);
+  border-block-end: 0;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

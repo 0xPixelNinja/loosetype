@@ -1,0 +1,132 @@
+//! What kind of program a window belongs to, from its file name and window class.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Normal,
+    Terminal,
+    RemoteDesktop,
+    PasswordManager,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chord {
+    CtrlV,
+    ShiftInsert,
+}
+
+const TERMINAL_CLASSES: [&str; 4] = [
+    "consolewindowclass",
+    "cascadia_hosting_window_class",
+    "mintty",
+    "putty",
+];
+
+const TERMINALS: [&str; 16] = [
+    "windowsterminal",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "conhost",
+    "openconsole",
+    "mintty",
+    "putty",
+    "alacritty",
+    "wezterm-gui",
+    "kitty",
+    "conemu",
+    "conemu64",
+    "tabby",
+    "hyper",
+    "mobaxterm",
+];
+
+const REMOTE_DESKTOPS: [&str; 14] = [
+    "mstsc",
+    "msrdc",
+    "windows365",
+    "vmconnect",
+    "wfica32",
+    "cdviewer",
+    "vmware-view",
+    "horizon_client",
+    "anydesk",
+    "teamviewer",
+    "rustdesk",
+    "parsecd",
+    "vncviewer",
+    "moonlight",
+];
+
+const PASSWORD_MANAGERS: [&str; 10] = [
+    "1password",
+    "bitwarden",
+    "keepass",
+    "keepassxc",
+    "dashlane",
+    "lastpass",
+    "protonpass",
+    "enpass",
+    "nordpass",
+    "credentialuibroker",
+];
+
+/// The file name without its folder and `.exe`.
+pub fn stem(path: &str) -> &str {
+    let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    match name
+        .len()
+        .checked_sub(4)
+        .and_then(|at| name.split_at_checked(at))
+    {
+        Some((stem, end)) if end.eq_ignore_ascii_case(".exe") => stem,
+        _ => name,
+    }
+}
+
+pub fn kind(program: &str, class: &str) -> Kind {
+    let program = stem(program).to_ascii_lowercase();
+    let is_in = |list: &[&str]| list.contains(&program.as_str());
+    if is_in(&TERMINALS) || TERMINAL_CLASSES.contains(&class.to_ascii_lowercase().as_str()) {
+        Kind::Terminal
+    } else if is_in(&REMOTE_DESKTOPS) {
+        Kind::RemoteDesktop
+    } else if is_in(&PASSWORD_MANAGERS) {
+        Kind::PasswordManager
+    } else {
+        Kind::Normal
+    }
+}
+
+/// mintty and PuTTY do not paste on Ctrl+V.
+pub fn paste_chord(class: &str) -> Chord {
+    if class.eq_ignore_ascii_case("mintty") || class.eq_ignore_ascii_case("putty") {
+        Chord::ShiftInsert
+    } else {
+        Chord::CtrlV
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn programs_are_recognised_by_name_or_window_class() {
+        let cmd = r"C:\Windows\System32\CMD.EXE";
+        assert_eq!(kind(cmd, ""), Kind::Terminal);
+        assert_eq!(kind("python.exe", "ConsoleWindowClass"), Kind::Terminal);
+        assert_eq!(
+            kind("mstsc.exe", "TscShellContainerClass"),
+            Kind::RemoteDesktop
+        );
+        assert_eq!(kind("KeePassXC.exe", ""), Kind::PasswordManager);
+        assert_eq!(kind("notepad.exe", "Notepad"), Kind::Normal);
+        assert_eq!(kind("é", ""), Kind::Normal);
+    }
+
+    #[test]
+    fn terminals_without_ctrl_v_get_shift_insert() {
+        assert_eq!(paste_chord("PuTTY"), Chord::ShiftInsert);
+        assert_eq!(paste_chord("ConsoleWindowClass"), Chord::CtrlV);
+    }
+}

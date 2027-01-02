@@ -410,6 +410,10 @@ impl AppService for FakeApp {
         Ok(settings)
     }
 
+    fn login_blocked(&self) -> Result<bool> {
+        Ok(self.0.startup.is_blocked())
+    }
+
     fn pause_shortcuts(&self, _paused: bool) -> Result<()> {
         Ok(())
     }

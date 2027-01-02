@@ -12,20 +12,19 @@ const KEY_UP_TRIES: u32 = 20;
 const KEY_UP_WAIT: Duration = Duration::from_millis(50);
 
 impl Inner {
-    /// Copies the system's own answer about starting at login, which wins.
+    /// With the system's own answer about starting at login, which wins.
     pub fn settings(&self) -> Result<Settings> {
-        let settings = self.store.settings()?;
-        if !settings.setup_done || self.starts_at_login(&settings) == settings.start_at_login {
-            return Ok(settings);
-        }
-        let _one = lock(&self.changing);
-        let mut settings = self.store.settings()?;
-        settings.start_at_login = self.starts_at_login(&settings);
-        self.store.save_settings(&settings)?;
-        Ok(settings)
+        Ok(self.as_it_is(self.store.settings()?))
     }
 
-    fn starts_at_login(&self, settings: &Settings) -> bool {
+    fn as_it_is(&self, mut settings: Settings) -> Settings {
+        if settings.setup_done {
+            settings.start_at_login = self.starts_at_login(&settings);
+        }
+        settings
+    }
+
+    pub fn starts_at_login(&self, settings: &Settings) -> bool {
         self.startup.is_set().unwrap_or_else(|error| {
             tracing::warn!(code = %error.code, "start at login not read");
             settings.start_at_login
@@ -36,6 +35,7 @@ impl Inner {
         let _one = lock(&self.changing);
         let old = self.store.settings()?;
         let mut new = old.clone();
+        let login_asked = matches!(change, SettingChange::StartAtLogin(_));
         new.apply(change);
 
         if new.shortcut != old.shortcut
@@ -44,16 +44,14 @@ impl Inner {
             self.bind_again(&old);
             return Err(error);
         }
-        if new.start_at_login != old.start_at_login {
+        if login_asked {
             self.startup.set(new.start_at_login)?;
-            new.start_at_login = self.startup.is_set()?;
-        } else if new.setup_done && !old.setup_done {
-            if new.start_at_login
-                && let Err(error) = self.startup.set(true)
-            {
-                tracing::warn!(code = %error.code, "start at login not set");
-            }
-            new.start_at_login = self.starts_at_login(&new);
+        } else if new.setup_done
+            && !old.setup_done
+            && new.start_at_login
+            && let Err(error) = self.startup.set(true)
+        {
+            tracing::warn!(code = %error.code, "start at login not set");
         }
         if new.crash_reports != old.crash_reports {
             self.reporter.set_consent(new.crash_reports)?;
@@ -74,6 +72,7 @@ impl Inner {
             self.faults
                 .set_language(interface_language(&new, &self.computer));
         }
+        let new = self.as_it_is(new);
         self.session(|session| session.settings_changed(new.clone()))?;
         self.emit(AppEvent::Settings {
             settings: new.clone(),

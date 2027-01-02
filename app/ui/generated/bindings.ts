@@ -10,6 +10,7 @@ export const commands = {
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo, Error>(__TAURI_INVOKE("app_info", undefined, options)),
 	settings: (options?: InvokeOptions) => typedError<Settings, Error>(__TAURI_INVOKE("settings", undefined, options)),
 	changeSetting: (change: SettingChange, options?: InvokeOptions) => typedError<Settings, Error>(__TAURI_INVOKE("change_setting", { change }, options)),
+	loginBlocked: (options?: InvokeOptions) => typedError<boolean, Error>(__TAURI_INVOKE("login_blocked", undefined, options)),
 	pauseShortcuts: (paused: boolean, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("pause_shortcuts", { paused }, options)),
 	barState: (options?: InvokeOptions) => typedError<BarState, Error>(__TAURI_INVOKE("bar_state", undefined, options)),
 	startDictation: (pressToStop: boolean, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("start_dictation", { pressToStop }, options)),

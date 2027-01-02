@@ -103,8 +103,9 @@ struct Inner {
     paused: Mutex<Option<Instant>>,
     /// One change at a time: each reads the settings and writes them back.
     changing: Mutex<()>,
-    /// What the windows were last told about the microphones and permissions.
-    seen: Mutex<(Vec<Device>, Vec<PermissionStatus>)>,
+    /// What the windows were last told about the microphones, the permissions and starting at
+    /// login.
+    seen: Mutex<(Vec<Device>, Vec<PermissionStatus>, Option<bool>)>,
 }
 
 fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -230,20 +231,27 @@ impl App {
         }
     }
 
-    /// Looks whether the microphones or permissions changed while the user was elsewhere, as no
-    /// part reports it.
+    /// Looks whether the user changed something in the system while elsewhere, as no part reports
+    /// it.
     pub fn look_around(&self) {
         let devices = lock(&self.0.devices).devices().unwrap_or_default();
         let permissions = self.0.permissions();
+        let settings = self.0.settings().ok();
+        let login = settings.as_ref().map(|settings| settings.start_at_login);
         let mut seen = lock(&self.0.seen);
-        let changed = (seen.0 != devices, seen.1 != permissions);
-        *seen = (devices, permissions);
+        let changed = (seen.0 != devices, seen.1 != permissions, seen.2 != login);
+        *seen = (devices, permissions, login);
         drop(seen);
         if changed.0 {
             self.0.emit(AppEvent::MicrophonesChanged);
         }
         if changed.1 {
             self.0.emit(AppEvent::PermissionsChanged);
+        }
+        if changed.2
+            && let Some(settings) = settings
+        {
+            self.0.emit(AppEvent::Settings { settings });
         }
     }
 }

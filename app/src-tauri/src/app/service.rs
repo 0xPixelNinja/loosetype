@@ -31,6 +31,11 @@ impl AppService for App {
         self.0.change(change)
     }
 
+    fn login_blocked(&self) -> Result<bool> {
+        let asked = self.0.store.settings()?;
+        Ok(asked.setup_done && asked.start_at_login && !self.0.starts_at_login(&asked))
+    }
+
     fn pause_shortcuts(&self, paused: bool) -> Result<()> {
         self.0.pause_shortcuts(paused)
     }

@@ -50,7 +50,6 @@ struct Rig {
     overlay: FakeOverlay,
     startup: FakeStartup,
     shell: Arc<FakeShell>,
-    store: Arc<MemoryStore>,
 }
 
 fn tag(text: &str) -> LanguageTag {
@@ -90,7 +89,7 @@ fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
             language_name: |tag| tag.to_string().to_uppercase(),
         },
         clock: Arc::new(SystemClock::default()),
-        store: Arc::clone(&store) as Arc<dyn Store>,
+        store,
         codec: Arc::new(WavCodec),
         hotkeys: Box::new(keys.clone()),
         microphone: Box::new(move || Box::new(microphone.clone())),
@@ -122,7 +121,6 @@ fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
         overlay,
         startup,
         shell,
-        store,
     }
 }
 
@@ -253,9 +251,21 @@ fn the_bar_waits_for_the_end_of_setup_and_dictation_does_not() {
 
 #[test]
 fn the_system_has_the_last_word_about_starting_at_login() {
-    let rig = rig(|settings| settings.start_at_login = true);
-    assert!(!rig.app.settings().unwrap().start_at_login);
-    assert!(!rig.store.settings().unwrap().start_at_login);
+    let rig = rig(|_| {});
+    let on = || rig.app.settings().unwrap().start_at_login;
+    assert!(!rig.app.login_blocked().unwrap());
+    rig.startup.switch_in_system(false);
+    let change = SettingChange::StartAtLogin(true);
+    assert!(!rig.app.change_setting(change).unwrap().start_at_login);
+    assert!(!on() && rig.app.login_blocked().unwrap());
+
+    // Another setting does not forget what the user asked for.
+    rig.app
+        .change_setting(SettingChange::Sounds(false))
+        .unwrap();
+    assert!(rig.app.login_blocked().unwrap());
+    rig.startup.switch_in_system(true);
+    assert!(on() && !rig.app.login_blocked().unwrap());
 }
 
 #[test]

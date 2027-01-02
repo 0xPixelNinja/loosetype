@@ -38,11 +38,8 @@ impl Inner {
         let login_asked = matches!(change, SettingChange::StartAtLogin(_));
         new.apply(change);
 
-        if new.shortcut != old.shortcut
-            && let Err(error) = self.bind(&new)
-        {
-            self.bind_again(&old);
-            return Err(error);
+        if new.shortcut != old.shortcut {
+            self.telling(|| self.bind(&new).inspect_err(|_| self.bind_again(&old)))?;
         }
         if login_asked {
             self.startup.set(new.start_at_login)?;
@@ -80,9 +77,43 @@ impl Inner {
         Ok(new)
     }
 
-    /// Cancel comes first, so that Escape cannot become the dictation key.
+    /// Binds the shortcut and remembers why it does not work.
     pub fn bind(&self, settings: &Settings) -> Result<()> {
         *lock(&self.paused) = None;
+        let bound = self.bind_both(settings);
+        match &bound {
+            // A key is down, so what was bound before still is.
+            Err(error) if error.code == ErrorCode::Busy => {}
+            bound => *lock(&self.shortcut_problem) = bound.as_ref().err().map(|error| error.code),
+        }
+        bound
+    }
+
+    /// Another program may have let go of the key since.
+    pub fn bind_if_broken(&self) {
+        let _one = lock(&self.changing);
+        if lock(&self.shortcut_problem).is_none() || lock(&self.paused).is_some() {
+            return;
+        }
+        if let Ok(settings) = self.store.settings() {
+            self.telling(|| self.bind_again(&settings));
+        }
+    }
+
+    /// Tells the windows when the work starts or ends a problem with the shortcut.
+    pub fn telling<T>(&self, work: impl FnOnce() -> T) -> T {
+        let before = *lock(&self.shortcut_problem);
+        let done = work();
+        if *lock(&self.shortcut_problem) != before
+            && let Ok(settings) = self.settings()
+        {
+            self.emit(AppEvent::Settings { settings });
+        }
+        done
+    }
+
+    /// Cancel comes first, so that Escape cannot become the dictation key.
+    fn bind_both(&self, settings: &Settings) -> Result<()> {
         let bindings = [
             Binding {
                 id: BindingId::Cancel,
@@ -111,9 +142,10 @@ impl Inner {
         failed(BindingId::Dictate).map_or(Ok(()), |code| Err(code.into()))
     }
 
-    fn bind_again(&self, settings: &Settings) {
+    /// Also at start, where there is nobody to answer to.
+    pub fn bind_again(&self, settings: &Settings) {
         if let Err(error) = self.bind(settings) {
-            tracing::warn!(code = %error.code, "the old shortcut is gone");
+            tracing::warn!(code = %error.code, "the shortcut does not work");
         }
     }
 

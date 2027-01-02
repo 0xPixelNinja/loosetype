@@ -36,6 +36,10 @@ impl AppService for App {
         Ok(asked.setup_done && asked.start_at_login && !self.0.starts_at_login(&asked))
     }
 
+    fn shortcut_problem(&self) -> Result<Option<ErrorCode>> {
+        Ok(*lock(&self.0.shortcut_problem))
+    }
+
     fn pause_shortcuts(&self, paused: bool) -> Result<()> {
         self.0.pause_shortcuts(paused)
     }

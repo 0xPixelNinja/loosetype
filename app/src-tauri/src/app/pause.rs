@@ -51,6 +51,7 @@ impl Inner {
         if lock(&self.paused).is_none() {
             return Ok(());
         }
-        self.bind(&self.store.settings()?)
+        let settings = self.store.settings()?;
+        self.telling(|| self.bind(&settings))
     }
 }

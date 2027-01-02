@@ -24,6 +24,7 @@ forward! {
     settings() -> Settings;
     change_setting(change: SettingChange) -> Settings;
     login_blocked() -> bool;
+    shortcut_problem() -> Option<ErrorCode>;
     pause_shortcuts(paused: bool) -> ();
     bar_state() -> BarState;
     start_dictation(press_to_stop: bool) -> ();

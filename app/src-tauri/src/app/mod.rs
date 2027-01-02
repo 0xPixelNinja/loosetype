@@ -99,6 +99,8 @@ struct Inner {
     placement: Mutex<Option<BarPlacement>>,
     announcements: Sender<BarState>,
     downloads: Sender<PackProgress>,
+    /// Why the dictation shortcut is not bound.
+    shortcut_problem: Mutex<Option<ErrorCode>>,
     /// When the pause of the shortcuts ends.
     paused: Mutex<Option<Instant>>,
     /// One change at a time: each reads the settings and writes them back.
@@ -167,13 +169,12 @@ impl App {
             placement: Mutex::default(),
             announcements,
             downloads,
+            shortcut_problem: Mutex::default(),
             paused: Mutex::default(),
             changing: Mutex::default(),
             seen: Mutex::default(),
         }));
-        if let Err(error) = app.0.bind(&settings) {
-            tracing::warn!(code = %error.code, "the shortcut does not work");
-        }
+        app.0.bind_again(&settings);
         app.listen(news, |app, event| app.session_event(event));
         app.listen(progress, |app, progress| app.downloaded(progress));
         app.listen(to_announce, |app, state| app.announce(&state));
@@ -240,6 +241,7 @@ impl App {
     /// Looks whether the user changed something in the system while elsewhere, as no part reports
     /// it.
     pub fn look_around(&self) {
+        self.0.bind_if_broken();
         let devices = lock(&self.0.devices).devices().unwrap_or_default();
         let permissions = self.0.permissions();
         let settings = self.0.settings().ok();

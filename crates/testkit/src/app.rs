@@ -414,6 +414,10 @@ impl AppService for FakeApp {
         Ok(self.0.startup.is_blocked())
     }
 
+    fn shortcut_problem(&self) -> Result<Option<ErrorCode>> {
+        Ok(None)
+    }
+
     fn pause_shortcuts(&self, _paused: bool) -> Result<()> {
         Ok(())
     }

@@ -322,6 +322,7 @@ export function createFake(options: FakeOptions = {}): Api {
       return ok(settings);
     },
     loginBlocked: () => ok(false),
+    shortcutProblem: () => ok(null),
     pauseShortcuts: () => ok(null),
     barState: () => ok(bar),
     startDictation(press_to_stop) {

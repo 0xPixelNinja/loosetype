@@ -57,6 +57,10 @@ fn tag(text: &str) -> LanguageTag {
 }
 
 fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
+    rig_with(FakeHotkeys::default(), change)
+}
+
+fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
     let store = Arc::new(MemoryStore::default());
     let mut settings = Settings {
         setup_done: true,
@@ -70,11 +74,7 @@ fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
         store.save_installed_pack(&installed(pack)).unwrap();
     }
 
-    let (keys, audio, desktop) = (
-        FakeHotkeys::default(),
-        FakeAudio::default(),
-        FakeDesktop::default(),
-    );
+    let (audio, desktop) = (FakeAudio::default(), FakeDesktop::default());
     desktop.focus(FakeDesktop::window(1));
     let (overlay, startup) = (FakeOverlay::default(), FakeStartup::default());
     let shell = Arc::new(FakeShell::default());
@@ -198,6 +198,48 @@ fn a_shortcut_that_is_taken_changes_nothing() {
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::ShortcutTaken);
     assert_eq!(rig.app.settings().unwrap(), before);
+    rig.dictate();
+}
+
+#[test]
+fn a_shortcut_taken_at_start_is_told_until_it_works() {
+    let wanted = Shortcut::new([], "F9");
+    let keys = FakeHotkeys::default();
+    keys.take(wanted.clone());
+    let rig = rig_with(keys, |settings| settings.shortcut = wanted.clone());
+    let problem = || rig.app.shortcut_problem().unwrap();
+    let told = || {
+        let mut events = rig.events.try_iter();
+        events.any(|event| matches!(event, AppEvent::Settings { .. }))
+    };
+    assert_eq!(problem(), Some(ErrorCode::ShortcutTaken));
+
+    // Another one that is taken too changes nothing.
+    let other = Shortcut::new([], "F8");
+    rig.keys.take(other.clone());
+    let change = SettingChange::Shortcut(other);
+    rig.app.change_setting(change).unwrap_err();
+    assert_eq!(problem(), Some(ErrorCode::ShortcutTaken));
+
+    rig.app.look_around();
+    assert!(problem().is_some());
+    told();
+    rig.keys.give_back(&wanted);
+    rig.app.look_around();
+    assert_eq!(problem(), None);
+    assert!(told());
+    rig.dictate();
+}
+
+#[test]
+fn another_shortcut_ends_the_problem() {
+    let wanted = Shortcut::new([], "F9");
+    let keys = FakeHotkeys::default();
+    keys.take(wanted.clone());
+    let rig = rig_with(keys, |settings| settings.shortcut = wanted);
+    let change = SettingChange::Shortcut(Shortcut::new([], "F8"));
+    rig.app.change_setting(change).unwrap();
+    assert_eq!(rig.app.shortcut_problem().unwrap(), None);
     rig.dictate();
 }
 

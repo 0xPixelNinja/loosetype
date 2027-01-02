@@ -43,6 +43,11 @@ impl FakeHotkeys {
         self.0.lock().unwrap().taken.push(shortcut);
     }
 
+    /// The other program has let go of it.
+    pub fn give_back(&self, shortcut: &Shortcut) {
+        self.0.lock().unwrap().taken.retain(|s| s != shortcut);
+    }
+
     pub fn bound(&self, id: BindingId) -> Option<Shortcut> {
         let keys = self.0.lock().unwrap();
         let binding = keys.bound.iter().find(|b| b.id == id)?;

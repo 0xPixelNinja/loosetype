@@ -40,7 +40,8 @@
         "skipTaskbar": true,
         "focus": false,
         "focusable": false,
-        "acceptFirstMouse": true
+        "acceptFirstMouse": true,
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {

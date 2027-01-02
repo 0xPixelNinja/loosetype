@@ -181,17 +181,32 @@ fn a_password_field_before_the_first_look_drops_everything() {
 }
 
 #[test]
-fn a_full_disk_means_no_recognition() {
-    let mut rig = Rig::new();
-    rig.notes.lock().unwrap().encode_fails = Some(ErrorCode::DiskFull);
-    rig.dictate();
-    assert!(rig.engine.requests().is_empty());
-    assert_eq!(
-        rig.phase(),
-        Phase::Failed {
-            code: ErrorCode::DiskFull
+fn a_recording_that_cannot_be_saved_is_still_typed() {
+    for full_at_encode in [true, false] {
+        let mut rig = Rig::new();
+        if full_at_encode {
+            rig.notes.lock().unwrap().encode_fails = Some(ErrorCode::DiskFull);
+        } else {
+            rig.store.fail_next(ErrorCode::DiskFull);
         }
-    );
+        rig.dictate();
+        assert_eq!(
+            rig.desktop.typed(),
+            [(Some(1), Private::from("hello there"))]
+        );
+        assert!(matches!(rig.core.bar, BarState::Typed { .. }));
+        assert_eq!(rig.phase(), Phase::Idle);
+    }
+}
+
+#[test]
+fn nothing_to_retry_is_offered_for_what_was_never_saved() {
+    let mut rig = Rig::new();
+    rig.store.fail_next(ErrorCode::DiskFull);
+    rig.engine.fail_next(ErrorCode::EngineCrashed);
+    rig.dictate();
+    let code = ErrorCode::EngineCrashed;
+    assert_eq!(rig.core.bar, BarState::Failed { id: None, code });
 }
 
 #[test]

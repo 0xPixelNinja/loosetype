@@ -150,6 +150,8 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         showsPasteKey: true,
       });
     }
+    case "enter_not_pressed":
+      return white({ shape: "enter_not_pressed", mark: "paused", title: t("enter_not_pressed") });
     case "cancelled":
       return white({
         shape: "cancelled",

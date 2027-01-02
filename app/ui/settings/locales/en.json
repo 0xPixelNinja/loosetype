@@ -28,6 +28,8 @@
   "mic_unknown": "Could not list your microphones.",
   "cleanup": "Clean up the text",
   "cleanup_more": "Without fillers, with punctuation.",
+  "press_enter": "Say “press enter”",
+  "press_enter_more": "As your last words. Can send a message or run a command.",
   "model": "Speech model",
   "models_unknown": "Could not list the models.",
   "model_missing": "Not downloaded. Choose another one.",

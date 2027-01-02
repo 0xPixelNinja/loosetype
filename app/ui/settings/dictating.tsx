@@ -24,6 +24,16 @@ export function Dictating(props: GroupProps) {
           onChange={(on) => void save({ name: "cleanup", value: on ? "light" : "off" })}
         />
       </Row>
+      <Row
+        title={t("press_enter")}
+        description={t("press_enter_more")}
+        problem={notSaved === "press_enter" && t("not_saved")}
+      >
+        <Switch
+          isSelected={settings.press_enter}
+          onChange={(on) => void save({ name: "press_enter", value: on })}
+        />
+      </Row>
       <ModelRow {...props} />
     </Group>
   );

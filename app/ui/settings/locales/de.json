@@ -28,6 +28,8 @@
   "mic_unknown": "Mikrofone konnten nicht gelesen werden.",
   "cleanup": "Text bereinigen",
   "cleanup_more": "Ohne Füllwörter, mit Satzzeichen.",
+  "press_enter": "„Enter drücken“ sagen",
+  "press_enter_more": "Als letzte Worte. Kann Nachrichten senden oder Befehle ausführen.",
   "model": "Sprachmodell",
   "models_unknown": "Modelle konnten nicht gelesen werden.",
   "model_missing": "Nicht geladen. Wählen Sie ein anderes.",

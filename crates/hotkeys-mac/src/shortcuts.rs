@@ -17,7 +17,7 @@ struct Bound {
     id: BindingId,
     shortcut: Shortcut,
     code: u16,
-    /// `None` for a bare `Escape`, which is registered only while the dictation key is held.
+    /// `None` for a bare `Escape`, which is registered only while it is wanted.
     number: Option<u32>,
     pressed: bool,
     /// The key state showed the last press, so it can be trusted to show the release.
@@ -28,6 +28,8 @@ pub(crate) struct Shortcuts<K> {
     keyboard: K,
     bound: Vec<Bound>,
     cancel: Option<(Shortcut, u32)>,
+    /// A dictation is recording, so `Escape` is ours also with no key held.
+    recording: bool,
 }
 
 impl<K: Keyboard> Shortcuts<K> {
@@ -36,6 +38,7 @@ impl<K: Keyboard> Shortcuts<K> {
             keyboard,
             bound: Vec::new(),
             cancel: None,
+            recording: false,
         }
     }
 
@@ -48,13 +51,20 @@ impl<K: Keyboard> Shortcuts<K> {
             return Err(ErrorCode::Busy.into());
         }
         self.clear();
-        Ok(bindings
+        let outcomes = bindings
             .iter()
             .map(|binding| BindOutcome {
                 id: binding.id,
                 error: self.add(binding).err(),
             })
-            .collect())
+            .collect();
+        self.sync_cancel();
+        Ok(outcomes)
+    }
+
+    pub fn set_recording(&mut self, recording: bool) {
+        self.recording = recording;
+        self.sync_cancel();
     }
 
     pub fn clear(&mut self) {
@@ -111,11 +121,7 @@ impl<K: Keyboard> Shortcuts<K> {
             }
             let id = bound.id;
             if id == BindingId::Dictate {
-                if pressed {
-                    self.take_cancel(index);
-                } else {
-                    self.drop_cancel();
-                }
+                self.sync_cancel();
             }
             id
         };
@@ -135,7 +141,10 @@ impl<K: Keyboard> Shortcuts<K> {
     /// Gives `Escape` back when the release of the dictation key never came.
     pub fn drop_stale_cancel(&mut self) {
         if self.poll_down(BindingId::Dictate) == Some(false) {
-            self.drop_cancel();
+            if let Some(bound) = self.bound.iter_mut().find(|b| b.id == BindingId::Dictate) {
+                bound.pressed = false;
+            }
+            self.sync_cancel();
         }
     }
 
@@ -148,17 +157,15 @@ impl<K: Keyboard> Shortcuts<K> {
                 .all(|m| self.keyboard.modifier_down(*m))
     }
 
-    /// The system matches modifiers exactly, so `Escape` is registered with those that the
-    /// dictation key keeps held.
-    fn take_cancel(&mut self, dictate: usize) {
-        let Some(cancel) = self.bound.iter().find(|b| b.number.is_none()) else {
-            return;
-        };
-        if self.cancel.is_some() {
+    /// Takes `Escape` while the dictation key is held or a dictation records, and gives it
+    /// back otherwise.
+    fn sync_cancel(&mut self) {
+        let wanted = self.wanted_cancel();
+        if self.cancel.as_ref().map(|(shortcut, _)| shortcut) == wanted.as_ref() {
             return;
         }
-        let modifiers = self.bound[dictate].shortcut.modifiers.iter().copied();
-        let shortcut = Shortcut::new(modifiers, &cancel.shortcut.key);
+        self.drop_cancel();
+        let Some(shortcut) = wanted else { return };
         match self.keyboard.register(&shortcut) {
             Ok(number) => self.cancel = Some((shortcut, number)),
             // The dictation still works without it.
@@ -167,6 +174,19 @@ impl<K: Keyboard> Shortcuts<K> {
                 tracing::warn!(code = %_code, "the cancel key does not work");
             }
         }
+    }
+
+    /// The system matches modifiers exactly, so `Escape` is registered with those that the
+    /// dictation key keeps held.
+    fn wanted_cancel(&self) -> Option<Shortcut> {
+        let cancel = self.bound.iter().find(|b| b.number.is_none())?;
+        let dictate = self.bound.iter().find(|b| b.id == BindingId::Dictate);
+        let held = dictate.filter(|b| b.pressed);
+        if held.is_none() && !self.recording {
+            return None;
+        }
+        let modifiers = held.into_iter().flat_map(|b| &b.shortcut.modifiers);
+        Some(Shortcut::new(modifiers.copied(), &cancel.shortcut.key))
     }
 
     fn drop_cancel(&mut self) {

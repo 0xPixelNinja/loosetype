@@ -232,3 +232,44 @@ fn a_shortcut_that_is_owned_or_bound_twice_is_taken() {
         ]
     );
 }
+
+#[test]
+fn escape_stays_while_a_dictation_records_with_no_key_held() {
+    let (fake, mut shortcuts) = bound();
+    press(&fake, &mut shortcuts);
+    shortcuts.set_recording(true);
+    assert_eq!(fake.registered(), [option_space(), option_escape()]);
+
+    fake.hold(&[], &[]);
+    shortcuts.event(number(&option_space()), false, 2);
+    let escape = Shortcut::new([], "Escape");
+    assert_eq!(fake.registered(), [option_space(), escape.clone()]);
+    assert_eq!(
+        shortcuts.event(number(&escape), true, 3),
+        Some(HotkeyEvent::Pressed {
+            id: BindingId::Cancel,
+            at_ms: 3
+        })
+    );
+
+    shortcuts.set_recording(false);
+    assert_eq!(fake.registered(), [option_space()]);
+}
+
+#[test]
+fn a_new_binding_during_a_recording_keeps_escape() {
+    let (fake, mut shortcuts) = bound();
+    shortcuts.set_recording(true);
+    shortcuts.bind(&[]).unwrap();
+    assert!(fake.registered().is_empty());
+    shortcuts
+        .bind(&[
+            binding(BindingId::Cancel, Shortcut::new([], "Escape")),
+            binding(BindingId::Dictate, option_space()),
+        ])
+        .unwrap();
+    assert_eq!(
+        fake.registered(),
+        [option_space(), Shortcut::new([], "Escape")]
+    );
+}

@@ -91,6 +91,15 @@ impl HotkeySource for MacHotkeys {
         }
         down
     }
+
+    fn set_recording(&mut self, recording: bool) {
+        let shared = self.shared.clone();
+        (self.on_main)(Box::new(move || {
+            if let Some(shortcuts) = lock(&shared.shortcuts).as_mut() {
+                shortcuts.set_recording(recording);
+            }
+        }));
+    }
 }
 
 impl Drop for MacHotkeys {

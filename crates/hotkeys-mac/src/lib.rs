@@ -6,7 +6,7 @@
 //! that has no Mac key here.
 //!
 //! A registered key is taken from every program, so `Escape` bound alone as the cancel key is
-//! registered only while the dictation key is held.
+//! registered only while the dictation key is held or a dictation records.
 //!
 //! `OtherKey` and `Lost` are never sent. A missed release shows in `poll_down`.
 

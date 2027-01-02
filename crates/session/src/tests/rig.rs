@@ -132,6 +132,9 @@ pub struct Parts {
     pub store: Arc<MemoryStore>,
     pub sounds: FakeSounds,
     pub stall: Stall,
+    pub identifier: FakeIdentifier,
+    /// The languages that were to be kept, in order.
+    pub kept: Arc<Mutex<Vec<LanguageTag>>>,
     pub notes: Arc<Mutex<Notes>>,
 }
 
@@ -278,6 +281,8 @@ pub fn fakes(text: &str) -> (FakeHotkeys, FakeAudio, FakePacks, FakeClock, Parts
         store: Arc::default(),
         sounds: FakeSounds::default(),
         stall: Stall::default(),
+        identifier: FakeIdentifier::default(),
+        kept: Arc::default(),
         notes: Arc::default(),
     };
     parts
@@ -325,6 +330,11 @@ pub fn wiring(
         transcriber: shared.clone(),
         packs: Arc::new(packs.clone()),
         text: shared,
+        identifier: Arc::new(parts.identifier.clone()),
+        heard: {
+            let kept = Arc::clone(&parts.kept);
+            Arc::new(move |language: &LanguageTag| kept.lock().unwrap().push(language.clone()))
+        },
         store: parts.store.clone(),
     };
     (devices, services)

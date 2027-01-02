@@ -22,6 +22,10 @@ pub(crate) struct Core {
     bar_until: Option<u64>,
     /// News of an earlier dictation that came while the user was talking.
     pub held: Option<BarState>,
+    /// The user chose the language by hand and no dictation has ended since.
+    pub chosen: bool,
+    /// Goes up with each such choice.
+    pub choices: u64,
     /// Goes up with each dictation.
     pub run: u64,
     /// The dictation the microphone was last opened for.
@@ -64,6 +68,8 @@ impl Core {
             bar: BarState::Idle,
             bar_until: None,
             held: None,
+            chosen: false,
+            choices: 0,
             run: 0,
             microphone_run: 0,
             #[cfg(test)]
@@ -84,6 +90,11 @@ impl Core {
                 let _ = reply.send(self.bar.clone());
             }
             Msg::Settings(settings) => self.settings_changed(settings),
+            Msg::LanguageChosen => {
+                self.chosen = true;
+                self.choices += 1;
+            }
+            Msg::Heard { run, language } => self.heard_in(run, &language),
             Msg::Microphone { run, opened } => self.opened(run, opened),
             Msg::Audio { run, event } => self.heard(run, event),
             Msg::AudioClosed { run } => self.ended(run, EndReason::DeviceLost),
@@ -186,6 +197,14 @@ impl Core {
     pub fn language(&self) -> LanguageTag {
         let chosen = self.settings.dictation_languages.first().cloned();
         chosen.unwrap_or_else(english)
+    }
+
+    /// Not for a cancelled dictation, nor over a choice made by hand since it ended.
+    fn heard_in(&mut self, run: u64, language: &LanguageTag) {
+        let choices = self.choices;
+        if self.dictation(run).is_some_and(|d| d.choices == choices) {
+            (self.services.heard)(language);
+        }
     }
 
     fn progress(&mut self, run: u64, step: Step) {

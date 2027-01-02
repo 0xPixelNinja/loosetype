@@ -4,6 +4,7 @@ mod cues;
 mod extras;
 mod flows;
 mod held_keys;
+mod languages;
 mod marker;
 mod news;
 mod overlap;

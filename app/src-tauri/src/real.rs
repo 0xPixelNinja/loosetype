@@ -108,6 +108,7 @@ pub fn start(
         delivery: parts.delivery,
         permissions: parts.permissions,
         engine: Arc::new(EngineHost::new(engine_program, Deadlines::default())),
+        identifier: Arc::new(EngineHost::new(engine_program, Deadlines::default())),
         packs,
         pack_loaded: Box::new(move |pack, worked| loaded.report_load(pack, worked)),
         text: Arc::new(Processor),

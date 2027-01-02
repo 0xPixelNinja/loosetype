@@ -22,6 +22,10 @@ pub struct Services {
     pub transcriber: Arc<dyn Transcriber>,
     pub packs: Arc<dyn PackManager>,
     pub text: Arc<dyn TextProcessor>,
+    pub identifier: Arc<dyn LanguageIdentifier>,
+    /// Told the language a new dictation was surely in, which is to be the one used from now
+    /// on. It must not block.
+    pub heard: Arc<dyn Fn(&LanguageTag) + Send + Sync>,
     pub store: Arc<dyn Store>,
     pub sounds: Arc<dyn Sounds>,
 }

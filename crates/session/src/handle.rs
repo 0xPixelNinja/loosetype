@@ -88,6 +88,12 @@ impl Session {
         self.send(Msg::Settings(settings))
     }
 
+    /// The user chose the dictation language by hand: the dictation under way, or else the next
+    /// one, is in it whatever it sounds like. Call it before `settings_changed`.
+    pub fn language_chosen(&self) -> Result<()> {
+        self.send(Msg::LanguageChosen)
+    }
+
     fn command(&self, command: Command) -> Result<()> {
         let (reply, answer) = bounded(1);
         self.send(Msg::Command(command, reply))?;

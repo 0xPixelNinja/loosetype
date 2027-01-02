@@ -344,7 +344,7 @@ test.each([
     "Choose",
     'open "settings"',
   ],
-  [{ kind: "hint", hint: "hold_to_talk" }, "Press instead", 'set press_mode "toggle"'],
+  [{ kind: "hint", hint: "hold_to_talk" }, "Use one press", 'set press_mode "toggle"'],
   [
     { ...listening, press_to_stop: true, hint: { kind: "help", hint: "still_listening" } },
     "Hold instead",
@@ -471,7 +471,7 @@ test("a hint names the key and is switched off once it is taken up", async () =>
   const heard = () => screen.getByRole("status").textContent;
   show({ kind: "hint", hint: "hold_to_talk" });
   expect(heard()).toBe("Hold while you talk: Back mouse button");
-  fireEvent.click(screen.getByRole("button", { name: "Press instead" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use one press" }));
   await wait(0);
   expect(calls.slice(-2)).toEqual(['set press_mode "toggle"', "set key_hints false"]);
   show({ kind: "hint", hint: "now_press" });

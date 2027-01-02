@@ -26,6 +26,13 @@ fn input(key: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     }
 }
 
+/// A key with its place on the keyboard: a remote desktop and some programs read only that.
+fn virtual_key(key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    // SAFETY: only looks the key up in the keyboard layout.
+    let scan = unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) };
+    input(key, scan as u16, flags)
+}
+
 /// False when Windows did not take every key, for example while input is blocked.
 fn send(inputs: &[INPUT]) -> bool {
     // SAFETY: the size is that of the elements passed.
@@ -35,10 +42,10 @@ fn send(inputs: &[INPUT]) -> bool {
 
 fn held(modifier: VIRTUAL_KEY, key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> [INPUT; 4] {
     [
-        input(modifier, 0, KEYBD_EVENT_FLAGS(0)),
-        input(key, 0, flags),
-        input(key, 0, flags | KEYEVENTF_KEYUP),
-        input(modifier, 0, KEYEVENTF_KEYUP),
+        virtual_key(modifier, KEYBD_EVENT_FLAGS(0)),
+        virtual_key(key, flags),
+        virtual_key(key, flags | KEYEVENTF_KEYUP),
+        virtual_key(modifier, KEYEVENTF_KEYUP),
     ]
 }
 

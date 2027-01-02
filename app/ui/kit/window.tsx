@@ -14,21 +14,6 @@ function showTheme(theme: Theme) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 }
 
-/** Marks what scrolls, for the style. CSS alone cannot tell. */
-function showBars() {
-  const ends = new WeakMap<Element, number>();
-  const scrolled = ({ target }: Event) => {
-    if (!(target instanceof HTMLElement)) return;
-    target.dataset.scrolling = "";
-    window.clearTimeout(ends.get(target));
-    ends.set(
-      target,
-      window.setTimeout(() => delete target.dataset.scrolling, 900),
-    );
-  };
-  document.addEventListener("scroll", scrolled, { capture: true, passive: true });
-}
-
 /** Keeps language, direction and theme in step with the settings. */
 function Frame({ start, children }: { start: Settings; children: ReactNode }) {
   const [settings, setSettings] = useState(start);
@@ -60,10 +45,6 @@ export async function openWindow(content: ReactNode, api: Api = connect()) {
   const root = document.getElementById("root");
   const settings = await api.settings();
   if (!root || settings.status === "error") return;
-  /* The scroll bars of the Mac are styled in another way. */
-  const info = await api.appInfo();
-  if (info.status === "ok") document.documentElement.dataset.platform = info.data.platform;
-  showBars();
   createRoot(root).render(
     <StrictMode>
       <ApiProvider value={api}>

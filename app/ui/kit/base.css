@@ -81,72 +81,21 @@ button {
   outline-offset: 3px;
 }
 
-@property --bar {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-/*
- * Everything that scrolls. The bar shows while it moves, see `showBars`, or under the pointer. It
- * lies in the margin of the content: take --bar-room off the padding at that end.
- */
+/* Everything that scrolls. There are no scroll bars, except for people who use high contrast. */
 .k-scroll,
 .k-popover :is([role="menu"], [role="listbox"], [role="dialog"]) {
-  --bar: transparent;
   position: relative;
   overflow: hidden auto;
-  transition: --bar 0.25s;
 }
 
-:is(.k-scroll, .k-popover :is([role="menu"], [role="listbox"], [role="dialog"]))[data-scrolling] {
-  --bar: var(--edge);
-}
-
-/*
- * A standard scrollbar property would switch these rules off, so only the Mac gets those: its own
- * bars lie over the content and just take the color. The rules have no ancestor in front, or
- * Chromium does not repaint a thumb under the pointer.
- */
-::-webkit-scrollbar {
-  inline-size: 10px;
-  block-size: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  min-block-size: 40px;
-  border: 3px solid transparent;
-  background: var(--bar) padding-box;
-}
-
-::-webkit-scrollbar-thumb:is(:hover, :active) {
-  border-width: 2px;
-  background-color: var(--ink);
-}
-
-:root {
-  --bar-room: 10px;
-}
-
-:root[data-platform="mac"] {
-  --bar-room: 0px;
-}
-
-:root[data-platform="mac"],
-:root[data-platform="mac"] * {
-  scrollbar-color: var(--edge) transparent;
-  scrollbar-width: thin;
-}
-
-@media (forced-colors: active) {
-  ::-webkit-scrollbar-thumb {
-    /* The transparent line around it would be painted too. */
-    border-color: Canvas;
-    background-color: CanvasText;
+@media not (forced-colors: active) {
+  * {
+    scrollbar-width: none;
   }
 
-  ::-webkit-scrollbar-thumb:is(:hover, :active) {
-    background-color: Highlight;
+  /* For older versions of Safari. */
+  ::-webkit-scrollbar {
+    display: none;
   }
 }
 

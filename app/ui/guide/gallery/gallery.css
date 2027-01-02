@@ -1,6 +1,5 @@
 /* Unlike the screens, this page scrolls as a whole. */
 html {
-  --bar: var(--edge);
   overflow: auto;
 }
 

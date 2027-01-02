@@ -40,3 +40,11 @@ test("only the shared rule makes something scroll, and never sideways", () => {
   ]);
   for (const { body } of scrolling) expect(body).toContain("overflow: hidden auto");
 });
+
+test("there are no scroll bars, except in high contrast", () => {
+  const base = readFileSync("ui/kit/base.css", "utf8");
+  expect(base).toMatch(
+    /@media not \(forced-colors: active\) \{\s*\* \{\s*scrollbar-width: none;[^@]*::-webkit-scrollbar \{\s*display: none;/,
+  );
+  expect(named((body) => /scrollbar-(width|color|gutter)/.test(body))).toHaveLength(1);
+});

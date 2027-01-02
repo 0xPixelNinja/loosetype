@@ -6,9 +6,8 @@
   block-size: 100%;
   display: flex;
   flex-direction: column;
-  scrollbar-gutter: stable;
   padding-block: 44px 64px;
-  padding-inline: 64px calc(64px - var(--bar-room));
+  padding-inline: 64px;
   outline: none;
 }
 
@@ -35,7 +34,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  scrollbar-gutter: auto;
   padding: 0;
 }
 
@@ -46,19 +44,12 @@
 
 .history-list .k-picks {
   block-size: 100%;
-  scrollbar-gutter: stable;
-}
-
-/* The list takes the same margin on both sides. At the end the bar lies in it. */
-.history-list :is(.k-pick, .k-picks-title) {
-  margin-inline-end: calc(-1 * var(--bar-room));
 }
 
 .history .k-split-details {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  scrollbar-gutter: auto;
   padding: 0;
 }
 
@@ -78,9 +69,8 @@
 .history-view {
   flex: 1;
   min-block-size: 0;
-  scrollbar-gutter: stable;
   padding-block: 30px 40px;
-  padding-inline: 64px calc(64px - var(--bar-room));
+  padding-inline: 64px;
 }
 
 /* The page without words is centred in the room that is left. */
@@ -243,9 +233,8 @@
 .history-read {
   flex: none;
   inline-size: 328px;
-  scrollbar-gutter: stable;
   padding-block: 26px;
-  padding-inline: 24px calc(24px - var(--bar-room));
+  padding-inline: 24px;
   border-inline-start: 1.5px solid var(--seam);
   background: var(--tint);
 }
@@ -298,7 +287,7 @@
 /* Beside the text. In a smaller window the panel lies over the foot, and nothing moves. */
 @media (width > 1000px) {
   .history-reading .history-view {
-    padding-inline: 40px calc(40px - var(--bar-room));
+    padding-inline: 40px;
   }
 
   .history-reading .history-deck {
@@ -321,7 +310,7 @@
   }
 
   .history-reading .history-view {
-    padding-inline: 28px calc(28px - var(--bar-room));
+    padding-inline: 28px;
   }
 
   .history-reading .history-deck {
@@ -339,7 +328,7 @@
 
 @media (width <= 1000px) {
   .history-view {
-    padding-inline: 32px calc(32px - var(--bar-room));
+    padding-inline: 32px;
   }
 
   .history-deck {
@@ -367,7 +356,7 @@
   .history-alone {
     overflow: visible;
     padding-block: 24px 40px;
-    padding-inline: 16px calc(16px - var(--bar-room));
+    padding-inline: 16px;
   }
 
   .history-list,
@@ -381,7 +370,7 @@
 
   .history-view,
   .history-deck {
-    padding-inline: 16px calc(16px - var(--bar-room));
+    padding-inline: 16px;
   }
 
   .history-view {

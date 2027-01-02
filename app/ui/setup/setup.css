@@ -1,10 +1,9 @@
 .setup {
-  --in: max(calc(64px - var(--bar-room)), calc((100% - 1120px) / 2));
+  --in: max(64px, calc((100% - 1120px) / 2));
   block-size: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
-  scrollbar-gutter: stable both-edges;
 }
 
 .setup > .k-empty {
@@ -586,7 +585,7 @@
 
 @media (width <= 860px) {
   .setup {
-    --in: calc(16px - var(--bar-room));
+    --in: 16px;
   }
 
   .setup-head {

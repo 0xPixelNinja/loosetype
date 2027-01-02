@@ -89,9 +89,8 @@
 
 .k-page {
   block-size: 100%;
-  scrollbar-gutter: stable;
   padding-block: 44px 64px;
-  padding-inline: 64px calc(64px - var(--bar-room));
+  padding-inline: 64px;
 }
 
 .k-split {
@@ -115,16 +114,14 @@
 
 .k-split-list {
   flex: 1;
-  scrollbar-gutter: stable;
   padding-block-end: 16px;
-  padding-inline: 10px calc(10px - var(--bar-room));
+  padding-inline: 10px;
 }
 
 .k-split-details {
   min-block-size: 0;
-  scrollbar-gutter: stable;
   padding-block: 44px 56px;
-  padding-inline: 64px calc(64px - var(--bar-room));
+  padding-inline: 64px;
 }
 
 .k-actions {
@@ -148,7 +145,7 @@
   .k-page,
   .k-split-details {
     padding-block: 32px 48px;
-    padding-inline: 32px calc(32px - var(--bar-room));
+    padding-inline: 32px;
   }
 }
 
@@ -157,7 +154,6 @@
   .k-frame {
     display: block;
     overflow: hidden auto;
-    scrollbar-gutter: stable;
   }
 
   .k-menu {
@@ -215,6 +211,6 @@
     /* A switch takes presses a little beyond its edge. */
     overflow: clip visible;
     padding-block: 24px 40px;
-    padding-inline: 16px calc(16px - var(--bar-room));
+    padding-inline: 16px;
   }
 }

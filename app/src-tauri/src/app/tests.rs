@@ -691,6 +691,23 @@ fn an_update_is_fetched_by_itself_and_installed_when_the_app_closes() {
 }
 
 #[test]
+fn a_plain_restart_installs_nothing_and_waits_for_the_dictation() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    rig.talk();
+    assert_eq!(rig.app.restart().unwrap_err().code, ErrorCode::Busy);
+    rig.app.cancel_dictation().unwrap();
+    let end = Instant::now() + Duration::from_secs(20);
+    while rig.app.restart().is_err() {
+        assert!(Instant::now() < end, "the app never came to rest");
+        thread::sleep(Duration::from_millis(50));
+    }
+    rig.app.shut_down(Ending::Quit);
+    assert!(lock(&releases.installed).is_empty());
+}
+
+#[test]
 fn restarting_to_update_waits_for_the_dictation() {
     let releases = FakeReleases::new(Ok(Some("2.0.0")));
     let rig = releases.rig(true);

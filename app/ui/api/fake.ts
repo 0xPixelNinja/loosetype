@@ -44,8 +44,6 @@ type FakeOptions = {
   settings?: Partial<Settings>;
   /** How long work and downloads take. Tests use 0. */
   pace?: number;
-  /** macOS cannot say whether full access was given. */
-  unknownAccess?: boolean;
   /** Opening the system's settings gives the permission at once, which no real system does. */
   grantOnOpen?: boolean;
   /** A Mac before 27.3. */
@@ -108,7 +106,6 @@ export function fakeFromAddress(search: string): Api {
     platform: query.get("platform") === "mac" ? "mac" : "windows",
     settings,
     grantOnOpen: false,
-    unknownAccess: query.get("access") === "unknown",
     olderMac: query.get("mac") === "older",
     ...(after ? { grantAfter: Number(after) * 1000 } : {}),
     ...(side ? { listSide: side } : {}),
@@ -243,10 +240,6 @@ export function createFake(options: FakeOptions = {}): Api {
   if (scene === "no_access") {
     grants.set("send_paste", { kind: "denied" });
     grants.set("read_context", { kind: "denied" });
-  }
-  if (options.unknownAccess) {
-    grants.set("send_paste", { kind: "unknown" });
-    grants.set("read_context", { kind: "unknown" });
   }
   let granting: ReturnType<typeof setTimeout> | undefined;
 
@@ -644,6 +637,10 @@ export function createFake(options: FakeOptions = {}): Api {
       if (update.kind !== "ready") return fail("not_found");
       if (bar.kind === "listening" || waiting.length > 0) return fail("busy");
       setUpdate({ kind: "none" });
+      return ok(null);
+    },
+    restart() {
+      if (bar.kind === "listening" || waiting.length > 0) return fail("busy");
       return ok(null);
     },
     reportProblem: () => ok(null),

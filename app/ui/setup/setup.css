@@ -79,6 +79,15 @@
   display: none;
 }
 
+.setup-restart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-block-start: 8px;
+  color: var(--soft);
+}
+
 .setup :is(.setup-actions, .setup-foot, .setup-why, .setup-finish) .k-button {
   min-block-size: 44px;
   padding-inline: 22px;

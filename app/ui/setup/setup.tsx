@@ -87,9 +87,7 @@ function Wizard({ ready }: { ready: Ready }) {
   const steps: Step<StepId>[] = ids.map((id, index) => {
     /* A step ahead is not shown as done, even when the system already allows what it asks for. */
     const isDone = met[id] && id !== now && (index <= furthest || isFinished);
-    /* Where the system cannot say and the user did, nothing is claimed either way. */
-    const isTold = id === "access" && access.isToldOn;
-    const isPassed = !met[id] && !isTold && id !== now && (index < furthest || isFinished);
+    const isPassed = !met[id] && id !== now && (index < furthest || isFinished);
     let note: string | undefined;
     if (isPassed && id === "access") note = nameOf(pasteShortcut("mac"), "mac");
     else if (isPassed) note = t("skipped");

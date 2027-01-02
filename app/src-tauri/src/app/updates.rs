@@ -72,6 +72,8 @@ pub struct Updates {
     asked: AtomicBool,
     /// The user heard in this run that an install failed, so no restart by itself now.
     told: AtomicBool,
+    /// A plain restart leaves a waiting update alone.
+    keep: AtomicBool,
 }
 
 impl Updates {
@@ -93,6 +95,7 @@ impl Updates {
             relaunch: AtomicBool::new(false),
             asked: AtomicBool::new(false),
             told: AtomicBool::new(false),
+            keep: AtomicBool::new(false),
         }
     }
 
@@ -255,8 +258,20 @@ impl Inner {
         }
     }
 
+    pub fn restart(&self) -> Result<()> {
+        if !self.is_at_rest() {
+            return Err(ErrorCode::Busy.into());
+        }
+        self.updates.keep.store(true, Ordering::Relaxed);
+        self.shell.restart();
+        Ok(())
+    }
+
     /// Only as the very last thing: on Windows the process ends here.
     pub fn install_update(&self) {
+        if self.updates.keep.load(Ordering::Relaxed) {
+            return;
+        }
         let Some(release) = lock(&self.updates.ready).take() else {
             return;
         };

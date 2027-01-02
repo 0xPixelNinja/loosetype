@@ -71,6 +71,7 @@ forward! {
     update_state() -> UpdateState;
     check_for_update() -> UpdateState;
     restart_to_update() -> ();
+    restart() -> ();
     report_problem() -> ();
     sent_reports() -> Vec<SentReport>;
     report_fault(fault: ScreenFault) -> ();

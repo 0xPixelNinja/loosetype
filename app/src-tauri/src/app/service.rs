@@ -262,6 +262,10 @@ impl AppService for App {
         self.0.restart_to_update()
     }
 
+    fn restart(&self) -> Result<()> {
+        self.0.restart()
+    }
+
     fn report_problem(&self) -> Result<()> {
         let about = &self.0.computer.about;
         let system = match Platform::current() {

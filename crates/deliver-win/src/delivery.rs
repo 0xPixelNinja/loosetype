@@ -236,7 +236,8 @@ impl WindowsDelivery {
         job.clipboard.pump(Duration::ZERO);
         let sent = Instant::now();
         tracing::debug!(after = ?job.began.elapsed(), "sending the paste keys");
-        if !keys::paste(paste_chord(class)) {
+        let program = job.to.app_id.as_ref().map_or("", |id| id.expose());
+        if !keys::paste(paste_chord(program, class)) {
             return job.copy(CopyReason::NoAccess);
         }
         if remote {

@@ -11,6 +11,7 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chord {
     CtrlV,
+    CtrlShiftV,
     ShiftInsert,
 }
 
@@ -97,10 +98,16 @@ pub fn kind(program: &str, class: &str) -> Kind {
     }
 }
 
-/// mintty and PuTTY do not paste on Ctrl+V.
-pub fn paste_chord(class: &str) -> Chord {
+/// Terminals that paste on Ctrl+Shift+V unless the user has changed it.
+const CTRL_SHIFT_V: [&str; 4] = ["alacritty", "wezterm-gui", "tabby", "hyper"];
+
+/// mintty and PuTTY do not paste on Ctrl+V either.
+pub fn paste_chord(program: &str, class: &str) -> Chord {
+    let program = stem(program).to_ascii_lowercase();
     if class.eq_ignore_ascii_case("mintty") || class.eq_ignore_ascii_case("putty") {
         Chord::ShiftInsert
+    } else if CTRL_SHIFT_V.contains(&program.as_str()) {
+        Chord::CtrlShiftV
     } else {
         Chord::CtrlV
     }
@@ -137,8 +144,16 @@ mod tests {
 
     #[test]
     fn terminals_without_ctrl_v_get_shift_insert() {
-        assert_eq!(paste_chord("PuTTY"), Chord::ShiftInsert);
-        assert_eq!(paste_chord("ConsoleWindowClass"), Chord::CtrlV);
+        assert_eq!(paste_chord("putty.exe", "PuTTY"), Chord::ShiftInsert);
+        assert_eq!(paste_chord("cmd.exe", "ConsoleWindowClass"), Chord::CtrlV);
+    }
+
+    #[test]
+    fn terminals_that_paste_with_shift_get_it() {
+        for program in ["Alacritty.exe", "wezterm-gui.exe", "Tabby.exe", "Hyper.exe"] {
+            assert_eq!(paste_chord(program, ""), Chord::CtrlShiftV, "{program}");
+        }
+        assert_eq!(paste_chord("WindowsTerminal.exe", ""), Chord::CtrlV);
     }
 
     #[test]

@@ -40,19 +40,24 @@ fn send(inputs: &[INPUT]) -> bool {
     sent as usize == inputs.len()
 }
 
-fn held(modifier: VIRTUAL_KEY, key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> [INPUT; 4] {
-    [
-        virtual_key(modifier, KEYBD_EVENT_FLAGS(0)),
-        virtual_key(key, flags),
-        virtual_key(key, flags | KEYEVENTF_KEYUP),
-        virtual_key(modifier, KEYEVENTF_KEYUP),
-    ]
+/// The key pressed and released while the modifiers are down.
+fn held(modifiers: &[VIRTUAL_KEY], key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> Vec<INPUT> {
+    let down = modifiers
+        .iter()
+        .map(|m| virtual_key(*m, KEYBD_EVENT_FLAGS(0)));
+    let tap = [flags, flags | KEYEVENTF_KEYUP].map(|flags| virtual_key(key, flags));
+    let up = modifiers
+        .iter()
+        .rev()
+        .map(|m| virtual_key(*m, KEYEVENTF_KEYUP));
+    down.chain(tap).chain(up).collect()
 }
 
 pub fn paste(chord: Chord) -> bool {
     send(&match chord {
-        Chord::CtrlV => held(VK_CONTROL, VK_V, KEYBD_EVENT_FLAGS(0)),
-        Chord::ShiftInsert => held(VK_SHIFT, VK_INSERT, KEYEVENTF_EXTENDEDKEY),
+        Chord::CtrlV => held(&[VK_CONTROL], VK_V, KEYBD_EVENT_FLAGS(0)),
+        Chord::CtrlShiftV => held(&[VK_CONTROL, VK_SHIFT], VK_V, KEYBD_EVENT_FLAGS(0)),
+        Chord::ShiftInsert => held(&[VK_SHIFT], VK_INSERT, KEYEVENTF_EXTENDEDKEY),
     })
 }
 
@@ -62,7 +67,7 @@ pub fn type_strokes(strokes: &[Stroke]) -> bool {
     for stroke in strokes {
         match *stroke {
             Stroke::LineBreak => {
-                inputs.extend(held(VK_SHIFT, VK_RETURN, KEYBD_EVENT_FLAGS(0)));
+                inputs.extend(held(&[VK_SHIFT], VK_RETURN, KEYBD_EVENT_FLAGS(0)));
             }
             Stroke::Unit(unit) => {
                 let none = VIRTUAL_KEY(0);

@@ -19,6 +19,7 @@ mod tests;
 pub mod texts;
 pub mod updates;
 
+use std::path::PathBuf;
 #[cfg(any(target_os = "macos", test))]
 use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};

@@ -39,6 +39,7 @@ just app
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [development guide](docs/DEVELOPMENT.md), [notes on each part](docs/PARTS.md) |
 
 ## Help
+- [See what is planned](https://github.com/0xPixelNinja/loosetype/issues/71)
 - [Report a bug or suggest something](https://github.com/0xPixelNinja/loosetype/issues/new/choose)
 - [Report a security problem in private](SECURITY.md)
 - [Contribute](CONTRIBUTING.md)

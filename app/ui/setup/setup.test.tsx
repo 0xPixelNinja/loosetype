@@ -191,7 +191,7 @@ test("downloads only the small pack unless more is asked for", async () => {
 });
 
 test("shows one download over everything, and lets the practice start with the small pack", async () => {
-  const { api } = app({ pace: 3 });
+  const { api } = app({ pace: 1 });
   show(api);
   await userEvent.click(await larger(LARGER));
   await press("Download 704 MB");

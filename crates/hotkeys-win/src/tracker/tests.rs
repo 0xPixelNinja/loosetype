@@ -291,3 +291,99 @@ fn the_state_is_checked_often_only_while_something_is_open() {
     keys.key(event(RCTRL, false, &[RCTRL]));
     assert!(!keys.unsettled());
 }
+
+const BACK: u16 = 0x05;
+const LSHIFT: u16 = 0xA0;
+
+fn back_button(modifiers: &[Modifier]) -> Tracker {
+    tracker(vec![
+        bound(DICTATE, BACK, modifiers, true),
+        bound(CANCEL, ESCAPE, &[], true),
+    ])
+}
+
+fn kept(down: bool) -> KeyEvent {
+    KeyEvent {
+        swallowed: true,
+        ..event(BACK, down, &[])
+    }
+}
+
+#[test]
+fn a_mouse_button_is_pressed_and_released_once() {
+    let mut keys = back_button(&[]);
+    assert_eq!(keys.key(kept(true)), pressed(DICTATE));
+    assert_eq!(keys.swallow(), Some(ESCAPE));
+    assert_eq!(keys.is_down(DICTATE, |_| false), None);
+    assert!(keys.busy(|_| false));
+    assert!(!keys.poll(&[(BACK, false)], 0));
+    assert!(!keys.poll(&[(BACK, false)], 10_000));
+    assert_eq!(keys.key(kept(false)), released(DICTATE));
+    assert!(!keys.busy(|_| false));
+    assert!(!keys.unsettled());
+}
+
+#[test]
+fn a_mouse_button_wants_exactly_its_modifiers() {
+    let mut keys = back_button(&[Modifier::Ctrl]);
+    for held in [&[][..], &[LCTRL, LSHIFT]] {
+        assert_eq!(keys.key(event(BACK, true, held)), [], "{held:?}");
+        assert_eq!(keys.key(event(BACK, false, held)), [], "{held:?}");
+    }
+    assert_eq!(keys.key(event(BACK, true, &[RCTRL])), pressed(DICTATE));
+    assert_eq!(keys.key(event(RCTRL, false, &[RCTRL])), released(DICTATE));
+    assert_eq!(keys.key(event(BACK, false, &[])), []);
+}
+
+#[test]
+fn an_injected_mouse_button_is_ignored() {
+    let mut keys = back_button(&[]);
+    let injected = KeyEvent {
+        injected: true,
+        ..event(BACK, true, &[])
+    };
+    assert_eq!(keys.key(injected), []);
+    assert!(!keys.poll(&[(BACK, true)], 0));
+    assert!(!keys.poll(&[(BACK, true)], 10_000));
+}
+
+#[test]
+fn pressing_again_after_a_missed_release_ends_the_recording() {
+    let mut keys = back_button(&[]);
+    keys.key(kept(true));
+    let lost = vec![HotkeyEvent::Lost {
+        reason: LostReason::HookRemoved,
+    }];
+    assert_eq!(keys.key(kept(true)), lost);
+    assert_eq!(keys.key(kept(false)), []);
+    assert_eq!(keys.key(kept(true)), pressed(DICTATE));
+}
+
+#[test]
+fn a_kept_button_that_reads_as_down_has_got_past_the_hook() {
+    let mut keys = back_button(&[]);
+    keys.key(kept(true));
+    assert!(!keys.poll(&[(BACK, true)], 0));
+    assert!(keys.poll(&[(BACK, true)], HOOK_GRACE_MS));
+}
+
+#[test]
+fn losing_the_desktop_ends_a_mouse_press() {
+    let mut keys = back_button(&[]);
+    keys.key(kept(true));
+    assert_eq!(
+        keys.desktop(false),
+        lost(LostReason::InputDesktopUnavailable)
+    );
+    assert!(!keys.busy(|_| false));
+}
+
+#[test]
+fn only_a_button_with_win_or_alt_needs_the_menu_masked() {
+    assert!(back_button(&[Modifier::Meta]).needs_mask(DICTATE));
+    assert!(back_button(&[Modifier::Alt]).needs_mask(DICTATE));
+    assert!(!back_button(&[Modifier::Ctrl]).needs_mask(DICTATE));
+    assert!(!right_ctrl().needs_mask(DICTATE));
+    assert_eq!(back_button(&[]).buttons().collect::<Vec<_>>().len(), 1);
+    assert_eq!(right_ctrl().buttons().count(), 0);
+}

@@ -115,6 +115,11 @@ impl Worker {
         match message {
             Message::Key(key) => {
                 for event in self.tracker.key(key) {
+                    if let HotkeyEvent::Pressed { id, .. } = event
+                        && self.tracker.needs_mask(id)
+                    {
+                        system::mask_menu();
+                    }
                     self.send(event);
                 }
             }
@@ -190,6 +195,10 @@ impl Worker {
         self.watched
             .lone_modifiers
             .set(self.tracker.lone_modifiers());
+        self.watched.buttons.set(self.tracker.buttons());
+        if let Some(hook) = &self.hook {
+            hook.sync_mouse();
+        }
         Ok(outcomes)
     }
 

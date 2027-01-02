@@ -11,6 +11,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Mac: default is Option+Space, which needs no permission. `handy-keys` is not a dependency there: its event tap also catches the mouse. In secure input, key events stop but modifier changes still arrive.
 - While a shortcut that is a modifier alone is held, report the first other key as `OtherKey`, without saying which. It usually means the user wanted Ctrl+C.
 - Never change bindings while a key is down. A release must be seen within 300 ms or reported as `Lost`.
+- Windows: a mouse button press that the hook keeps from other programs never shows in the key state, so a lost release is only noticed at the next press. The mouse hook is there only while needed, and stays until a kept press has had its release.
 
 ## Paste
 - Proven on a real Windows PC: delayed rendering with read receipts, a byte-for-byte restore, and copying instead of pasting when the window changed or belongs to an administrator.

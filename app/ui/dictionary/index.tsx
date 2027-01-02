@@ -68,9 +68,8 @@ export function Dictionary() {
       showMessage(t("not_deleted"));
       return;
     }
-    const { term, sounds_like = null, language = null } = word;
-    showMessage(t("deleted", { word: term }), () => {
-      void api.addWord({ term, sounds_like, language }).then((undone) => {
+    showMessage(t("deleted", { word: word.term }), () => {
+      void api.undoRemoveWord(word.id).then((undone) => {
         if (undone.status === "error") showMessage(t("not_restored"));
       });
     });

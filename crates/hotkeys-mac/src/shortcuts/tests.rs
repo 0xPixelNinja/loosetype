@@ -194,7 +194,14 @@ fn refusals_say_why() {
         let error = error_for(Shortcut::new(modifiers, key));
         assert_eq!(error, Some(ErrorCode::PermissionDenied), "{key}");
     }
-    for key in ["CapsLock", "F21", "PrintScreen", ""] {
+    for key in [
+        "CapsLock",
+        "F21",
+        "PrintScreen",
+        "",
+        "MouseMiddle",
+        "MouseBack",
+    ] {
         let error = error_for(Shortcut::new([], key));
         assert_eq!(error, Some(ErrorCode::ShortcutUnsupported), "{key}");
     }

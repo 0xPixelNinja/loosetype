@@ -16,6 +16,10 @@ pub enum Modifier {
 
 /// `key` is a W3C `KeyboardEvent.code` value, so the screens and the system listeners use one
 /// set of names. A modifier held alone is the key itself: `ControlRight`, `MetaRight`, `Fn`.
+///
+/// Three names are ours, for mouse buttons: `MouseMiddle`, `MouseBack` and `MouseForward`. Only
+/// Windows can bind them; elsewhere `bind` answers `ShortcutUnsupported`. They want exactly their
+/// modifiers, and the press does not reach other programs. Left and right are never shortcuts.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 pub struct Shortcut {
     pub modifiers: Vec<Modifier>,

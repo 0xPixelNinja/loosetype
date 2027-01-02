@@ -129,6 +129,7 @@ fn patient() -> Deadlines {
         load: PATIENCE,
         transcribe_ms: |_| 120_000,
         cancel: PATIENCE,
+        detect: PATIENCE,
         ..Deadlines::default()
     }
 }
@@ -231,6 +232,61 @@ fn succeeds(fault: EngineFault) {
         assert_eq!(transcript.language.as_str(), "en");
     }
     assert_eq!(host.starts(), 1);
+}
+
+impl Host {
+    fn identify(&self) -> Result<Option<Guess>> {
+        let languages = ["en", "de"].map(|l| LanguageTag::parse(l).unwrap());
+        let samples = Private::new(samples::speech_like(1000));
+        self.host.identify(&pack(), &samples, &languages)
+    }
+}
+
+#[test]
+fn identifies_a_language_and_keeps_the_process() {
+    let scratch = Scratch::new();
+    let host = Host::new(&scratch.engine("engine"), EngineFault::None, patient());
+    host.host.warm(&pack()).unwrap();
+    for _ in 0..2 {
+        let guess = host.identify().unwrap().unwrap();
+        assert_eq!(guess.language.as_str(), "de");
+    }
+    assert_eq!(host.starts(), 1);
+}
+
+#[test]
+fn a_hung_detector_is_ended_soon_and_left_alone_after_a_few_misses() {
+    let scratch = Scratch::new();
+    let exe = scratch.engine("engine");
+    let detect = Duration::from_secs(2);
+    let deadlines = Deadlines {
+        detect,
+        ..patient()
+    };
+    let host = Host::new(&exe, EngineFault::Hang, deadlines);
+    for miss in 1..=limits::DETECT_MISSES {
+        let started = Instant::now();
+        assert_eq!(host.identify().unwrap_err().code, ErrorCode::EngineTimeout);
+        assert!(started.elapsed() < detect * 5);
+        wait_for("the stuck process ends", || !running(&exe));
+        assert_eq!(host.starts(), miss as usize);
+    }
+    assert_eq!(host.identify().unwrap_err().code, ErrorCode::EngineTimeout);
+    assert_eq!(host.starts(), limits::DETECT_MISSES as usize);
+}
+
+#[test]
+fn a_failing_detector_gets_one_try() {
+    let scratch = Scratch::new();
+    let exe = scratch.engine("engine");
+    let host = Host::new(&exe, EngineFault::CrashOnTranscribe, patient());
+    assert_eq!(host.identify().unwrap_err().code, ErrorCode::EngineCrashed);
+    assert_eq!(host.starts(), 1);
+    let missing = Host::with(patient(), |_| None);
+    assert_eq!(
+        missing.identify().unwrap_err().code,
+        ErrorCode::EngineMissing
+    );
 }
 
 #[test]

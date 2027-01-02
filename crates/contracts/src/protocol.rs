@@ -1,7 +1,7 @@
 //! How the app talks to a speech engine: frames over the worker's stdin and stdout.
 //!
 //! A frame is `u32` header length, JSON header, `u32` payload length, payload. Numbers are little
-//! endian. Only `transcribe` has a payload: 16 kHz mono `f32` samples.
+//! endian. Only `transcribe` and `detect` have a payload: 16 kHz mono `f32` samples.
 //!
 //! The host sends `hello` first and the worker answers `ready`. Requests run one at a time, but
 //! `cancel` and `shutdown` may arrive during one, so the worker reads stdin on its own thread. A
@@ -12,7 +12,9 @@ use std::io::{self, Read, Write};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{EngineFile, EngineId, Error, ErrorCode, LanguageTag, PackId, Private, Result, limits};
+use crate::{
+    EngineFile, EngineId, Error, ErrorCode, Guess, LanguageTag, PackId, Private, Result, limits,
+};
 
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const MAX_HEADER_BYTES: u32 = 256 * 1024;
@@ -35,6 +37,11 @@ pub enum HostMessage {
         id: u32,
         languages: Vec<LanguageTag>,
         phrases: Vec<Private<String>>,
+    },
+    /// Which of `languages` is spoken. Only after a `load` of a language detector.
+    Detect {
+        id: u32,
+        languages: Vec<LanguageTag>,
     },
     /// The worker still answers the cancelled request, with `cancelled`.
     Cancel {
@@ -59,6 +66,11 @@ pub enum WorkerMessage {
         id: u32,
         text: Private<String>,
         language: LanguageTag,
+        took_ms: u32,
+    },
+    Detected {
+        id: u32,
+        guess: Option<Guess>,
         took_ms: u32,
     },
     /// `id` is `None` when the fault belongs to no request.

@@ -3,8 +3,8 @@
 use std::time::{Duration, Instant};
 
 use loosetype_testkit::{
-    FakeAudio, FakeDesktop, FakeHotkeys, FakeOverlay, FakePacks, FakeReporter, FakeSounds,
-    FakeStartup, FakeText, FakeTranscriber, LogCapture, MARKER, MemoryStore, WavCodec,
+    FakeAudio, FakeDesktop, FakeHotkeys, FakeIdentifier, FakeOverlay, FakePacks, FakeReporter,
+    FakeSounds, FakeStartup, FakeText, FakeTranscriber, LogCapture, MARKER, MemoryStore, WavCodec,
     assert_unmarked, example_manifest, installed, samples,
 };
 
@@ -50,6 +50,7 @@ struct Rig {
     overlay: FakeOverlay,
     startup: FakeStartup,
     shell: Arc<FakeShell>,
+    identifier: FakeIdentifier,
 }
 
 fn tag(text: &str) -> LanguageTag {
@@ -80,6 +81,7 @@ fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
     let shell = Arc::new(FakeShell::default());
     let name = |text| CodeName::parse(text).unwrap();
     let microphone = audio.clone();
+    let identifier = FakeIdentifier::default();
     let app = App::start(Parts {
         computer: Computer {
             about: faults::Computer {
@@ -101,11 +103,8 @@ fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
         delivery: Arc::new(desktop.clone()),
         permissions: Arc::new(desktop.clone()),
         engine: Arc::new(FakeTranscriber::answering(MARKER)),
-        packs: Arc::new(
-            FakePacks::new(example_manifest().packs)
-                .with_installed("example-vad")
-                .with_installed("example-en-uk"),
-        ),
+        identifier: Arc::new(identifier.clone()),
+        packs: Arc::new(packs_with_detector()),
         pack_loaded: Box::new(|_, _| Ok(())),
         text: Arc::new(FakeText),
         sounds: Arc::new(FakeSounds::default()),
@@ -124,7 +123,18 @@ fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
         overlay,
         startup,
         shell,
+        identifier,
     }
+}
+
+fn packs_with_detector() -> FakePacks {
+    let mut catalog = example_manifest().packs;
+    let mut detector = catalog[0].clone();
+    detector.id = DETECTOR_PACK.into();
+    catalog.push(detector);
+    FakePacks::new(catalog)
+        .with_installed("example-vad")
+        .with_installed("example-en-uk")
 }
 
 impl Rig {
@@ -340,6 +350,77 @@ fn the_menu_moves_a_language_to_the_front_and_opens_screens() {
     ));
     rig.app.choose(Action::Open(Screen::Settings));
     assert_eq!(*lock(&rig.shell.opened), [Screen::Settings]);
+}
+
+fn waits_for(what: &str, done: impl Fn() -> bool) {
+    let end = Instant::now() + SOON;
+    while !done() {
+        assert!(Instant::now() < end, "never: {what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn detector_status(rig: &Rig) -> PackStatus {
+    let id = DETECTOR_PACK.into();
+    rig.app.0.services.packs.status(&id).unwrap()
+}
+
+#[test]
+fn the_detector_is_downloaded_once_a_second_language_is_added() {
+    let rig = rig(|settings| settings.dictation_languages = vec![tag("en")]);
+    rig.app.look_around();
+    assert_eq!(detector_status(&rig), PackStatus::Available);
+    let languages = vec![tag("en"), tag("uk")];
+    rig.app
+        .change_setting(SettingChange::DictationLanguages(languages))
+        .unwrap();
+    assert!(matches!(
+        detector_status(&rig),
+        PackStatus::Installed { .. }
+    ));
+    let mut events = rig.events.try_iter();
+    assert!(!events.any(|event| matches!(
+        event,
+        AppEvent::Pack { progress } if progress.id.0 == DETECTOR_PACK
+    )));
+}
+
+#[test]
+fn a_language_heard_goes_first_and_the_next_dictation_is_still_listened_to() {
+    let rig = rig(|_| {});
+    let languages = || rig.app.settings().unwrap().dictation_languages;
+    waits_for("the detector", || {
+        matches!(detector_status(&rig), PackStatus::Installed { .. })
+    });
+    rig.identifier.hears("uk", 1_000);
+    rig.dictate();
+    waits_for("the language kept", || {
+        languages() == [tag("uk"), tag("en")]
+    });
+    rig.identifier.hears("en", 1_000);
+    rig.dictate();
+    waits_for("the other one", || languages() == [tag("en"), tag("uk")]);
+}
+
+#[test]
+fn a_language_chosen_on_the_menu_holds_for_the_next_dictation() {
+    let rig = rig(|_| {});
+    waits_for("the detector", || {
+        matches!(detector_status(&rig), PackStatus::Installed { .. })
+    });
+    rig.identifier.hears("uk", 1_000);
+    // the one that is first already
+    rig.app.choose(Action::Language(tag("en")));
+    rig.dictate();
+    assert!(rig.identifier.asked().is_empty());
+    rig.app
+        .change_setting(SettingChange::DictationLanguages(vec![
+            tag("uk"),
+            tag("en"),
+        ]))
+        .unwrap();
+    rig.dictate();
+    assert!(rig.identifier.asked().is_empty());
 }
 
 #[test]

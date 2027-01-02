@@ -58,6 +58,14 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - TinyASR: use the Rust interface. Add 0.5 s of silence at both ends, since speech at the first sample can give empty text. One language for each recognition.
 - sherpa: the pinned Windows library uses the static C runtime, so that program needs `-C target-feature=+crt-static`. Only Linux x64, Windows x64 and Mac arm64 are pinned.
 
+## Language detection
+- Only with two or more dictation languages that have an installed pack. With one, nothing is downloaded, loaded or asked.
+- The detector is tinylid (`third_party/tinyasr`) in a second TinyASR engine process, whatever engine turns speech into text. It hears the speech alone, at most 10 s of it.
+- It picks among the user's languages. Below `limits::SURE_PERMILLE` it is not sure, and the language used last is kept. Hindi and Urdu are never told apart for a user of both.
+- The language used last is the first of `Settings::dictation_languages`: a sure answer for a new dictation moves it there. A choice by hand (bar, tray, Languages page) holds for the next dictation.
+- A dictation waits at most `limits::DETECT_DEADLINE_MS`. After `limits::DETECT_MISSES` misses in a row it is left alone until the app starts again.
+- The 0.95 limit was measured on read speech only (FLEURS). Check it on real recordings.
+
 ## Packs
 - Download to `*.part` and resume with `Range`. Check size and hash, unpack with a size limit, check again, then rename. A server may ignore `Range` and send everything.
 - Check free space for both packed and unpacked files. Stop after 60 s without progress. Keep the old pack until the new one has loaded once.

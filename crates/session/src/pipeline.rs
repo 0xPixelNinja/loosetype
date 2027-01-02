@@ -5,16 +5,17 @@ use std::sync::Arc;
 
 use loosetype_contracts::*;
 
-use crate::Services;
 use crate::gate::Gate;
-use crate::lookups;
 use crate::message::{Msg, Step};
 use crate::report::Guard;
 use crate::save::Speech;
+use crate::{Services, language, lookups};
 
 pub(crate) struct Pipeline {
     pub services: Services,
     pub settings: Settings,
+    /// Off when the user has just chosen the language by hand.
+    pub detect: bool,
     pub run: u64,
     pub gate: Arc<Gate>,
     pub inbox: Sender<Msg>,
@@ -26,6 +27,8 @@ struct Loaded {
     context: ContextResult,
     target: Target,
     copy: Option<CopyReason>,
+    /// Just recorded, not taken from history.
+    fresh: bool,
 }
 
 /// Text ready for delivery.
@@ -75,7 +78,9 @@ impl Pipeline {
     fn work(&self, speech: Speech, kept: &mut Kept) -> Attempt<()> {
         let speech = self.load(speech, kept)?;
         self.alive()?;
-        let (transcript, pack) = self.transcribe(&speech)?;
+        let settings = self.settings_for(&speech);
+        self.alive()?;
+        let (transcript, pack) = self.transcribe(&speech, &settings)?;
         self.report(Step::Transcribed);
 
         self.alive()?;
@@ -121,6 +126,7 @@ impl Pipeline {
                     context: recording.context,
                     target: recording.target,
                     copy: recording.copy,
+                    fresh: true,
                 })
             }
             Speech::Stored { id, restore } => {
@@ -143,16 +149,42 @@ impl Pipeline {
                     id,
                     target: Target::default(),
                     copy: Some(CopyReason::Requested),
+                    fresh: false,
                 })
             }
         }
     }
 
-    fn transcribe(&self, speech: &Loaded) -> Attempt<(Transcript, InstalledPack)> {
-        let pack = lookups::pack(&self.services, &self.settings)?;
+    /// The settings with the language of this recording first.
+    fn settings_for(&self, speech: &Loaded) -> Settings {
+        let mut settings = self.settings.clone();
+        let heard = self
+            .detect
+            .then(|| language::heard(&self.services, &settings, &speech.samples))
+            .flatten();
+        let Some(language) = heard else {
+            return settings;
+        };
+        if speech.fresh {
+            let _ = self.inbox.send(Msg::Heard {
+                run: self.run,
+                language: language.clone(),
+            });
+        }
+        settings.dictation_languages.retain(|l| *l != language);
+        settings.dictation_languages.insert(0, language);
+        settings
+    }
+
+    fn transcribe(
+        &self,
+        speech: &Loaded,
+        settings: &Settings,
+    ) -> Attempt<(Transcript, InstalledPack)> {
+        let pack = lookups::pack(&self.services, settings)?;
         let request = TranscribeRequest {
             samples: speech.samples.clone(),
-            languages: self.settings.dictation_languages.clone(),
+            languages: settings.dictation_languages.clone(),
             phrases: self
                 .services
                 .text

@@ -29,6 +29,18 @@ fn the_list_is_valid_and_offers_what_it_should() {
 }
 
 #[test]
+#[ignore = "downloads 6 MB from the real addresses"]
+fn installs_the_real_language_detector() {
+    let dir = tempfile::tempdir().unwrap();
+    let packs = Packs::bundled(dir.path(), 16_000).unwrap();
+    assert_eq!(install(&packs, DETECTOR_PACK), done());
+    let ready = packs.installed(&DETECTOR_PACK.into()).unwrap();
+    let roles: Vec<&str> = ready.files.iter().map(|f| f.role.as_str()).collect();
+    assert_eq!(roles, ["lid", "vad"]);
+    assert!(ready.files.iter().all(|f| f.path.is_file()));
+}
+
+#[test]
 #[ignore = "downloads 35 MB from the real addresses"]
 fn installs_a_real_pack() {
     let dir = tempfile::tempdir().unwrap();

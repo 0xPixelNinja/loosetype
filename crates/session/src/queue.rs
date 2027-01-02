@@ -19,6 +19,10 @@ pub(crate) struct Dictation {
     pub capture: Option<Box<Capture>>,
     /// The settings from when it ended, so that the language can be changed while talking.
     pub settings: Option<Settings>,
+    /// Off when the user chose the language by hand just before or while this was recorded.
+    pub detect: bool,
+    /// How many choices by hand there had been when it ended.
+    pub choices: u64,
     /// On disk and waiting for its turn to be processed.
     pub ready: Option<Speech>,
     /// Transcribed and cleaned, waiting to be delivered.
@@ -36,6 +40,8 @@ impl Dictation {
             gate: Arc::default(),
             capture: None,
             settings: None,
+            detect: true,
+            choices: 0,
             ready: None,
             prepared: None,
             handed_on: None,
@@ -153,7 +159,7 @@ impl Core {
         };
         let (run, gate) = (dictation.run, Arc::clone(&dictation.gate));
         // The language no longer matters, and delivery reads no setting.
-        let pipeline = self.pipeline(run, gate, self.settings.clone());
+        let pipeline = self.pipeline(run, gate, self.settings.clone(), false);
         self.step(run, SessionInput::Cleaned);
         self.runtime
             .work(Box::new(move || pipeline.deliver(*prepared)));
@@ -178,16 +184,18 @@ impl Core {
             return;
         };
         let (run, gate) = (dictation.run, Arc::clone(&dictation.gate));
+        let detect = dictation.detect;
         self.processing = Some(run);
-        let pipeline = self.pipeline(run, gate, settings);
+        let pipeline = self.pipeline(run, gate, settings, detect);
         self.runtime
             .work(Box::new(move || pipeline.prepare(speech)));
     }
 
-    fn pipeline(&self, run: u64, gate: Arc<Gate>, settings: Settings) -> Pipeline {
+    fn pipeline(&self, run: u64, gate: Arc<Gate>, settings: Settings, detect: bool) -> Pipeline {
         Pipeline {
             services: self.services.clone(),
             settings,
+            detect,
             run,
             gate,
             inbox: self.inbox.clone(),
@@ -274,6 +282,7 @@ impl Core {
         }
         let mut dictation = Dictation::new(self.run);
         dictation.settings = Some(settings);
+        dictation.choices = self.choices;
         dictation.ready = Some(Speech::Stored { id, restore });
         let recording = self.dictations.iter().position(Dictation::is_recording);
         let place = recording.unwrap_or(self.dictations.len());

@@ -30,7 +30,7 @@ Every crate depends on `crates/contracts` and on no other part. The engine progr
 1. **Arming.** The key goes down. The microphone opens, the field is checked, text near the cursor is read and the engine starts to load, all at once. In a password field everything is dropped and the bar says so.
 2. **Listening.** Starts only when real samples arrive. From here on the samples are spooled to disk about once a second, so a crash does not lose the recording.
 3. **Finishing.** Records 250 ms more, then saves the audio. Recognition never starts before the audio is safe on disk.
-4. **Transcribing.** A dead or stuck engine is restarted and tried once more. After that the recording stays in history with a retry button.
+4. **Transcribing.** A user with several languages gets the language told first, see PARTS.md. A dead or stuck engine is restarted and tried once more. After that the recording stays in history with a retry button.
 5. **Cleaning.** Fillers, spacing, dictionary. The original is kept.
 6. **Delivering.** `delivery_mode` decides. If the window changed, or that is unclear, the text is copied and not pasted. "Typed" is shown only with evidence (`Delivery::is_typed`).
 

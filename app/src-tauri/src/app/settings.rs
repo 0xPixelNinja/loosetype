@@ -1,5 +1,6 @@
 //! Changing a setting, with everything that follows from it.
 
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -31,8 +32,26 @@ impl Inner {
         })
     }
 
-    pub fn change(&self, change: SettingChange) -> Result<Settings> {
-        let _one = lock(&self.changing);
+    pub fn change(self: &Arc<Self>, change: SettingChange) -> Result<Settings> {
+        let one = lock(&self.changing);
+        // Another language put first by hand, as on the Languages page.
+        if let SettingChange::DictationLanguages(new) = &change {
+            let old = self.store.settings()?.dictation_languages;
+            if !old.is_empty() && old.first() != new.first() {
+                self.session(|session| session.language_chosen())?;
+            }
+        }
+        let new = self.changed(change)?;
+        if new.dictation_languages.len() < 2 {
+            self.services.identifier.close();
+        }
+        drop(one);
+        self.get_detector();
+        Ok(new)
+    }
+
+    /// The caller holds `changing`.
+    fn changed(&self, change: SettingChange) -> Result<Settings> {
         let old = self.store.settings()?;
         let mut new = old.clone();
         let login_asked = matches!(change, SettingChange::StartAtLogin(_));
@@ -149,11 +168,38 @@ impl Inner {
         }
     }
 
-    pub fn use_first(&self, language: LanguageTag) -> Result<()> {
-        let mut languages = self.store.settings()?.dictation_languages;
-        languages.retain(|other| *other != language);
-        languages.insert(0, language);
-        self.change(SettingChange::DictationLanguages(languages))
-            .map(drop)
+    /// The choice on the bar's menu. It counts also when the language is the first already.
+    pub fn use_first(self: &Arc<Self>, language: LanguageTag) -> Result<()> {
+        let languages = self.store.settings()?.dictation_languages;
+        self.session(|session| session.language_chosen())?;
+        self.change(SettingChange::DictationLanguages(first(
+            languages, language,
+        )))
+        .map(drop)
     }
+
+    /// A dictation was heard in this language, which is the one to keep from now on: it goes
+    /// first, where the menu shows it and an unsure dictation takes it from.
+    pub fn keep_language(&self, language: &LanguageTag) {
+        let _one = lock(&self.changing);
+        let kept = self.store.settings().and_then(|settings| {
+            let languages = settings.dictation_languages;
+            if languages.first() == Some(language) || !languages.contains(language) {
+                return Ok(());
+            }
+            let reordered = first(languages, language.clone());
+            self.changed(SettingChange::DictationLanguages(reordered))
+                .map(drop)
+        });
+        if let Err(error) = kept {
+            tracing::warn!(code = %error.code, "language not kept");
+        }
+    }
+}
+
+/// `languages` with `language` before the others.
+fn first(mut languages: Vec<LanguageTag>, language: LanguageTag) -> Vec<LanguageTag> {
+    languages.retain(|other| *other != language);
+    languages.insert(0, language);
+    languages
 }

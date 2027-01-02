@@ -2,8 +2,8 @@
 
 use loosetype_contracts::*;
 
-use crate::Services;
 use crate::message::Msg;
+use crate::{Services, language};
 
 /// The field where the user begins to talk, and the text near its cursor.
 pub(crate) fn field(services: &Services, read_nearby: bool, run: u64, inbox: &Sender<Msg>) {
@@ -36,6 +36,7 @@ pub(crate) fn pack(services: &Services, settings: &Settings) -> Result<Installed
 /// Starts loading the engine while the user talks. A broken pack is reported by the
 /// transcription; only a missing language is worth telling at once.
 pub(crate) fn engine(services: &Services, settings: &Settings, run: u64, inbox: &Sender<Msg>) {
+    language::prepare(services, settings);
     let loaded = pack(services, settings).and_then(|pack| services.transcriber.prepare(&pack));
     let Err(error) = loaded else { return };
     tracing::warn!(code = %error.code, "engine not loaded");

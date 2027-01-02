@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 1,
+  "revision": 2,
   "packs": [
     {
       "id": "silero-vad",
@@ -32,6 +32,38 @@
       "memory_mb": 10,
       "licence": "MIT",
       "credit": null
+    },
+    {
+      "id": "tinylid",
+      "version": "1",
+      "kind": "helper",
+      "engine": "tinyasr",
+      "min_engine_version": "0.1.0",
+      "languages": [],
+      "requires": [
+        "silero-vad"
+      ],
+      "files": [
+        {
+          "role": "lid",
+          "path": "tinylid.bin",
+          "urls": [
+            "https://huggingface.co/TelegramMessenger/TinyASR/resolve/688bb321efd4609a4ff1378647faba0a6ce4e48e/models/tinylid.bin.gz"
+          ],
+          "compression": "gzip",
+          "download": {
+            "bytes": 3877996,
+            "sha256": "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"
+          },
+          "installed": {
+            "bytes": 4443098,
+            "sha256": "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"
+          }
+        }
+      ],
+      "memory_mb": 60,
+      "licence": "Apache-2.0",
+      "credit": "Trained mainly on YODAS v3 by ESPnet, CC BY 3.0: https://huggingface.co/datasets/espnet/yodas3"
     },
     {
       "id": "tinyasr-en-ru-uk",

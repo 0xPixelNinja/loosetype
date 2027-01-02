@@ -41,6 +41,15 @@ pub const ENGINE_LOAD_DEADLINE_MS: u32 = 30_000;
 pub const ENGINE_IDLE_UNLOAD_MS: u32 = 300_000;
 pub const ENGINE_RETRIES: u32 = 1;
 
+/// A dictation waits no longer than this to learn its language.
+pub const DETECT_DEADLINE_MS: u32 = 500;
+/// After this many misses in a row the detector is left alone until the app starts again.
+pub const DETECT_MISSES: u32 = 3;
+/// The detector hears no more of a recording than this.
+pub const DETECT_AUDIO_MS: u32 = 30_000;
+/// Below this share the language counts as not sure.
+pub const SURE_PERMILLE: u16 = 950;
+
 pub const DOWNLOAD_STALL_MS: u32 = 60_000;
 
 pub const DEFAULT_RETENTION_DAYS: u16 = 14;

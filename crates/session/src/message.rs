@@ -10,6 +10,13 @@ pub(crate) enum Msg {
     Command(Command, Sender<Result<()>>),
     BarState(Sender<BarState>),
     Settings(Settings),
+    /// The user chose the dictation language by hand.
+    LanguageChosen,
+    /// The language a new dictation was surely in.
+    Heard {
+        run: u64,
+        language: LanguageTag,
+    },
     Microphone {
         run: u64,
         opened: Result<Receiver<AudioEvent>>,

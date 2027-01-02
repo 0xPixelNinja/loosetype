@@ -83,6 +83,24 @@ fn main() {
                     }
                 }
             }
+            HostMessage::Detect { id, languages } => {
+                match fault {
+                    "crash-on-transcribe" => exit(CRASH),
+                    "hang" => loop {
+                        thread::park();
+                    },
+                    _ => {}
+                }
+                thread::sleep(slow);
+                WorkerMessage::Detected {
+                    id,
+                    guess: languages.into_iter().next_back().map(|language| Guess {
+                        language,
+                        share_permille: 990,
+                    }),
+                    took_ms: 1,
+                }
+            }
             HostMessage::Cancel { .. } => continue,
             HostMessage::Shutdown => return,
         };

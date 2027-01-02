@@ -4,6 +4,7 @@ use std::io;
 use std::panic;
 use std::process::{self, ExitCode};
 
+mod detect;
 mod engine;
 mod text;
 

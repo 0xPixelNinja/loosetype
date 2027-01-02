@@ -202,10 +202,14 @@ impl Core {
             }
             return;
         }
+        // A choice by hand holds for the dictation that follows it.
+        let (detect, choices) = (!std::mem::take(&mut self.chosen), self.choices);
         let Some(dictation) = self.dictation(run) else {
             return;
         };
         dictation.settings = Some(settings);
+        dictation.detect = detect;
+        dictation.choices = choices;
         let Some(capture) = dictation.capture.as_mut() else {
             return;
         };

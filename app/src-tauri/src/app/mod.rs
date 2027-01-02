@@ -67,6 +67,8 @@ pub struct Parts {
     pub delivery: Arc<dyn TextDelivery>,
     pub permissions: Arc<dyn Permissions>,
     pub engine: Arc<dyn Transcriber>,
+    /// Runs in a process of its own, beside the speech engine.
+    pub identifier: Arc<dyn LanguageIdentifier>,
     pub packs: Arc<dyn PackManager>,
     pub pack_loaded: Loaded,
     pub text: Arc<dyn TextProcessor>,
@@ -125,7 +127,13 @@ impl App {
         let faults = Arc::new(Faults::new(Arc::clone(&parts.reporter), blank));
         parts.reporter.set_consent(settings.crash_reports)?;
 
+        let (heard, languages_heard) = unbounded();
         let services = Services {
+            identifier: parts.identifier,
+            heard: Arc::new(move |language: &LanguageTag| {
+                // Fails only when the app is ending.
+                let _ = heard.send(language.clone());
+            }),
             clock: parts.clock,
             codec: parts.codec,
             probe: parts.probe,
@@ -176,10 +184,14 @@ impl App {
         }));
         app.0.bind_again(&settings);
         app.listen(news, |app, event| app.session_event(event));
+        app.listen(languages_heard, |app, language| {
+            app.keep_language(&language)
+        });
         app.listen(progress, |app, progress| app.downloaded(progress));
         app.listen(to_announce, |app, state| app.announce(&state));
         let inner = Arc::clone(&app.0);
         thread::spawn(move || {
+            inner.get_detector();
             if let Err(error) = inner.remove_unused_packs() {
                 tracing::warn!(code = %error.code, "unused packs not removed");
             }
@@ -214,6 +226,7 @@ impl App {
             .take();
         drop(session);
         self.0.services.transcriber.unload();
+        self.0.services.identifier.close();
     }
 
     pub fn tray_menu(&self) -> Result<Menu> {
@@ -242,6 +255,7 @@ impl App {
     /// it.
     pub fn look_around(&self) {
         self.0.bind_if_broken();
+        self.0.get_detector();
         let devices = lock(&self.0.devices).devices().unwrap_or_default();
         let permissions = self.0.permissions();
         let settings = self.0.settings().ok();

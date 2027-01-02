@@ -260,6 +260,8 @@ pub trait PackManager: Send + Sync {
     fn import(&self, file: &Path) -> Result<PackId>;
     /// Helpers go with the last pack that needs them.
     fn remove(&self, id: &PackId) -> Result<()>;
+    /// A listed pack with the files of its helpers, when all of them are installed and intact.
+    fn installed(&self, id: &PackId) -> Option<InstalledPack>;
     /// The installed pack to use. `LanguageMissing` when there is none.
     fn resolve(&self, languages: &[LanguageTag], choice: &ModelChoice) -> Result<InstalledPack>;
 }

@@ -14,7 +14,7 @@ use std::time::Instant;
 use loosetype_contracts::protocol::{
     Frame, HostMessage, PROTOCOL_VERSION, WorkerMessage, bytes_to_samples, read_frame, write_frame,
 };
-use loosetype_contracts::{EngineFile, EngineId, ErrorCode, LanguageTag, Private, Result};
+use loosetype_contracts::{EngineFile, EngineId, ErrorCode, Guess, LanguageTag, Private, Result};
 
 pub trait Engine: Send + 'static {
     fn load(&mut self, files: &[EngineFile], threads: u16) -> Result<()>;
@@ -27,6 +27,11 @@ pub trait Engine: Send + 'static {
         phrases: &[Private<String>],
         cancelled: &dyn Fn() -> bool,
     ) -> Result<(Private<String>, LanguageTag)>;
+
+    /// Which of `languages` is spoken, for an engine that can tell.
+    fn detect(&mut self, _samples: &[f32], _languages: &[LanguageTag]) -> Result<Option<Guess>> {
+        Err(ErrorCode::EngineProtocol.into())
+    }
 }
 
 pub struct Identity {
@@ -102,7 +107,9 @@ pub fn serve<W: Write + Send + 'static>(
                     }
                 })?;
             }
-            HostMessage::Load { id, .. } | HostMessage::Transcribe { id, .. } => {
+            HostMessage::Load { id, .. }
+            | HostMessage::Transcribe { id, .. }
+            | HostMessage::Detect { id, .. } => {
                 lock(&outbox).pending.insert(id);
                 if requests.send(frame).is_err() {
                     return Err(ErrorCode::EngineCrashed.into());
@@ -126,7 +133,9 @@ fn run<W: Write>(
     outbox: &Shared<W>,
 ) {
     for frame in queue {
-        let (HostMessage::Load { id, .. } | HostMessage::Transcribe { id, .. }) = frame.message
+        let (HostMessage::Load { id, .. }
+        | HostMessage::Transcribe { id, .. }
+        | HostMessage::Detect { id, .. }) = frame.message
         else {
             continue;
         };
@@ -153,6 +162,13 @@ fn run<W: Write>(
                     id,
                     text,
                     language,
+                    took_ms: took_ms(),
+                }),
+            HostMessage::Detect { languages, .. } => bytes_to_samples(frame.payload.expose())
+                .and_then(|samples| engine.detect(&samples, &languages))
+                .map(|guess| WorkerMessage::Detected {
+                    id,
+                    guess,
                     took_ms: took_ms(),
                 }),
             _ => continue,
@@ -260,6 +276,17 @@ mod tests {
     fn answered(id: u32, message: &WorkerMessage) -> bool {
         matches!(message, WorkerMessage::Result { id: got, text, .. }
             if *got == id && text.expose().ends_with(" 3"))
+    }
+
+    #[test]
+    fn an_engine_that_cannot_detect_says_so() {
+        let mut host = Host::start();
+        let message = HostMessage::Detect {
+            id: 1,
+            languages: vec![],
+        };
+        host.send(&message, &samples_to_bytes(&[0.0]));
+        assert_eq!(host.receive(), failed(Some(1), ErrorCode::EngineProtocol));
     }
 
     #[test]

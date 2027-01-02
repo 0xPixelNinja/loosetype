@@ -50,7 +50,29 @@ impl Inner {
         started
     }
 
+    /// Fetches the language detector, if the user has come to need it. A download that stopped is
+    /// tried again.
+    pub fn get_detector(self: &Arc<Self>) {
+        let Ok(settings) = self.store.settings() else {
+            return;
+        };
+        if settings.dictation_languages.len() < 2 {
+            return;
+        }
+        let (packs, id) = (&self.services.packs, PackId::from(DETECTOR_PACK));
+        if matches!(packs.status(&id), Ok(PackStatus::Installed { .. })) {
+            return;
+        }
+        if let Err(error) = packs.install(&id, self.downloads.clone()) {
+            tracing::warn!(code = %error.code, "language detector not downloaded");
+        }
+    }
+
     pub fn downloaded(self: &Arc<Self>, progress: PackProgress) {
+        // The detector is fetched without a word.
+        if progress.id.0 == DETECTOR_PACK {
+            return;
+        }
         let shown = match lock(&self.board).current() {
             BarState::Downloading { language, percent } => Some((language.clone(), *percent)),
             _ => None,

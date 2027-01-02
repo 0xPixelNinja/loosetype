@@ -145,19 +145,21 @@ mod tests {
         let begun = Instant::now();
         assert_eq!(pool.run(true, SHORT), Err(Miss::Late));
         assert!(begun.elapsed() < LONG);
-        assert_eq!(pool.run(false, LONG), Ok(1));
+        // Only a new thread can answer. Which number it drew depends on who ran first.
+        assert!(pool.run(false, LONG).is_ok());
         drop(closed);
     }
 
     #[test]
     fn stuck_threads_are_bounded_and_their_places_come_back() {
-        let (pool, gate, started) = gated(2);
+        let (pool, gate, _started) = gated(2);
         let closed = gate.lock().unwrap();
         for _ in 0..5 {
             assert_eq!(pool.run(true, SHORT), Err(Miss::Late));
         }
         assert_eq!(pool.run(false, SHORT), Err(Miss::Late));
-        assert_eq!(started.load(Ordering::SeqCst), 2);
+        // A thread counts from the moment it is asked for, whether or not it has run yet.
+        assert_eq!(pool.alive.load(Ordering::SeqCst), 2);
 
         drop(closed);
         let until = Instant::now() + LONG;

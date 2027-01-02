@@ -99,6 +99,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 
 ## Crash reports
 - Build a new event from `CrashReport`. Do not clean an existing one. No messages, breadcrumbs, paths, names or memory dumps.
+- Only our releases know where to send them: the address comes from `LOOSETYPE_CRASH_ADDRESS` when the app is built. Any other build sends nothing.
 
 ## Screens
 - The Mac permission step uses Apple's own words. Declining is a normal choice: text is copied and the user presses Cmd+V.

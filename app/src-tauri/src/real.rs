@@ -21,6 +21,9 @@ use crate::app::{App, Computer, Ending, Parts, faults};
 use crate::shell::DesktopShell;
 use crate::{Service, releases, store, system};
 
+/// Where crash reports go. Only our releases are built with it; without it nothing is ever sent.
+const CRASH_ADDRESS: Option<&str> = option_env!("LOOSETYPE_CRASH_ADDRESS");
+
 /// What a test program may put in place of the real thing.
 pub struct Replace {
     /// Called twice, see `Parts::microphone`.
@@ -127,10 +130,9 @@ fn launch(
     let Some(store) = store::open(&dir, &codec, texts) else {
         process::exit(1);
     };
-    // No address: nothing is ever sent.
     let reporter = Arc::new(CrashReporter::new(
         &dir.join("reports"),
-        None,
+        CRASH_ADDRESS.filter(|address| !address.is_empty()),
         Arc::clone(&clock),
     )?);
     install_panic_hook(

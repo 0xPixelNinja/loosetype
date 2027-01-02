@@ -1,8 +1,13 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Settles the races between a cancel and the jobs of one dictation: whichever comes first wins.
 #[derive(Default)]
-pub(crate) struct Gate(Mutex<State>);
+pub(crate) struct Gate {
+    state: Mutex<State>,
+    /// Set when the app quits: nothing more is delivered, and what is on disk stays.
+    shut: AtomicBool,
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum State {
@@ -32,9 +37,14 @@ impl Gate {
         self.advance(State::Saved)
     }
 
-    /// False when the dictation was cancelled, and then nothing may be typed or copied.
+    /// False when the dictation was cancelled or the app is quitting, and then nothing may be
+    /// typed or copied.
     pub fn commit(&self) -> bool {
-        self.advance(State::Committed)
+        !self.shut.load(Ordering::SeqCst) && self.advance(State::Committed)
+    }
+
+    pub fn shut(&self) {
+        self.shut.store(true, Ordering::SeqCst);
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -51,6 +61,6 @@ impl Gate {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

@@ -29,6 +29,7 @@ mod message;
 mod parts;
 mod pipeline;
 mod queue;
+mod quit;
 mod report;
 mod runtime;
 mod save;

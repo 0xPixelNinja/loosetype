@@ -357,6 +357,23 @@ impl TextDelivery for WindowsDelivery {
             (_, None) => job.copy(CopyReason::WindowChanged),
         }
     }
+
+    fn press_enter(&self, to: &Target) -> bool {
+        let _turn = self
+            .one_at_a_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (_, now) = self.probe.look(FIELD_WAIT);
+        now.window.is_some()
+            && now.window == to.window
+            && now.field.is_some()
+            && now.field == to.field
+            && now.password != Known::Yes
+            && !now.elevated
+            && Front::is_still(to)
+            && !keys::modifiers_down()
+            && keys::enter()
+    }
 }
 
 #[cfg(test)]

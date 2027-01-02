@@ -1,5 +1,7 @@
 //! UI Automation on its own thread, because a call into a hung app does not return in time.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ptr;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -7,8 +9,9 @@ use std::time::{Duration, Instant};
 
 use loosetype_contracts::Private;
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
 };
+use windows::Win32::System::Ole::SafeArrayDestroy;
 use windows::Win32::UI::Accessibility::*;
 use windows::core::Interface;
 
@@ -37,6 +40,8 @@ const INERT: [UIA_CONTROLTYPE_ID; 9] = [
 
 #[derive(Clone, Copy, Default)]
 pub struct Focused {
+    /// A hash of the element's runtime id, which no other element on the desktop has.
+    pub id: Option<u64>,
     pub password: Option<bool>,
     pub editable: Option<bool>,
 }
@@ -166,9 +171,32 @@ fn focused_field(automation: &IUIAutomation2) -> Focused {
             .and_then(|p| p.cast::<IUIAutomationTextPattern>())
             .is_ok();
         Focused {
+            id: identity(automation, &element),
             password,
             editable: editable(control, writable, has_text),
         }
+    }
+}
+
+fn identity(automation: &IUIAutomation2, element: &IUIAutomationElement) -> Option<u64> {
+    // SAFETY: calls on live COM objects of this thread. Both arrays are ours to free, and the
+    // numbers are read before that.
+    unsafe {
+        let array = element
+            .GetRuntimeId()
+            .ok()
+            .filter(|array| !array.is_null())?;
+        let mut numbers = ptr::null_mut();
+        let count = automation.IntSafeArrayToNativeArray(array, &mut numbers);
+        let _ = SafeArrayDestroy(array);
+        let count = usize::try_from(count.ok()?).ok()?;
+        if numbers.is_null() {
+            return None;
+        }
+        let mut hasher = DefaultHasher::new();
+        std::slice::from_raw_parts(numbers, count).hash(&mut hasher);
+        CoTaskMemFree(Some(numbers.cast()));
+        (count > 0).then(|| hasher.finish())
     }
 }
 

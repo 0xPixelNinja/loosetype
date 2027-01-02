@@ -402,7 +402,13 @@ fn a_problem_report_says_the_versions_and_nothing_else() {
     let rig = rig(|_| {});
     rig.app.report_problem().unwrap();
     let address = lock(&rig.shell.addresses).pop().unwrap();
-    assert!(address.ends_with("&version=1.2.3&system=Linux%2010.0.1"));
+    let system = match Platform::current() {
+        Platform::Windows => "Windows",
+        Platform::Mac => "macOS",
+        Platform::Linux => "Linux",
+    };
+    let end = format!("&version=1.2.3&system={system}%2010.0.1");
+    assert!(address.ends_with(&end), "{address}");
 }
 
 #[test]

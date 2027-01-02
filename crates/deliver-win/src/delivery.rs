@@ -9,12 +9,12 @@ use loosetype_contracts::{
 };
 use windows::Win32::UI::WindowsAndMessaging::IsWindow;
 
-use crate::apps::paste_chord;
+use crate::apps::{is_chromium, paste_chord};
 use crate::clipboard::{Audience, Clipboard, Old};
 use crate::keys;
 use crate::probe::{Front, WindowsProbe, class_name};
 use crate::proof::{Tail, occurrences, occurrences_on_screen};
-use crate::receipt::settled;
+use crate::receipt::{App, others_read, settled};
 use crate::text::{clipboard_units, prepare, strokes};
 use crate::uia::Shown;
 
@@ -150,6 +150,7 @@ impl WindowsDelivery {
         &self,
         job: &Job<'_>,
         front: Front,
+        app: App,
         sent: Instant,
         before: Option<&Before>,
     ) -> Delivery {
@@ -170,16 +171,10 @@ impl WindowsDelivery {
                 }
                 looked = Instant::now();
             }
-            // Once the text is handed over, by another program or before the keys, Windows does
-            // not tell us about the app's read.
-            if reads
-                .iter()
-                .any(|(at, by)| *at < sent || *by != Some(front.process))
-            {
+            if others_read(sent, &reads, app) {
                 longest = AFTER_OTHER_READER;
             }
-            if let Some(read) = settled(sent, Instant::now(), &reads, front.process, quiet, longest)
-            {
+            if let Some(read) = settled(sent, Instant::now(), &reads, app, quiet, longest) {
                 return if read {
                     Delivery::Read
                 } else {
@@ -210,6 +205,9 @@ impl WindowsDelivery {
             }
         };
         let before = if remote { None } else { self.before(job) };
+        let into_chromium_field = !remote
+            && is_chromium(class)
+            && self.probe.automation.focused(BEFORE_WAIT).editable == Some(true);
         let units = clipboard_units(job.text.expose());
         let publish = || {
             if remote {
@@ -234,6 +232,8 @@ impl WindowsDelivery {
         let Some(front) = Front::now().filter(|front| Some(front.id()) == job.to.window) else {
             return job.copy(CopyReason::WindowChanged);
         };
+        // A request that is already waiting was made before the keys, and must count as such.
+        job.clipboard.pump(Duration::ZERO);
         let sent = Instant::now();
         tracing::debug!(after = ?job.began.elapsed(), "sending the paste keys");
         if !keys::paste(paste_chord(class)) {
@@ -242,7 +242,11 @@ impl WindowsDelivery {
         if remote {
             return job.leave_on_clipboard(Delivery::SentUnconfirmed);
         }
-        let result = self.proof(job, front, sent, before.as_ref());
+        let app = App {
+            process: front.process,
+            reads_unnamed: into_chromium_field,
+        };
+        let result = self.proof(job, front, app, sent, before.as_ref());
         let readers: Vec<_> = job
             .clipboard
             .reads()

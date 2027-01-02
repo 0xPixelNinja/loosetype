@@ -1,7 +1,8 @@
 //! Which window and field have focus.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, Once, PoisonError};
+use std::thread;
 use std::time::Duration;
 
 use loosetype_contracts::{AppKind, Known, Private, SameTarget, Target, TargetProbe};
@@ -77,11 +78,45 @@ fn focused_window(thread: u32) -> Option<(String, i32)> {
     Some((class_name(info.hwndFocus), style))
 }
 
-#[derive(Default)]
+/// How often to look for a new window to ask early.
+const WAKE_PAUSE: Duration = Duration::from_millis(250);
+
+/// Asks each such program once, as soon as it is in front and before the user reaches a password
+/// field in it. One thread for the whole run.
+fn wake_late_programs() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        thread::spawn(|| {
+            let automation = Automation::default();
+            let mut asked = Vec::new();
+            loop {
+                thread::sleep(WAKE_PAUSE);
+                if let Some(front) = Front::now()
+                    && !asked.contains(&front.process)
+                    && apps::follows_focus_only_when_asked(&class_name(front.window))
+                {
+                    automation.focused(Duration::from_secs(1));
+                    asked.push(front.process);
+                }
+            }
+        });
+    });
+}
+
 pub struct WindowsProbe {
     pub(crate) automation: Automation,
     /// By path. The session asks four times a second.
     names: Mutex<HashMap<String, String>>,
+}
+
+impl Default for WindowsProbe {
+    fn default() -> Self {
+        wake_late_programs();
+        Self {
+            automation: Automation::default(),
+            names: Mutex::default(),
+        }
+    }
 }
 
 impl WindowsProbe {

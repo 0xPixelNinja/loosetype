@@ -1,0 +1,69 @@
+import { useEffect, useRef, useState } from "react";
+import type { Modifier, Shortcut } from "../generated/bindings";
+
+const MODIFIER_KEY = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
+
+function modifiersOf(event: KeyboardEvent): Modifier[] {
+  const held: [Modifier, boolean][] = [
+    ["ctrl", event.ctrlKey],
+    ["alt", event.altKey],
+    ["shift", event.shiftKey],
+    ["meta", event.metaKey],
+  ];
+  return held.flatMap(([modifier, isHeld]) => (isHeld ? [modifier] : []));
+}
+
+/**
+ * Takes the next shortcut pressed on the keyboard, also a modifier alone. While it records, no key
+ * does anything else. Escape stops it, and Tab stops it and moves on.
+ */
+export function useRecorder(onRecord: (shortcut: Shortcut) => void) {
+  const [isRecording, setRecording] = useState(false);
+  const report = useRef(onRecord);
+  useEffect(() => {
+    report.current = onRecord;
+  });
+  useEffect(() => {
+    if (!isRecording) return;
+    /* The modifier that is down by itself. Any second key ends that. */
+    let alone: string | undefined;
+    let held = 0;
+    const stop = () => setRecording(false);
+    const take = (shortcut: Shortcut) => {
+      report.current(shortcut);
+      stop();
+    };
+    const swallow = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const down = (event: KeyboardEvent) => {
+      const modifiers = modifiersOf(event);
+      if (event.code === "Tab" && modifiers.length === 0) return stop();
+      swallow(event);
+      if (event.repeat || !event.code) return;
+      if (event.code === "Escape" && modifiers.length === 0) return stop();
+      /* AltGr arrives as a left Ctrl that nobody pressed, then the right Alt. */
+      if (event.key === "AltGraph") alone = event.code;
+      else if (MODIFIER_KEY.test(event.code)) alone = held === 0 ? event.code : undefined;
+      else return take({ modifiers, key: event.code });
+      held += 1;
+    };
+    const up = (event: KeyboardEvent) => {
+      swallow(event);
+      if (!MODIFIER_KEY.test(event.code)) return;
+      held = Math.max(0, held - 1);
+      if (event.code === alone) take({ modifiers: [], key: event.code });
+      alone = undefined;
+    };
+    addEventListener("keydown", down, true);
+    addEventListener("keyup", up, true);
+    addEventListener("blur", stop);
+    return () => {
+      removeEventListener("keydown", down, true);
+      removeEventListener("keyup", up, true);
+      removeEventListener("blur", stop);
+    };
+  }, [isRecording]);
+  return { isRecording, toggle: () => setRecording((now) => !now) };
+}

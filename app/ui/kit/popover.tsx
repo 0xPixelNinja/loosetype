@@ -16,7 +16,7 @@ export function Popover({ label, trigger, children }: PopoverProps) {
   return (
     <DialogTrigger>
       {trigger}
-      <AriaPopover className="k-popover" placement="bottom start" offset={6}>
+      <AriaPopover className="k-popover k-nick k-nick-line" placement="bottom start" offset={6}>
         <Dialog className="k-popover-text" aria-label={label}>
           {children}
         </Dialog>

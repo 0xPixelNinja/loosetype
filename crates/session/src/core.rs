@@ -41,6 +41,8 @@ pub(crate) struct Core {
     pub processing: Option<u64>,
     /// A call that cancels the engine has not returned.
     pub cancelling: bool,
+    /// What the keys were last told about recording.
+    keys_told: bool,
 }
 
 impl Core {
@@ -80,6 +82,7 @@ impl Core {
             dictations: Vec::new(),
             processing: None,
             cancelling: false,
+            keys_told: false,
         })
     }
 
@@ -138,11 +141,26 @@ impl Core {
         self.tick_recording(now);
         self.tick_finishing(now);
         self.advance();
+        self.tell_keys();
     }
 
     /// Whether anything can change without a message.
     pub fn needs_ticks(&self) -> bool {
-        !self.dictations.is_empty() || self.bar_until.is_some()
+        !self.dictations.is_empty()
+            || self.bar_until.is_some()
+            || self.keys_told != self.recording().is_some()
+    }
+
+    fn tell_keys(&mut self) {
+        let recording = self.recording().is_some();
+        if recording == self.keys_told {
+            return;
+        }
+        // Never waits: a busy source is told at the next tick.
+        if let Ok(mut hotkeys) = self.hotkeys.try_lock() {
+            hotkeys.set_recording(recording);
+            self.keys_told = recording;
+        }
     }
 
     pub fn now(&self) -> u64 {

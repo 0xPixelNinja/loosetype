@@ -1,4 +1,5 @@
-//! Opens the store, and asks the user what to do when it cannot be opened.
+//! Opens the store, and asks the user what to do when it cannot be opened. Also tells the user
+//! when the app cannot start.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -23,23 +24,16 @@ pub fn open(dir: &Path, codec: &Arc<dyn AudioCodec>, texts: &Texts) -> Option<Sq
             ErrorCode::DiskFull => "disk_full",
             _ => "no_start",
         };
-        let dialog = MessageDialog::new()
-            .set_level(MessageLevel::Warning)
-            .set_title("Loosetype")
-            .set_description(format!(
-                "{}\n\n{}",
-                texts.get(problem),
-                texts.get(&format!("{problem}_help"))
-            ));
         if code != ErrorCode::StorageFailed {
-            let quit = MessageButtons::OkCustom(texts.get("quit").into());
-            dialog.set_buttons(quit).show();
+            give_up(problem, texts);
             return None;
         }
         let start_new = texts.get("start_new").to_owned();
         let buttons = MessageButtons::OkCancelCustom(texts.get("quit").into(), start_new.clone());
         // Quit is the button that Enter presses.
-        if dialog.set_buttons(buttons).show() != MessageDialogResult::Custom(start_new) {
+        if warning(problem, texts).set_buttons(buttons).show()
+            != MessageDialogResult::Custom(start_new)
+        {
             return None;
         }
         if let Err(error) = SqliteStore::set_aside(dir) {
@@ -47,4 +41,21 @@ pub fn open(dir: &Path, codec: &Arc<dyn AudioCodec>, texts: &Texts) -> Option<Sq
             return None;
         }
     }
+}
+
+/// Says why the app has to end. Blocks until the user has answered.
+pub fn give_up(problem: &str, texts: &Texts) {
+    let quit = MessageButtons::OkCustom(texts.get("quit").into());
+    warning(problem, texts).set_buttons(quit).show();
+}
+
+fn warning(problem: &str, texts: &Texts) -> MessageDialog {
+    MessageDialog::new()
+        .set_level(MessageLevel::Warning)
+        .set_title("Loosetype")
+        .set_description(format!(
+            "{}\n\n{}",
+            texts.get(problem),
+            texts.get(&format!("{problem}_help"))
+        ))
 }

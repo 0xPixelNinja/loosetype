@@ -62,6 +62,17 @@ pub fn start(
     handle: &AppHandle,
     replace: Replace,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    // The error ends the app, which would otherwise vanish without a word.
+    launch(handle, replace).inspect_err(|_| {
+        let languages: Vec<_> = sys_locale::get_locales().collect();
+        store::give_up("no_start", Texts::pick(None, &languages));
+    })
+}
+
+fn launch(
+    handle: &AppHandle,
+    replace: Replace,
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let dir = handle.path().app_local_data_dir()?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let codec: Arc<dyn AudioCodec> = Arc::new(FlacCodec);

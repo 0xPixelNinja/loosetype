@@ -26,6 +26,13 @@ fn input(key: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     }
 }
 
+/// A key with its place on the keyboard: a remote desktop and some programs read only that.
+fn virtual_key(key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    // SAFETY: only looks the key up in the keyboard layout.
+    let scan = unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) };
+    input(key, scan as u16, flags)
+}
+
 /// False when Windows did not take every key, for example while input is blocked.
 fn send(inputs: &[INPUT]) -> bool {
     // SAFETY: the size is that of the elements passed.
@@ -33,19 +40,24 @@ fn send(inputs: &[INPUT]) -> bool {
     sent as usize == inputs.len()
 }
 
-fn held(modifier: VIRTUAL_KEY, key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> [INPUT; 4] {
-    [
-        input(modifier, 0, KEYBD_EVENT_FLAGS(0)),
-        input(key, 0, flags),
-        input(key, 0, flags | KEYEVENTF_KEYUP),
-        input(modifier, 0, KEYEVENTF_KEYUP),
-    ]
+/// The key pressed and released while the modifiers are down.
+fn held(modifiers: &[VIRTUAL_KEY], key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> Vec<INPUT> {
+    let down = modifiers
+        .iter()
+        .map(|m| virtual_key(*m, KEYBD_EVENT_FLAGS(0)));
+    let tap = [flags, flags | KEYEVENTF_KEYUP].map(|flags| virtual_key(key, flags));
+    let up = modifiers
+        .iter()
+        .rev()
+        .map(|m| virtual_key(*m, KEYEVENTF_KEYUP));
+    down.chain(tap).chain(up).collect()
 }
 
 pub fn paste(chord: Chord) -> bool {
     send(&match chord {
-        Chord::CtrlV => held(VK_CONTROL, VK_V, KEYBD_EVENT_FLAGS(0)),
-        Chord::ShiftInsert => held(VK_SHIFT, VK_INSERT, KEYEVENTF_EXTENDEDKEY),
+        Chord::CtrlV => held(&[VK_CONTROL], VK_V, KEYBD_EVENT_FLAGS(0)),
+        Chord::CtrlShiftV => held(&[VK_CONTROL, VK_SHIFT], VK_V, KEYBD_EVENT_FLAGS(0)),
+        Chord::ShiftInsert => held(&[VK_SHIFT], VK_INSERT, KEYEVENTF_EXTENDEDKEY),
     })
 }
 
@@ -55,7 +67,7 @@ pub fn type_strokes(strokes: &[Stroke]) -> bool {
     for stroke in strokes {
         match *stroke {
             Stroke::LineBreak => {
-                inputs.extend(held(VK_SHIFT, VK_RETURN, KEYBD_EVENT_FLAGS(0)));
+                inputs.extend(held(&[VK_SHIFT], VK_RETURN, KEYBD_EVENT_FLAGS(0)));
             }
             Stroke::Unit(unit) => {
                 let none = VIRTUAL_KEY(0);

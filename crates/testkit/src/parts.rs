@@ -65,6 +65,11 @@ impl FakeStartup {
     pub fn switch_in_system(&self, on: bool) {
         self.0.lock().unwrap().off_in_system = !on;
     }
+
+    pub fn is_blocked(&self) -> bool {
+        let startup = self.0.lock().unwrap();
+        startup.wanted && startup.off_in_system
+    }
 }
 
 impl StartAtLogin for FakeStartup {

@@ -1,0 +1,19 @@
+{
+  "microphone": "Microphone",
+  "automatic": "Automatic",
+  "language": "Language",
+  "copy_last": "Copy last",
+  "history": "History",
+  "settings": "Settings",
+  "update": "Update",
+  "quit": "Quit",
+  "damaged": "History cannot be opened",
+  "damaged_help": "Start a new one? The old file and your recordings are kept.",
+  "start_new": "Start new",
+  "too_new": "Newer Loosetype needed",
+  "too_new_help": "A newer version saved your history. Install that version to open it.",
+  "disk_full": "The disk is full",
+  "disk_full_help": "Free some space, then start Loosetype again.",
+  "no_start": "Loosetype cannot start",
+  "no_start_help": "Restart the computer, then try again."
+}

@@ -15,6 +15,8 @@
   "paste_with": "Paste with",
   "no_microphone": "No microphone found",
   "choose_microphone": "Choose",
+  "microphone_denied": "Microphone access is off",
+  "open_settings": "Settings",
   "language_missing": "{{language}} is not downloaded",
   "download": "Download",
   "downloading": "Downloading {{language}}",

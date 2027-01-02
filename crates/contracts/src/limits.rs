@@ -16,6 +16,9 @@ pub const OTHER_KEY_CANCEL_MS: u32 = 1_000;
 /// Finished recordings that are not delivered yet, the one being processed included.
 pub const MAX_WAITING: usize = 3;
 
+/// How long one call pauses the shortcuts while a new one is recorded.
+pub const SHORTCUT_PAUSE_MS: u32 = 3_000;
+
 pub const NO_SOUND_HINT_MS: u32 = 6_000;
 /// The warning comes this long before `MAX_DICTATION_MS`.
 pub const TIME_WARNING_MS: u32 = 60_000;

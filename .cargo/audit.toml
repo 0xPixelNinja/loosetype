@@ -13,6 +13,11 @@ ignore = [
     "RUSTSEC-2026-0580",
     "RUSTSEC-2026-0581",
     "RUSTSEC-2026-0582",
+    # zbus, through tauri-plugin-single-instance, only on Linux. The app does not use the plugin
+    # there, so no program contains it. The notices say "unmaintained", not "unsafe".
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
 ]
 
 [output]

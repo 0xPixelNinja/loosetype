@@ -166,7 +166,11 @@ pub trait Store: Send + Sync {
     /// Fails with `InvalidInput` for an empty or repeated term.
     fn add_word(&self, draft: &DictionaryDraft, now: i64) -> Result<DictionaryEntry>;
     fn change_word(&self, id: i64, draft: &DictionaryDraft) -> Result<DictionaryEntry>;
+    /// Erases it from the disk at once.
     fn remove_word(&self, id: i64) -> Result<()>;
+    /// Brings the last removed word back to its old place, for as long as the store is open.
+    /// `NotFound` for any other, and `InvalidInput` when its term was added again.
+    fn undo_remove_word(&self, id: i64) -> Result<()>;
 
     fn settings(&self) -> Result<Settings>;
     fn save_settings(&self, settings: &Settings) -> Result<()>;

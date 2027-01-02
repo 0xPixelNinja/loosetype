@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useApi } from "../api";
 import type { Modifier, Shortcut } from "../generated/bindings";
+
+/** The app ends a pause by itself after three seconds, in case this window is gone. */
+const PAUSE_AGAIN = 1_000;
 
 const MODIFIER_KEY = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
 
@@ -18,11 +22,22 @@ function modifiersOf(event: KeyboardEvent): Modifier[] {
  * does anything else. Escape stops it, and Tab stops it and moves on.
  */
 export function useRecorder(onRecord: (shortcut: Shortcut) => void) {
+  const api = useApi();
   const [isRecording, setRecording] = useState(false);
   const report = useRef(onRecord);
   useEffect(() => {
     report.current = onRecord;
   });
+  useEffect(() => {
+    if (!isRecording) return;
+    /* Otherwise the shortcut in use would dictate instead of reaching this window. */
+    void api.pauseShortcuts(true);
+    const again = setInterval(() => void api.pauseShortcuts(true), PAUSE_AGAIN);
+    return () => {
+      clearInterval(again);
+      void api.pauseShortcuts(false);
+    };
+  }, [api, isRecording]);
   useEffect(() => {
     if (!isRecording) return;
     /* The modifier that is down by itself. Any second key ends that. */

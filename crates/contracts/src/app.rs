@@ -3,9 +3,9 @@ use specta::Type;
 
 use crate::{
     BarPlacement, BarState, Capability, ContextResult, Device, Dictation, DictationId,
-    DictionaryDraft, DictionaryEntry, EncodedAudio, HistoryPage, HistoryQuery, LanguageTag, Pack,
-    PackId, PackProgress, PackStatus, PermissionStatus, Platform, Receiver, Result, ScreenFault,
-    SentReport, SettingChange, Settings, Shortcut, UpdateState,
+    DictionaryDraft, DictionaryEntry, EncodedAudio, ErrorCode, HistoryPage, HistoryQuery,
+    LanguageTag, Pack, PackId, PackProgress, PackStatus, PermissionStatus, Platform, Receiver,
+    Result, ScreenFault, SentReport, SettingChange, Settings, Shortcut, UpdateState,
 };
 
 /// Raise it when a command or event changes shape after the first release.
@@ -85,6 +85,15 @@ pub trait AppService: Send + Sync {
     fn app_info(&self) -> Result<AppInfo>;
     fn settings(&self) -> Result<Settings>;
     fn change_setting(&self, change: SettingChange) -> Result<Settings>;
+    /// The user wants the app to start at login, and the system has it switched off.
+    fn login_blocked(&self) -> Result<bool>;
+    /// Why the dictation shortcut does not work right now, such as `ShortcutTaken`. `None` while it
+    /// works. Ask again after each `Settings` event.
+    fn shortcut_problem(&self) -> Result<Option<ErrorCode>>;
+    /// Keeps the shortcuts quiet while the user records a new one, so that the window gets every
+    /// key. It ends after `limits::SHORTCUT_PAUSE_MS`, so that a window that closes or reloads
+    /// cannot leave the app deaf: call it again each second, and with `false` to end it at once.
+    fn pause_shortcuts(&self, paused: bool) -> Result<()>;
 
     fn bar_state(&self) -> Result<BarState>;
     /// The bar's page reports the size of what it drew.
@@ -133,6 +142,8 @@ pub trait AppService: Send + Sync {
     fn add_word(&self, draft: DictionaryDraft) -> Result<DictionaryEntry>;
     fn change_word(&self, id: i64, draft: DictionaryDraft) -> Result<DictionaryEntry>;
     fn remove_word(&self, id: i64) -> Result<()>;
+    /// Only for the word removed last, which returns to its old place.
+    fn undo_remove_word(&self, id: i64) -> Result<()>;
 
     fn packs(&self) -> Result<Vec<PackView>>;
     /// The packs to offer in setup for these languages on this computer.

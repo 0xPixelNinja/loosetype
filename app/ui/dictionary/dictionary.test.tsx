@@ -91,6 +91,15 @@ test("deletes with undo", async () => {
   expect(await terms(api)).toContain("Reykjavík");
 });
 
+test("an undone word goes back to its old place", async () => {
+  const { api } = open();
+  await userEvent.click(await screen.findByRole("button", { name: "More for Priya Raman" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+  await waitFor(async () => expect(await terms(api)).toEqual(["Reykjavík"]));
+  await userEvent.click(button("Undo"));
+  await waitFor(async () => expect(await terms(api)).toEqual(["Priya Raman", "Reykjavík"]));
+});
+
 test("says when a word could not be deleted", async () => {
   const api = createFake();
   api.removeWord = () => Promise.resolve({ status: "error", error: { code: "storage_failed" } });

@@ -26,6 +26,49 @@ tauri-specta.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+loosetype-audio = { path = "../../crates/audio" }
+loosetype-engine-host = { path = "../../crates/engine-host" }
+loosetype-packs = { path = "../../crates/packs" }
+loosetype-report = { path = "../../crates/report" }
+loosetype-session = { path = "../../crates/session" }
+loosetype-sounds = { path = "../../crates/sounds" }
+loosetype-startup = { path = "../../crates/startup" }
+loosetype-store = { path = "../../crates/store" }
+loosetype-textproc = { path = "../../crates/textproc" }
+rfd.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+tauri = { workspace = true, features = ["tray-icon"] }
+tauri-plugin-single-instance.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+loosetype-context-win = { path = "../../crates/context-win" }
+loosetype-deliver-win = { path = "../../crates/deliver-win" }
+loosetype-hotkeys-win = { path = "../../crates/hotkeys-win" }
+loosetype-overlay-win = { path = "../../crates/overlay-win" }
+loosetype-permissions-win = { path = "../../crates/permissions-win" }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-registry.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+loosetype-context-mac = { path = "../../crates/context-mac" }
+loosetype-overlay-mac = { path = "../../crates/overlay-mac" }
+objc2-app-kit = { workspace = true, features = ["NSWorkspace"] }
+objc2-foundation = { workspace = true, features = ["NSLocale", "NSProcessInfo", "NSString", "NSURL"] }
+
 [dev-dependencies]
 specta-typescript.workspace = true
 tempfile.workspace = true
+
+# The service is tested with fake parts on any system.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+loosetype-session = { path = "../../crates/session" }
+serde_json.workspace = true

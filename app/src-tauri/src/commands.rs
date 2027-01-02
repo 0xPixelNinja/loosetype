@@ -1,7 +1,7 @@
 use loosetype_contracts::*;
 use tauri::{AppHandle, State};
 
-use crate::{Service, bar_window};
+use crate::{Service, fake};
 
 /// One command for each method of `AppService`, with the same name.
 macro_rules! forward {
@@ -9,7 +9,7 @@ macro_rules! forward {
         $(
             #[tauri::command(async)]
             fn $name(service: State<'_, Service>, $($arg: $type),*) -> Result<$output> {
-                service.0.$name($($arg),*)
+                service.app.$name($($arg),*)
             }
         )+
 
@@ -23,6 +23,9 @@ forward! {
     app_info() -> AppInfo;
     settings() -> Settings;
     change_setting(change: SettingChange) -> Settings;
+    login_blocked() -> bool;
+    shortcut_problem() -> Option<ErrorCode>;
+    pause_shortcuts(paused: bool) -> ();
     bar_state() -> BarState;
     start_dictation(press_to_stop: bool) -> ();
     keep_listening() -> ();
@@ -45,6 +48,7 @@ forward! {
     add_word(draft: DictionaryDraft) -> DictionaryEntry;
     change_word(id: i64, draft: DictionaryDraft) -> DictionaryEntry;
     remove_word(id: i64) -> ();
+    undo_remove_word(id: i64) -> ();
     packs() -> Vec<PackView>;
     recommend_packs(languages: Vec<LanguageTag>) -> Vec<PackId>;
     download_pack(id: PackId) -> ();
@@ -66,6 +70,8 @@ forward! {
 
 #[tauri::command(async)]
 fn place_bar(app: AppHandle, service: State<'_, Service>, placement: BarPlacement) -> Result<()> {
-    bar_window::place(&app, placement).map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
-    service.0.place_bar(placement)
+    if service.is_fake {
+        fake::place(&app, placement).map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
+    }
+    service.app.place_bar(placement)
 }

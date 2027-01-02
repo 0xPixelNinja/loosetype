@@ -201,6 +201,10 @@ impl Store for SqliteStore {
         self.run(move |db| db.remove_word(id))
     }
 
+    fn undo_remove_word(&self, id: i64) -> Result<()> {
+        self.run(move |db| db.undo_remove_word(id))
+    }
+
     fn settings(&self) -> Result<Settings> {
         self.run(|db| db.settings())
     }

@@ -26,6 +26,8 @@ pub(crate) struct Db {
     pub codec: Arc<dyn AudioCodec>,
     pub audio_limit: u64,
     pub dir: PathBuf,
+    /// For undo. Only in memory, as the user wants it off the disk.
+    pub removed_word: Option<DictionaryEntry>,
     /// Held as long as the store is open: repairing assumes nobody else is writing.
     pub _lock: Lock,
 }
@@ -62,6 +64,7 @@ impl Db {
             codec,
             audio_limit: limits::MAX_AUDIO_BYTES_ON_DISK,
             dir: dir.to_owned(),
+            removed_word: None,
             _lock: lock,
         };
         // The settings come first: they say how long what is recovered is kept.

@@ -410,6 +410,18 @@ impl AppService for FakeApp {
         Ok(settings)
     }
 
+    fn login_blocked(&self) -> Result<bool> {
+        Ok(self.0.startup.is_blocked())
+    }
+
+    fn shortcut_problem(&self) -> Result<Option<ErrorCode>> {
+        Ok(None)
+    }
+
+    fn pause_shortcuts(&self, _paused: bool) -> Result<()> {
+        Ok(())
+    }
+
     fn bar_state(&self) -> Result<BarState> {
         Ok(self.0.bar.lock().unwrap().clone())
     }
@@ -613,6 +625,12 @@ impl AppService for FakeApp {
 
     fn remove_word(&self, id: i64) -> Result<()> {
         self.0.store.remove_word(id)?;
+        self.0.emit(AppEvent::DictionaryChanged);
+        Ok(())
+    }
+
+    fn undo_remove_word(&self, id: i64) -> Result<()> {
+        self.0.store.undo_remove_word(id)?;
         self.0.emit(AppEvent::DictionaryChanged);
         Ok(())
     }

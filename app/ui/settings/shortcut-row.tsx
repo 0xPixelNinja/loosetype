@@ -1,22 +1,25 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { type Api, useLoaded } from "../api";
 import { Button, KeyCap, useShortcutName } from "../kit";
 import { Row } from "./row";
 import type { GroupProps } from "./save";
-import { ShortcutDialog } from "./shortcut-dialog";
+import { REASONS, ShortcutDialog } from "./shortcut-dialog";
+
+const loadProblem = (api: Api) => api.shortcutProblem();
 
 export function ShortcutRow(props: GroupProps) {
   const { t } = useTranslation("settings");
   const nameOf = useShortcutName();
   const [isOpen, setOpen] = useState(false);
   const { settings, info, notSaved } = props;
+  const broken = useLoaded(loadProblem, ["settings"]).data;
+  const problem =
+    (notSaved === "press_mode" && t("not_saved")) ||
+    (broken && t(REASONS[broken] ?? "shortcut_fails"));
   return (
     <>
-      <Row
-        name="shortcut"
-        title={t("shortcut")}
-        problem={notSaved === "press_mode" && t("not_saved")}
-      >
+      <Row name="shortcut" title={t("shortcut")} problem={problem}>
         <div className="s-control">
           <KeyCap>{nameOf(settings.shortcut, info.platform)}</KeyCap>
           <Button

@@ -70,6 +70,7 @@ async function open(settings: Partial<Settings> = {}, language = "en") {
     undoCancel: note("undo"),
     useOriginal: note("original"),
     openScreen: note("open"),
+    openPermissionSettings: note("allow"),
     openBarMenu: note("menu"),
     downloadPack: note("download"),
     changeSetting(change) {
@@ -280,6 +281,8 @@ test.each([
     'open "settings"',
   ],
   [{ kind: "no_microphone" }, "Choose", 'open "settings"'],
+  [{ kind: "failed", id: null, code: "microphone_denied" }, "Settings", 'allow "microphone"'],
+  [{ kind: "failed", id: null, code: "microphone_busy" }, "Choose", 'open "settings"'],
   [{ kind: "language_missing", language: "ja" }, "Download", 'download "example-ja"'],
   [{ kind: "language_missing", language: "xx" }, "Download", 'open "packs"'],
   [{ kind: "failed", id: "a", code: "engine_crashed" }, "Open", 'open "history"'],
@@ -292,6 +295,15 @@ test.each([
   await wait(0);
   expect(calls).toContain(call);
   expect(calls).not.toContain("start false");
+});
+
+test("only a blocked microphone is called blocked", async () => {
+  const { show } = await open();
+  const said = () => screen.getByRole("status").textContent;
+  show({ kind: "failed", id: null, code: "microphone_denied" });
+  expect(said()).toBe("Microphone access is off");
+  show({ kind: "failed", id: null, code: "no_speech" });
+  expect(said()).toBe("No speech heard. Try again");
 });
 
 test("a line has at most five words and one button", async () => {

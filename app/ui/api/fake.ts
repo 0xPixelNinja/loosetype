@@ -183,6 +183,7 @@ export function createFake(options: FakeOptions = {}): Api {
           "The trains to Gdańsk were late.",
         ]),
       ];
+  let removedWord: DictionaryEntry | undefined;
   let words: DictionaryEntry[] = nothing
     ? []
     : [
@@ -320,6 +321,9 @@ export function createFake(options: FakeOptions = {}): Api {
       }
       return ok(settings);
     },
+    loginBlocked: () => ok(false),
+    shortcutProblem: () => ok(null),
+    pauseShortcuts: () => ok(null),
     barState: () => ok(bar),
     startDictation(press_to_stop) {
       if (bar.kind === "listening") return fail("busy");
@@ -467,7 +471,16 @@ export function createFake(options: FakeOptions = {}): Api {
       return ok(entry);
     },
     removeWord(id) {
+      removedWord = words.find((w) => w.id === id);
       words = words.filter((w) => w.id !== id);
+      emit({ kind: "dictionary_changed" });
+      return ok(null);
+    },
+    undoRemoveWord(id) {
+      if (removedWord?.id !== id) return fail("not_found");
+      if (repeated(removedWord)) return fail("invalid_input");
+      words = [...words, removedWord].sort((a, b) => a.id - b.id);
+      removedWord = undefined;
       emit({ kind: "dictionary_changed" });
       return ok(null);
     },

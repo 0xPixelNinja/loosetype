@@ -1,0 +1,429 @@
+#![allow(clippy::unwrap_used)]
+
+use std::time::{Duration, Instant};
+
+use loosetype_testkit::{
+    FakeAudio, FakeDesktop, FakeHotkeys, FakeOverlay, FakePacks, FakeReporter, FakeSounds,
+    FakeStartup, FakeText, FakeTranscriber, LogCapture, MARKER, MemoryStore, WavCodec,
+    assert_unmarked, example_manifest, installed, samples,
+};
+
+use super::*;
+
+const SOON: Duration = Duration::from_secs(5);
+
+#[derive(Default)]
+struct FakeShell {
+    opened: Mutex<Vec<Screen>>,
+    menus: Mutex<Vec<Menu>>,
+    addresses: Mutex<Vec<String>>,
+}
+
+impl Shell for FakeShell {
+    fn open(&self, screen: Screen) {
+        lock(&self.opened).push(screen);
+    }
+
+    fn show_bar_menu(&self, menu: Menu) -> Result<()> {
+        lock(&self.menus).push(menu);
+        Ok(())
+    }
+
+    fn pick_file(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn open_address(&self, address: &str) -> Result<()> {
+        lock(&self.addresses).push(address.to_owned());
+        Ok(())
+    }
+
+    fn quit(&self) {}
+}
+
+struct Rig {
+    app: App,
+    events: Receiver<AppEvent>,
+    keys: FakeHotkeys,
+    audio: FakeAudio,
+    desktop: FakeDesktop,
+    overlay: FakeOverlay,
+    startup: FakeStartup,
+    shell: Arc<FakeShell>,
+}
+
+fn tag(text: &str) -> LanguageTag {
+    LanguageTag::parse(text).unwrap()
+}
+
+fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
+    rig_with(FakeHotkeys::default(), change)
+}
+
+fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
+    let store = Arc::new(MemoryStore::default());
+    let mut settings = Settings {
+        setup_done: true,
+        start_at_login: false,
+        dictation_languages: vec![tag("en"), tag("uk")],
+        ..Settings::default()
+    };
+    change(&mut settings);
+    store.save_settings(&settings).unwrap();
+    for pack in example_manifest().packs {
+        store.save_installed_pack(&installed(pack)).unwrap();
+    }
+
+    let (audio, desktop) = (FakeAudio::default(), FakeDesktop::default());
+    desktop.focus(FakeDesktop::window(1));
+    let (overlay, startup) = (FakeOverlay::default(), FakeStartup::default());
+    let shell = Arc::new(FakeShell::default());
+    let name = |text| CodeName::parse(text).unwrap();
+    let microphone = audio.clone();
+    let app = App::start(Parts {
+        computer: Computer {
+            about: faults::Computer {
+                app_version: name("1.2.3"),
+                system_version: name("10.0.1"),
+                architecture: name("x86_64"),
+            },
+            memory_mb: 8_192,
+            languages: vec!["de-DE".into()],
+            language_name: |tag| tag.to_string().to_uppercase(),
+        },
+        clock: Arc::new(SystemClock::default()),
+        store,
+        codec: Arc::new(WavCodec),
+        hotkeys: Box::new(keys.clone()),
+        microphone: Box::new(move || Box::new(microphone.clone())),
+        probe: Arc::new(desktop.clone()),
+        context: Arc::new(desktop.clone()),
+        delivery: Arc::new(desktop.clone()),
+        permissions: Arc::new(desktop.clone()),
+        engine: Arc::new(FakeTranscriber::answering(MARKER)),
+        packs: Arc::new(
+            FakePacks::new(example_manifest().packs)
+                .with_installed("example-vad")
+                .with_installed("example-en-uk"),
+        ),
+        pack_loaded: Box::new(|_, _| Ok(())),
+        text: Arc::new(FakeText),
+        sounds: Arc::new(FakeSounds::default()),
+        startup: Arc::new(startup.clone()),
+        reporter: Arc::new(FakeReporter::default()),
+        overlay: Arc::new(overlay.clone()),
+        shell: Arc::clone(&shell) as Arc<dyn Shell>,
+    })
+    .unwrap();
+    Rig {
+        events: app.subscribe(),
+        app,
+        keys,
+        audio,
+        desktop,
+        overlay,
+        startup,
+        shell,
+    }
+}
+
+impl Rig {
+    fn bar(&self, wanted: impl Fn(&BarState) -> bool) -> BarState {
+        let end = Instant::now() + SOON;
+        loop {
+            match self.events.recv_deadline(end) {
+                Ok(AppEvent::Bar { state }) if wanted(&state) => return state,
+                Ok(_) => {}
+                Err(_) => panic!("the bar never said it"),
+            }
+        }
+    }
+
+    /// Holds the key and says one thing.
+    fn talk(&self) {
+        self.keys.press(BindingId::Dictate, 0);
+        let end = Instant::now() + SOON;
+        while !self.audio.is_open() {
+            assert!(Instant::now() < end, "the microphone never opened");
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.audio.play(&samples::speech_like(1_500));
+        self.bar(|state| matches!(state, BarState::Listening { .. }));
+    }
+
+    /// The id of a whole dictation.
+    fn dictate(&self) -> DictationId {
+        self.talk();
+        self.keys.release(BindingId::Dictate, 0);
+        match self.bar(|state| matches!(state, BarState::Typed { .. })) {
+            BarState::Typed { id, .. } => id,
+            _ => unreachable!(),
+        }
+    }
+
+    fn clipboard(&self) -> String {
+        self.desktop.clipboard().unwrap().into_inner()
+    }
+}
+
+#[test]
+fn the_last_text_can_be_copied_even_when_nothing_is_kept() {
+    let rig = rig(|settings| settings.retention_days = 0);
+    let id = rig.dictate();
+    assert!(rig.app.dictation(id.clone()).is_err());
+
+    rig.app.copy_last().unwrap();
+    let copied = BarState::Copied {
+        id: id.clone(),
+        reason: CopyReason::Requested,
+    };
+    assert_eq!(rig.app.bar_state().unwrap(), copied);
+    assert!(rig.clipboard().contains(MARKER));
+    rig.app.use_original(id).unwrap();
+    assert_eq!(rig.clipboard(), MARKER);
+
+    rig.app.delete_history().unwrap();
+    assert_eq!(rig.app.copy_last().unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[test]
+fn a_shortcut_that_is_taken_changes_nothing() {
+    let rig = rig(|_| {});
+    let taken = Shortcut::new([], "F9");
+    rig.keys.take(taken.clone());
+    let before = rig.app.settings().unwrap();
+    let error = rig
+        .app
+        .change_setting(SettingChange::Shortcut(taken))
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::ShortcutTaken);
+    assert_eq!(rig.app.settings().unwrap(), before);
+    rig.dictate();
+}
+
+#[test]
+fn a_shortcut_taken_at_start_is_told_until_it_works() {
+    let wanted = Shortcut::new([], "F9");
+    let keys = FakeHotkeys::default();
+    keys.take(wanted.clone());
+    let rig = rig_with(keys, |settings| settings.shortcut = wanted.clone());
+    let problem = || rig.app.shortcut_problem().unwrap();
+    let told = || {
+        let mut events = rig.events.try_iter();
+        events.any(|event| matches!(event, AppEvent::Settings { .. }))
+    };
+    assert_eq!(problem(), Some(ErrorCode::ShortcutTaken));
+
+    // Another one that is taken too changes nothing.
+    let other = Shortcut::new([], "F8");
+    rig.keys.take(other.clone());
+    let change = SettingChange::Shortcut(other);
+    rig.app.change_setting(change).unwrap_err();
+    assert_eq!(problem(), Some(ErrorCode::ShortcutTaken));
+
+    rig.app.look_around();
+    assert!(problem().is_some());
+    told();
+    rig.keys.give_back(&wanted);
+    rig.app.look_around();
+    assert_eq!(problem(), None);
+    assert!(told());
+    rig.dictate();
+}
+
+#[test]
+fn another_shortcut_ends_the_problem() {
+    let wanted = Shortcut::new([], "F9");
+    let keys = FakeHotkeys::default();
+    keys.take(wanted.clone());
+    let rig = rig_with(keys, |settings| settings.shortcut = wanted);
+    let change = SettingChange::Shortcut(Shortcut::new([], "F8"));
+    rig.app.change_setting(change).unwrap();
+    assert_eq!(rig.app.shortcut_problem().unwrap(), None);
+    rig.dictate();
+}
+
+#[test]
+fn a_pause_of_the_shortcut_ends_by_itself_or_with_a_new_one() {
+    let rig = rig(|_| {});
+    let bound = || {
+        rig.keys
+            .bound(BindingId::Dictate)
+            .map(|shortcut| shortcut.key)
+    };
+    rig.app.pause_shortcuts(true).unwrap();
+    assert_eq!(bound(), None);
+    rig.app.pause_shortcuts(false).unwrap();
+    assert!(bound().is_some());
+
+    rig.app.pause_shortcuts(true).unwrap();
+    let end = Instant::now() + SOON;
+    while bound().is_none() {
+        assert!(Instant::now() < end, "the pause never ended");
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    rig.app.pause_shortcuts(true).unwrap();
+    let new = Shortcut::new([], "F9");
+    rig.app
+        .change_setting(SettingChange::Shortcut(new))
+        .unwrap();
+    assert_eq!(bound().as_deref(), Some("F9"));
+}
+
+#[test]
+fn the_bar_waits_for_the_end_of_setup_and_dictation_does_not() {
+    let rig = rig(|settings| {
+        settings.setup_done = false;
+        settings.start_at_login = true;
+    });
+    let placement = BarPlacement {
+        spot: BarSpot::default(),
+        width: 40,
+        height: 30,
+    };
+    rig.app.place_bar(placement).unwrap();
+    assert_eq!(rig.overlay.shown(), None);
+    rig.dictate();
+
+    assert!(!rig.startup.is_set().unwrap());
+    rig.app
+        .change_setting(SettingChange::SetupDone(true))
+        .unwrap();
+    assert_eq!(rig.overlay.shown(), Some(placement));
+    assert!(rig.startup.is_set().unwrap());
+}
+
+#[test]
+fn the_system_has_the_last_word_about_starting_at_login() {
+    let rig = rig(|_| {});
+    let on = || rig.app.settings().unwrap().start_at_login;
+    assert!(!rig.app.login_blocked().unwrap());
+    rig.startup.switch_in_system(false);
+    let change = SettingChange::StartAtLogin(true);
+    assert!(!rig.app.change_setting(change).unwrap().start_at_login);
+    assert!(!on() && rig.app.login_blocked().unwrap());
+
+    // Another setting does not forget what the user asked for.
+    rig.app
+        .change_setting(SettingChange::Sounds(false))
+        .unwrap();
+    assert!(rig.app.login_blocked().unwrap());
+    rig.startup.switch_in_system(true);
+    assert!(on() && !rig.app.login_blocked().unwrap());
+}
+
+#[test]
+fn the_menu_moves_a_language_to_the_front_and_opens_screens() {
+    let rig = rig(|_| {});
+    rig.app.open_bar_menu().unwrap();
+    let menu = lock(&rig.shell.menus).pop().unwrap();
+    let languages = menu.iter().find_map(|entry| match entry {
+        menu::Entry::Group { label, entries } if label == "Sprache" => Some(entries),
+        _ => None,
+    });
+    let Some(menu::Entry::Item { label, action, .. }) = languages.and_then(|l| l.last()) else {
+        panic!("no languages in the menu");
+    };
+    assert_eq!(label, "UK");
+    rig.app.choose(action.clone());
+    let settings = rig.app.settings().unwrap();
+    assert_eq!(settings.dictation_languages, [tag("uk"), tag("en")]);
+
+    let tray = rig.app.tray_menu().unwrap();
+    assert!(matches!(
+        tray.last(),
+        Some(menu::Entry::Item {
+            action: Action::Quit,
+            ..
+        })
+    ));
+    rig.app.choose(Action::Open(Screen::Settings));
+    assert_eq!(*lock(&rig.shell.opened), [Screen::Settings]);
+}
+
+#[test]
+fn a_download_for_a_missing_language_shows_on_the_bar() {
+    let rig = rig(|_| {});
+    let id = PackId::from("example-en-uk");
+    rig.app.remove_pack(id.clone()).unwrap();
+    rig.app.start_dictation(true).unwrap();
+    rig.bar(|state| matches!(state, BarState::LanguageMissing { .. }));
+    rig.app.download_pack(id).unwrap();
+    rig.bar(|state| matches!(state, BarState::Downloading { .. }));
+    rig.bar(|state| *state == BarState::Idle);
+}
+
+#[test]
+fn a_pack_without_a_language_of_the_user_goes_unless_it_was_chosen() {
+    let id = PackId::from("example-en-uk");
+    let german = |settings: &mut Settings| settings.dictation_languages = vec![tag("de")];
+    let removed = |rig: &Rig| {
+        rig.app.0.remove_unused_packs().unwrap();
+        rig.app.packs().unwrap()[0].status == PackStatus::Available
+    };
+    assert!(!removed(&rig(|_| {})));
+    assert!(removed(&rig(german)));
+    assert!(!removed(&rig(|settings| {
+        german(settings);
+        settings.model = ModelChoice::Pack { id };
+    })));
+}
+
+#[test]
+fn quitting_keeps_what_was_said_and_refuses_more() {
+    let rig = rig(|_| {});
+    rig.talk();
+    rig.keys.release(BindingId::Dictate, 0);
+    rig.bar(|state| matches!(state, BarState::Working | BarState::Typed { .. }));
+    rig.app.shut_down();
+    assert!(!rig.audio.is_open());
+    assert!(rig.app.start_dictation(true).is_err());
+}
+
+#[test]
+fn a_changed_permission_is_noticed_once() {
+    let rig = rig(|_| {});
+    rig.app.look_around();
+    let noticed = || {
+        let mut events = rig.events.try_iter();
+        events.any(|event| event == AppEvent::PermissionsChanged)
+    };
+    assert!(noticed());
+    rig.app.look_around();
+    assert!(!noticed());
+    rig.desktop.set_grant(Capability::Microphone, Grant::Denied);
+    rig.app.look_around();
+    assert!(noticed());
+}
+
+#[test]
+fn a_problem_report_says_the_versions_and_nothing_else() {
+    let rig = rig(|_| {});
+    rig.app.report_problem().unwrap();
+    let address = lock(&rig.shell.addresses).pop().unwrap();
+    let system = match Platform::current() {
+        Platform::Windows => "Windows",
+        Platform::Mac => "macOS",
+        Platform::Linux => "Linux",
+    };
+    let end = format!("&version=1.2.3&system={system}%2010.0.1");
+    assert!(address.ends_with(&end), "{address}");
+}
+
+#[test]
+fn no_text_of_the_user_is_logged_or_sent_to_the_windows() {
+    let log = LogCapture::start();
+    let rig = rig(|_| {});
+    let id = rig.dictate();
+    rig.app.copy_last().unwrap();
+    rig.app.use_original(id.clone()).unwrap();
+    rig.app.delete_dictation(id).unwrap();
+    for event in rig.events.try_iter() {
+        assert_unmarked(serde_json::to_string(&event).unwrap().as_bytes());
+    }
+    for message in rig.overlay.announced() {
+        assert_unmarked(message.as_bytes());
+    }
+    assert_unmarked(&log.bytes());
+}

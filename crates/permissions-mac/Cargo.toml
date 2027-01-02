@@ -7,20 +7,16 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Empty so far. Use `[lints] workspace = true` instead once there is code.
-[lints.cargo]
-unused_dependencies = "allow"
+[lints]
+workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 loosetype-contracts.workspace = true
-tracing.workspace = true
-objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-application-services.workspace = true
 objc2-av-foundation.workspace = true
-objc2-core-foundation.workspace = true
-objc2-core-graphics.workspace = true
 objc2-foundation.workspace = true
 
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-loosetype-testkit.workspace = true
+# The rules in `policy` are tested on every system.
+[dev-dependencies]
+loosetype-contracts.workspace = true

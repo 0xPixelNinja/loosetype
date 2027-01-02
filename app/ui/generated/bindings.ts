@@ -138,7 +138,12 @@ export type BarState = { kind: "idle" } |
  *  `press_to_stop` is false while a key is held. Sent again with the new `language` when the
  *  user changes it during the recording.
  */
-{ kind: "listening"; language: LanguageTag; press_to_stop: boolean; hint?: ListeningHint | null } | { kind: "working" } | { kind: "typed"; id: DictationId; can_use_original: boolean } | { kind: "copied"; id: DictationId; reason: CopyReason } | 
+{ kind: "listening"; language: LanguageTag; press_to_stop: boolean; hint?: ListeningHint | null } | { kind: "working" } | { kind: "typed"; id: DictationId; can_use_original: boolean } | 
+/**
+ *  The user said "press enter", and whether that was safe could not be told. What they said
+ *  before it was typed.
+ */
+{ kind: "enter_not_pressed" } | { kind: "copied"; id: DictationId; reason: CopyReason } | 
 /**  Offers an undo, which calls `AppService::undo_cancel`. */
 { kind: "cancelled"; id: DictationId } | 
 /**  `limits::MAX_WAITING` recordings are still being processed. */
@@ -388,7 +393,7 @@ export type Private<T> = T;
 export type Screen = "setup" | "history" | "dictionary" | "packs" | "settings";
 
 /**  One setting at a time, so two open windows cannot overwrite each other. */
-export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
+export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "press_enter"; value: boolean } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
 
 export type Settings = {
 	setup_done: boolean,
@@ -406,6 +411,8 @@ export type Settings = {
 	/**  `None` picks one automatically. */
 	microphone?: DeviceId | null,
 	cleanup: Cleanup,
+	/**  A spoken "press enter" at the very end presses the key. It can send a message. */
+	press_enter: boolean,
 	read_nearby_text: boolean,
 	/**  0 keeps nothing, see `expires_at`. */
 	retention_days: number,

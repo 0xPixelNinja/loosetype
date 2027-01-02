@@ -58,6 +58,8 @@ pub struct Settings {
     /// `None` picks one automatically.
     pub microphone: Option<DeviceId>,
     pub cleanup: Cleanup,
+    /// A spoken "press enter" at the very end presses the key. It can send a message.
+    pub press_enter: bool,
     pub read_nearby_text: bool,
     /// 0 keeps nothing, see `expires_at`.
     pub retention_days: u16,
@@ -83,6 +85,7 @@ impl Settings {
             model: ModelChoice::default(),
             microphone: None,
             cleanup: Cleanup::default(),
+            press_enter: false,
             read_nearby_text: true,
             retention_days: limits::DEFAULT_RETENTION_DAYS,
             bar_spot: BarSpot::default(),
@@ -105,6 +108,7 @@ impl Settings {
             SettingChange::Model(v) => self.model = v,
             SettingChange::Microphone(v) => self.microphone = v,
             SettingChange::Cleanup(v) => self.cleanup = v,
+            SettingChange::PressEnter(v) => self.press_enter = v,
             SettingChange::ReadNearbyText(v) => self.read_nearby_text = v,
             SettingChange::RetentionDays(v) => {
                 self.retention_days = v.min(limits::MAX_RETENTION_DAYS);
@@ -154,6 +158,7 @@ pub enum SettingChange {
     Model(ModelChoice),
     Microphone(Option<DeviceId>),
     Cleanup(Cleanup),
+    PressEnter(bool),
     ReadNearbyText(bool),
     RetentionDays(u16),
     BarSpot(BarSpot),

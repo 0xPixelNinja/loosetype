@@ -3,7 +3,7 @@
   min-block-size: 40px;
   margin: 0;
   padding: 6px 12px;
-  border: 1.5px solid var(--edge);
+  border: 1.5px solid var(--field);
   border-radius: 0;
   background: var(--bg);
   color: var(--ink);
@@ -97,5 +97,19 @@
 @media (forced-colors: active) {
   .k-search > .k-icon {
     color: inherit;
+  }
+}
+
+/* A field shows the cursor with its own line. The ring of the buttons looked like a fault here. */
+.k-input:focus-visible:not([data-invalid]) {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 0.5px var(--ink);
+}
+
+/* Forced colors drop shadows and choose the line colors, so the line gets thicker instead. */
+@media (forced-colors: active) {
+  .k-input:focus-visible:not([data-invalid]) {
+    border: 3px solid Highlight;
   }
 }

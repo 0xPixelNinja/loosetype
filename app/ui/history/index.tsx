@@ -61,7 +61,7 @@ export function History() {
     showMessage(t("deleted"), () => {
       setReturning(id);
       void api.undoDelete(id).then((undone) => {
-        if (undone.status === "error") showMessage(t("not_restored"));
+        showMessage(t(undone.status === "ok" ? "restored" : "not_restored"));
       });
     });
   };

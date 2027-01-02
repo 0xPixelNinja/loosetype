@@ -36,6 +36,7 @@ export const HistoryList = memo(function HistoryList(props: ListProps) {
       if (rows) rows.push(item);
       else days.set(day, [item]);
     }
+    let position = 0;
     return [...days].map(([day, rows]) => (
       <PickSection key={day} title={day}>
         {rows.map((item) => {
@@ -43,6 +44,7 @@ export const HistoryList = memo(function HistoryList(props: ListProps) {
           const left = daysLeft(item);
           const meta = [format.time(item.started_at)];
           if (item.app_name) meta.push(item.app_name);
+          position += 1;
           return (
             <PickRow
               key={item.id}
@@ -50,6 +52,7 @@ export const HistoryList = memo(function HistoryList(props: ListProps) {
               title={text ?? t(noTextTitle(item))}
               {...(text && item.language ? { lang: item.language } : {})}
               meta={meta}
+              position={position}
               {...(left.isSoon ? { note: t("days_left", { count: left.days }) } : {})}
             />
           );

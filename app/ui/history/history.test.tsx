@@ -209,6 +209,15 @@ test("deletes one, moves to the next, and brings it back", async () => {
   await press("Undo");
   await waitFor(() => expect(options()).toHaveLength(3));
   expect(shown()).toBe("The train is late.");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Restored"));
+});
+
+test("counts the rows without the titles of the days", async () => {
+  await start();
+  const places = screen
+    .getAllByRole("option")
+    .map((option) => option.getAttribute("aria-posinset"));
+  expect(places).toEqual(["1", "2", "3"]);
 });
 
 test("keeps the focus on the page when the last one is deleted", async () => {

@@ -10,6 +10,7 @@
   "ask_counted_other": "Delete all {{count}} dictations?",
   "ask_text": "Text and recordings. You cannot undo this.",
   "deleted": "Deleted",
+  "restored": "Restored",
   "not_deleted": "Could not delete",
   "not_restored": "Could not undo",
   "not_loaded": "Could not load history",

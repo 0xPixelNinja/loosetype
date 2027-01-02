@@ -31,6 +31,21 @@ pub(crate) fn strokes(text: &str) -> Vec<Stroke> {
     strokes
 }
 
+/// Whether a field shows what was typed. Apps change quotes, dashes, capitals and line breaks while
+/// one types, so only letters and digits are compared.
+pub(crate) fn is_shown(shown: &str, typed: &str) -> bool {
+    let plain = |text: &str| -> String {
+        let kept = text.chars().filter(|c| c.is_alphanumeric());
+        kept.flat_map(char::to_lowercase).collect()
+    };
+    let (shown_plain, typed_plain) = (plain(shown), plain(typed));
+    if typed_plain.is_empty() {
+        shown.trim() == typed.trim()
+    } else {
+        shown_plain == typed_plain
+    }
+}
+
 fn is_break(c: char) -> bool {
     matches!(
         c,
@@ -88,6 +103,16 @@ mod tests {
         let line = prepare(hostile, true);
         assert_eq!(line, "rm -rf x echo hi there[A");
         assert!(!line.chars().any(char::is_control));
+    }
+
+    #[test]
+    fn typed_text_is_recognised_after_the_app_has_changed_its_marks() {
+        let typed = "it's \"here\" -- now\nnext";
+        assert!(is_shown("It’s “here” — now\u{2028}next", typed));
+        assert!(!is_shown("It’s “here” — now", typed));
+        assert!(!is_shown("", typed));
+        assert!(is_shown("?! ", "?!"));
+        assert!(!is_shown("", "?!"));
     }
 
     #[test]

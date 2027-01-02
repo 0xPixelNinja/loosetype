@@ -30,6 +30,12 @@ fn asked(pid: i32) -> Option<App> {
     }
 }
 
+/// The app in front, to be asked about its field. `None` without full access.
+pub(crate) fn app_in_front() -> Option<App> {
+    let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    asked(app.processIdentifier())
+}
+
 /// AppKit learns of a change of the app in front only while the main run loop runs.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MacProbe;

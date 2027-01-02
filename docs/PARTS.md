@@ -22,6 +22,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Wait until the user's own modifiers are up. Remove trailing line breaks. In a terminal a line break can run a command.
 - Windows: `SendInput` cannot reach an administrator window and reports no error, so check first. Mark the text with `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 and `CanUploadToCloudClipboard` = 0.
 - Mac: post Cmd+V at the session event tap, not the HID tap. Add `org.nspasteboard.TransientType` and `ConcealedType`. With access to chosen apps only, `AXIsProcessTrusted()` can say yes while keys are dropped.
+- Mac: when the old content is too large or too slow to save, type and check the field, and leave the clipboard alone. If the field cannot be checked, the text is only in history.
 - Mac: an app too busy to name its focused window is told by the numbers of its front windows, which need no permission. With neither, copy.
 - Remote desktops copy the clipboard late. Wait longer and do not put the old one back.
 

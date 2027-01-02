@@ -1,7 +1,6 @@
 //! Putting text into the window it was spoken into.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use loosetype_contracts::{
@@ -16,8 +15,9 @@ use objc2_core_graphics::CGPreflightPostEventAccess;
 use crate::clipboard::{self, Old, Reads};
 use crate::closing::Closing;
 use crate::main_thread::{self, OnMain};
-use crate::probe::MacProbe;
-use crate::text::{prepare, strokes};
+use crate::policy::Unsaved;
+use crate::probe::{MacProbe, app_in_front};
+use crate::text::{is_shown, prepare, strokes};
 use crate::{keys, policy, receipt};
 
 /// How long the user may keep a modifier down before we give up on sending keys.
@@ -27,6 +27,10 @@ const SETTLE: Duration = Duration::from_millis(50);
 /// A remote desktop copies the clipboard late.
 const REMOTE_SYNC: Duration = Duration::from_millis(1_000);
 const TYPE_PAUSE: Duration = Duration::from_millis(5);
+/// How long a field may take to show what was typed.
+const SHOWN_WAIT: Duration = Duration::from_secs(1);
+/// UTF-16 units that an app may add while one types.
+const SPARE: usize = 16;
 const LOOK_AGAIN: Duration = Duration::from_millis(10);
 
 pub struct MacDelivery {
@@ -136,8 +140,15 @@ impl MacDelivery {
         } else {
             match clipboard::save(&NSPasteboard::generalPasteboard()) {
                 Old::All(saved) => Some(saved),
-                Old::TooMuch => return self.type_out(job),
-                Old::Unreadable => None,
+                old => {
+                    let start = app_in_front().and_then(|app| app.caret());
+                    let forbidden = matches!(old, Old::Unreadable);
+                    match (policy::unsaved(forbidden, start.is_some()), start) {
+                        (Unsaved::Type, Some(start)) => return self.type_and_check(job, start),
+                        (Unsaved::Paste, _) => None,
+                        _ => return unavailable(),
+                    }
+                }
             }
         };
         // A remote desktop is given the text itself, which it can pass on at any time.
@@ -222,19 +233,48 @@ impl MacDelivery {
         }
     }
 
-    fn type_out(&self, job: &Job<'_>) -> Delivery {
+    /// Why the typing ended early, if so, and how many strokes had been sent.
+    fn type_keys(&self, job: &Job<'_>) -> Option<(usize, CopyReason)> {
         tracing::debug!(after = ?job.began.elapsed(), "typing");
-        for (index, stroke) in strokes(job.text.expose()).iter().enumerate() {
+        for (sent, stroke) in strokes(job.text.expose()).iter().enumerate() {
             let reason = job
                 .stop()
                 .or_else(|| (!keys::type_stroke(stroke)).then_some(CopyReason::NoAccess));
-            match reason {
-                Some(reason) if index == 0 => return job.copy(reason),
-                Some(_) => break,
-                None => thread::sleep(TYPE_PAUSE),
+            if let Some(reason) = reason {
+                return Some((sent, reason));
             }
+            self.closing.pause(TYPE_PAUSE);
         }
-        job.leave_on_clipboard(Delivery::SentUnconfirmed)
+        None
+    }
+
+    fn type_out(&self, job: &Job<'_>) -> Delivery {
+        match self.type_keys(job) {
+            Some((0, reason)) => job.copy(reason),
+            _ => job.leave_on_clipboard(Delivery::SentUnconfirmed),
+        }
+    }
+
+    /// Types and never touches the clipboard. Unless the field then shows the text from `start` on,
+    /// the result sends the user to history.
+    fn type_and_check(&self, job: &Job<'_>, start: usize) -> Delivery {
+        if self.type_keys(job).is_some() {
+            return unavailable();
+        }
+        let text = job.text.expose();
+        let most = text.encode_utf16().count() + SPARE;
+        let typed = Instant::now();
+        while typed.elapsed() < SHOWN_WAIT && MacProbe.is_same(job.to) == SameTarget::Same {
+            let shown = app_in_front().and_then(|app| app.text_since(start, most));
+            if shown.is_some_and(|shown| is_shown(&shown, text)) {
+                return Delivery::Verified;
+            }
+            if self.closing.begun() {
+                break;
+            }
+            self.closing.pause(LOOK_AGAIN);
+        }
+        unavailable()
     }
 }
 

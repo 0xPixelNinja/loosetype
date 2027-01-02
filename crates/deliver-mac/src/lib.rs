@@ -2,7 +2,7 @@
 //! the text is copied and the user presses Cmd+V.
 //!
 //! Of another app only the identity of its front windows and the role of the focused element are
-//! asked for, never its text.
+//! asked for. Its text is read only where we have just typed, to see whether it arrived.
 //!
 //! The rules that need no Mac are also built for tests on other systems.
 

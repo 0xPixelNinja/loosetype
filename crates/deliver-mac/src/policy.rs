@@ -120,6 +120,28 @@ pub(crate) fn same(now: Option<u64>, to: &Target) -> SameTarget {
     }
 }
 
+/// What to do when the old clipboard cannot be saved and would be lost by a paste.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Unsaved {
+    /// Typing leaves the clipboard alone.
+    Type,
+    Paste,
+    /// Only history keeps the text.
+    Nothing,
+}
+
+/// Without a field that shows what was typed we could not say whether the text arrived. A copy
+/// would then have to back it up, which costs the old content just the same. So nothing is done for
+/// content that is only large or slow: it is soon replaced by something else. But whoever forbids
+/// reading the clipboard does so for good, and would never get any text.
+pub(crate) fn unsaved(forbidden: bool, can_check: bool) -> Unsaved {
+    match (can_check, forbidden) {
+        (true, _) => Unsaved::Type,
+        (false, true) => Unsaved::Paste,
+        (false, false) => Unsaved::Nothing,
+    }
+}
+
 /// Why nothing may be sent, if so.
 pub(crate) fn refusal(
     mode: DeliverMode,
@@ -302,6 +324,14 @@ mod tests {
         };
         let kept = why(asked, Changed, Known::Yes, false, true);
         assert_eq!(kept, Some(CopyReason::Requested));
+    }
+
+    #[test]
+    fn what_cannot_be_saved_is_not_replaced_unless_it_never_can_be() {
+        assert_eq!(unsaved(false, true), Unsaved::Type);
+        assert_eq!(unsaved(true, true), Unsaved::Type);
+        assert_eq!(unsaved(false, false), Unsaved::Nothing);
+        assert_eq!(unsaved(true, false), Unsaved::Paste);
     }
 
     #[test]

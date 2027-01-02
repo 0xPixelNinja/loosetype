@@ -1,0 +1,61 @@
+.dictionary {
+  max-inline-size: 920px;
+}
+
+.dictionary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.dictionary-search {
+  max-inline-size: 352px;
+  margin-block-start: 20px;
+}
+
+.dictionary-table {
+  margin-block-start: 22px;
+}
+
+.dictionary-table tbody tr {
+  cursor: pointer;
+}
+
+.dictionary-table tbody tr:hover {
+  background: var(--tint);
+}
+
+.dictionary-table .k-table-main .k-button-link {
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+.dictionary-table .k-table thead th:first-child {
+  inline-size: 46%;
+}
+
+.dictionary-table .k-table .k-table-action {
+  inline-size: 44px;
+}
+
+.dictionary-added {
+  display: inline-block;
+  animation: dictionary-land 0.24s var(--set);
+}
+
+@keyframes dictionary-land {
+  from {
+    transform: translateY(-12px) rotate(-6deg);
+  }
+}
+
+.dictionary-none {
+  color: var(--soft);
+}
+
+.dictionary-none:not(:empty) {
+  margin-block-start: 22px;
+}

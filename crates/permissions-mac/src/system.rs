@@ -1,5 +1,7 @@
 //! The calls into macOS.
 
+use std::sync::Arc;
+
 use block2::RcBlock;
 use loosetype_contracts::{Capability, ErrorCode, Grant, Permissions, Private, Result};
 use objc2::runtime::Bool;
@@ -11,8 +13,19 @@ use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo, NSString, NSURL}
 use crate::policy::{self, Microphone};
 
 /// Checking never makes macOS ask the user anything.
-#[derive(Clone, Copy, Default)]
-pub struct MacPermissions;
+#[derive(Clone)]
+pub struct MacPermissions {
+    answered: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl MacPermissions {
+    /// `answered` runs once the user has answered a question, on a thread of the system's.
+    pub fn new(answered: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            answered: Arc::new(answered),
+        }
+    }
+}
 
 impl Permissions for MacPermissions {
     fn check(&self, capability: Capability, _app: Option<&Private<String>>) -> Grant {
@@ -30,7 +43,7 @@ impl Permissions for MacPermissions {
 
     fn request(&self, capability: Capability) -> Result<()> {
         if capability == Capability::Microphone && microphone().can_ask() {
-            ask_for_microphone()?;
+            ask_for_microphone(self.answered.clone())?;
         }
         Ok(())
     }
@@ -61,11 +74,11 @@ fn microphone() -> Microphone {
     }
 }
 
-/// Does not wait for the answer: the next check tells it.
-fn ask_for_microphone() -> Result<()> {
+/// Does not wait for the answer: `answered` says when a check will tell it.
+fn ask_for_microphone(answered: Arc<dyn Fn() + Send + Sync>) -> Result<()> {
     // SAFETY: a constant of the framework.
     let audio = unsafe { AVMediaTypeAudio }.ok_or(ErrorCode::Internal)?;
-    let answered = RcBlock::new(|_is_granted: Bool| {});
+    let answered = RcBlock::new(move |_is_granted: Bool| answered());
     // SAFETY: audio is a media type this accepts, and the system keeps its own copy of the block.
     unsafe { AVCaptureDevice::requestAccessForMediaType_completionHandler(audio, &answered) };
     Ok(())
@@ -87,13 +100,17 @@ fn is_split() -> bool {
 mod tests {
     use super::*;
 
+    fn permissions() -> MacPermissions {
+        MacPermissions::new(|| {})
+    }
+
     #[test]
     fn every_capability_can_be_checked() {
         for capability in Capability::ALL {
-            MacPermissions.check(capability, None);
+            permissions().check(capability, None);
         }
         assert_eq!(
-            MacPermissions.check(Capability::GlobalShortcut, None),
+            permissions().check(Capability::GlobalShortcut, None),
             Grant::Granted
         );
     }
@@ -102,11 +119,11 @@ mod tests {
     fn what_has_no_question_or_page_does_nothing() {
         for capability in Capability::ALL {
             if capability != Capability::Microphone {
-                assert!(MacPermissions.request(capability).is_ok(), "{capability:?}");
+                assert!(permissions().request(capability).is_ok(), "{capability:?}");
             }
             if policy::settings_address(capability).is_none() {
                 assert_eq!(
-                    MacPermissions.open_settings(capability).map_err(|e| e.code),
+                    permissions().open_settings(capability).map_err(|e| e.code),
                     Err(ErrorCode::NotFound)
                 );
             }

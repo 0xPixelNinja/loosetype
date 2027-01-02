@@ -225,8 +225,9 @@ impl App {
         });
     }
 
-    /// Returns when every recording is on disk. A downloaded update is installed then, unless a
-    /// dictation was under way; on Windows that ends the process.
+    /// Returns when every recording is on disk, or after a few seconds if the disk hangs. A
+    /// downloaded update is installed then, unless a dictation was under way; on Windows that ends
+    /// the process.
     pub fn shut_down(&self) {
         let install = self.0.may_install();
         let session = self

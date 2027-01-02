@@ -62,7 +62,10 @@ windows-registry.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 loosetype-context-mac = { path = "../../crates/context-mac" }
+loosetype-deliver-mac = { path = "../../crates/deliver-mac" }
+loosetype-hotkeys-mac = { path = "../../crates/hotkeys-mac" }
 loosetype-overlay-mac = { path = "../../crates/overlay-mac" }
+loosetype-permissions-mac = { path = "../../crates/permissions-mac" }
 objc2-app-kit = { workspace = true, features = ["NSWorkspace"] }
 objc2-foundation = { workspace = true, features = ["NSLocale", "NSProcessInfo", "NSString", "NSURL"] }
 

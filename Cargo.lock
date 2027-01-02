@@ -2367,12 +2367,15 @@ dependencies = [
  "loosetype-context-mac",
  "loosetype-context-win",
  "loosetype-contracts",
+ "loosetype-deliver-mac",
  "loosetype-deliver-win",
  "loosetype-engine-host",
+ "loosetype-hotkeys-mac",
  "loosetype-hotkeys-win",
  "loosetype-overlay-mac",
  "loosetype-overlay-win",
  "loosetype-packs",
+ "loosetype-permissions-mac",
  "loosetype-permissions-win",
  "loosetype-report",
  "loosetype-session",
@@ -3183,6 +3186,7 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-services",
 ]
 
 [[package]]

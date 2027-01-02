@@ -1,8 +1,24 @@
 //! The app itself as a login item, which System Settings lists and can switch off.
 
 use loosetype_contracts::{Error, ErrorCode, Result, StartAtLogin};
-use objc2_foundation::NSError;
+use objc2_foundation::{NSAppleEventManager, NSError};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
+
+use crate::launch;
+
+/// `keyAEPropData`.
+const PROPERTY_DATA: u32 = u32::from_be_bytes(*b"prdt");
+
+/// Ask on the main thread while the app is still finishing its launch: the event that tells is
+/// gone afterwards.
+pub fn launched_at_login() -> bool {
+    let manager = NSAppleEventManager::sharedAppleEventManager();
+    let Some(event) = manager.currentAppleEvent() else {
+        return false;
+    };
+    let data = event.paramDescriptorForKeyword(PROPERTY_DATA);
+    launch::is_login_item(event.eventID(), data.map(|data| data.enumCodeValue()))
+}
 
 #[derive(Default)]
 pub struct SystemStartup;

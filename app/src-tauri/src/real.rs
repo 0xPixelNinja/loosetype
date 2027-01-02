@@ -104,7 +104,7 @@ fn launch(
     );
 
     let packs = Arc::new(Packs::bundled(&dir.join("packs"), memory_mb.into())?);
-    let parts = system::parts(Arc::clone(&clock))?;
+    let parts = system::parts(handle, Arc::clone(&clock))?;
     let shell = DesktopShell::new(handle.clone());
     let loaded = Arc::clone(&packs);
     let app = App::start(Parts {
@@ -141,7 +141,11 @@ fn launch(
         app,
         shell: Arc::clone(&shell),
     });
-    if !env::args().any(|argument| argument == HIDDEN_ARGUMENT) {
+    let hidden = env::args().any(|argument| argument == HIDDEN_ARGUMENT);
+    // Read here, as setup runs while the app is still finishing its launch.
+    #[cfg(target_os = "macos")]
+    let hidden = hidden || loosetype_startup::launched_at_login();
+    if !hidden {
         thread::spawn(move || shell.open_window(None));
     }
     (replace.started)(service);
@@ -161,10 +165,7 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
             event: WindowEvent::Focused(true),
             label,
             ..
-        } if label == "main" => {
-            let app = running.app.clone();
-            thread::spawn(move || app.look_around());
-        }
+        } if label == "main" => look_around(handle),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             let shell = Arc::clone(&running.shell);
@@ -172,6 +173,14 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
         }
         RunEvent::Exit => running.app.shut_down(),
         _ => {}
+    }
+}
+
+/// On a thread of its own, as it asks the system and may wait.
+pub fn look_around(handle: &AppHandle) {
+    if let Some(running) = handle.try_state::<Running>() {
+        let app = running.app.clone();
+        thread::spawn(move || app.look_around());
     }
 }
 

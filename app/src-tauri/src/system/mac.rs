@@ -2,22 +2,32 @@ use std::sync::Arc;
 
 use loosetype_context_mac::MacContextReader;
 use loosetype_contracts::{Clock, CodeName, ErrorCode, LanguageTag, OverlayHost, Result};
+use loosetype_deliver_mac::{MacDelivery, MacProbe};
+use loosetype_hotkeys_mac::MacHotkeys;
 use loosetype_overlay_mac::MacOverlay;
+use loosetype_permissions_mac::MacPermissions;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSLocale, NSProcessInfo, NSString, NSURL};
 use tauri::{AppHandle, Manager};
 
 use super::SystemParts;
-use super::missing::Missing;
 
-pub fn parts(_clock: Arc<dyn Clock>) -> Result<SystemParts> {
-    tracing::warn!("not available on the Mac yet: shortcut, pasting, copying, permissions");
+pub fn parts(app: &AppHandle, clock: Arc<dyn Clock>) -> Result<SystemParts> {
+    let asked = app.clone();
+    let app = app.clone();
+    let on_main = move |work| {
+        if let Err(error) = app.run_on_main_thread(work) {
+            tracing::warn!(%error, "the main thread is gone");
+        }
+    };
     Ok(SystemParts {
-        hotkeys: Box::new(Missing),
-        probe: Arc::new(Missing),
+        hotkeys: Box::new(MacHotkeys::new(clock, Box::new(on_main))?),
+        probe: Arc::new(MacProbe),
         context: Arc::new(MacContextReader),
-        delivery: Arc::new(Missing),
-        permissions: Arc::new(Missing),
+        delivery: Arc::new(MacDelivery::default()),
+        permissions: Arc::new(MacPermissions::new(move || {
+            crate::real::look_around(&asked)
+        })),
     })
 }
 

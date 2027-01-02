@@ -179,6 +179,11 @@ impl DesktopShell {
         let opened = match self.handle.get_webview_window(MAIN) {
             Some(window) => bring_to_front(&window).map(|()| window),
             None => self.make_window().inspect(|window| {
+                // The app may not be the active one, as after a start at login.
+                #[cfg(target_os = "macos")]
+                if let Err(error) = window.set_focus() {
+                    tracing::warn!(%error, "the window did not take the focus");
+                }
                 if screen.is_some() {
                     wait_until_drawn(window);
                 }

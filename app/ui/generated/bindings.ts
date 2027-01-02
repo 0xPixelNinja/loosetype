@@ -7,6 +7,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	placeBar: (placement: BarPlacement, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("place_bar", { placement }, options)),
+	guideView: (options?: InvokeOptions) => typedError<GuideView, Error>(__TAURI_INVOKE("guide_view", undefined, options)),
+	watchAccess: (on: boolean, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("watch_access", { on }, options)),
+	closeGuide: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("close_guide", undefined, options)),
+	sizeGuide: (width: number, height: number, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("size_guide", { width, height }, options)),
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo, Error>(__TAURI_INVOKE("app_info", undefined, options)),
 	settings: (options?: InvokeOptions) => typedError<Settings, Error>(__TAURI_INVOKE("settings", undefined, options)),
 	changeSetting: (change: SettingChange, options?: InvokeOptions) => typedError<Settings, Error>(__TAURI_INVOKE("change_setting", { change }, options)),
@@ -58,6 +62,7 @@ export const commands = {
 /** Events */
 export const events = {
 	appNotice: makeEvent<AppNotice, AppNotice>("app-notice"),
+	guideNotice: makeEvent<GuideNotice, GuideNotice>("guide-notice"),
 };
 
 /** Built-in Tauri events */
@@ -294,6 +299,15 @@ export type Grant = { kind: "granted" } |
 /**  Only some apps. `apps` is `None` when the system does not say which. */
 { kind: "limited"; apps?: Private<string>[] | null } | { kind: "denied" } | { kind: "unknown" };
 
+/**  Sent when the list is somewhere else, seen from the guide. */
+export type GuideNotice = GuideView;
+
+export type GuideView = {
+	/**  macOS has two pages for what was one, and asks a longer question. From 27.3 on. */
+	is_split: boolean,
+	list_side: ListSide,
+};
+
 export type HistoryPage = {
 	/**  Newest first. */
 	items: Dictation[],
@@ -310,6 +324,9 @@ export type HistoryQuery = {
 
 /**  A BCP 47 tag such as `en`, `pt-BR` or `zh-Hant`. */
 export type LanguageTag = string;
+
+/**  Where the list of apps is, seen from the guide. */
+export type ListSide = "left" | "right" | "up" | "down" | "nowhere";
 
 export type ListeningHint = 
 /**  Nothing was heard for `limits::NO_SOUND_HINT_MS`. */

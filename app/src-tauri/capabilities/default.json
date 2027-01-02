@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What both windows may use besides our own commands.",
-  "windows": ["main", "bar"],
+  "description": "What the windows may use besides our own commands.",
+  "windows": ["main", "bar", "guide"],
   "permissions": ["core:event:default"]
 }

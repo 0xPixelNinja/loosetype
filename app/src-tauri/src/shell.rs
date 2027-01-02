@@ -34,6 +34,9 @@ pub struct DesktopShell {
     handle: AppHandle,
     #[cfg(target_os = "macos")]
     menus: system::Menus,
+    /// Made when it is first wanted.
+    #[cfg(target_os = "macos")]
+    guide: OnceLock<system::Guide>,
     /// Set once the service runs, which needs the shell first.
     app: OnceLock<App>,
     /// Two requests at once must not make two windows.
@@ -45,6 +48,8 @@ impl DesktopShell {
         Arc::new(Self {
             #[cfg(target_os = "macos")]
             menus: system::Menus::new(handle.clone()),
+            #[cfg(target_os = "macos")]
+            guide: OnceLock::new(),
             handle,
             app: OnceLock::new(),
             opening: Mutex::default(),
@@ -200,6 +205,22 @@ impl DesktopShell {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn guide(&self) -> tauri::Result<&system::Guide> {
+        let _one = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(guide) = self.guide.get() {
+            return Ok(guide);
+        }
+        let guide = system::guide(&self.handle)?;
+        Ok(self.guide.get_or_init(|| guide))
+    }
+
+    /// `None` until the guide was first shown.
+    #[cfg(target_os = "macos")]
+    pub fn shown_guide(&self) -> Option<&system::Guide> {
+        self.guide.get()
+    }
+
     fn make_window(&self) -> tauri::Result<WebviewWindow> {
         let windows = &self.handle.config().app.windows;
         let config = windows
@@ -275,6 +296,23 @@ impl Shell for DesktopShell {
 
     fn restart(&self) {
         self.handle.request_restart();
+    }
+
+    #[cfg(target_os = "macos")]
+    fn show_guide(&self, show: bool) {
+        if show {
+            match self.guide() {
+                Ok(guide) => guide.show(),
+                Err(error) => tracing::warn!(%error, "the guide was not made"),
+            }
+        } else if let Some(guide) = self.guide.get() {
+            guide.hide();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn come_forward(&self) {
+        self.open_window(None);
     }
 }
 

@@ -1,5 +1,7 @@
 //! `AppService` made of the real parts.
 
+#[cfg(any(target_os = "macos", test))]
+mod access;
 mod bar;
 mod board;
 mod cleaning;
@@ -17,6 +19,8 @@ pub mod texts;
 pub mod updates;
 
 use std::path::PathBuf;
+#[cfg(any(target_os = "macos", test))]
+use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread;
 use std::time::Instant;
@@ -45,6 +49,12 @@ pub trait Shell: Send + Sync {
     fn quit(&self);
     /// Quits and starts again.
     fn restart(&self);
+    #[cfg(any(target_os = "macos", test))]
+    /// Shows or takes away the guide beside the system's settings.
+    fn show_guide(&self, _show: bool) {}
+    #[cfg(any(target_os = "macos", test))]
+    /// Brings our window before the other apps, on the screen it was on.
+    fn come_forward(&self) {}
 }
 
 /// The facts about this computer.
@@ -110,6 +120,9 @@ struct Inner {
     downloads: Sender<PackProgress>,
     /// Why the dictation shortcut is not bound.
     shortcut_problem: Mutex<Option<ErrorCode>>,
+    #[cfg(any(target_os = "macos", test))]
+    /// Goes up with each start and stop of the wait for full access.
+    access_turn: AtomicU32,
     /// When the pause of the shortcuts ends.
     paused: Mutex<Option<Instant>>,
     /// One change at a time: each reads the settings and writes them back.
@@ -186,6 +199,8 @@ impl App {
             announcements,
             downloads,
             shortcut_problem: Mutex::default(),
+            #[cfg(any(target_os = "macos", test))]
+            access_turn: AtomicU32::new(0),
             paused: Mutex::default(),
             changing: Mutex::default(),
             seen: Mutex::default(),

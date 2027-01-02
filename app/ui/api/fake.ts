@@ -7,6 +7,7 @@ import type {
   ErrorCode,
   Grant,
   ListeningHint,
+  ListSide,
   Pack,
   PackStatus,
   Platform,
@@ -43,6 +44,16 @@ type FakeOptions = {
   settings?: Partial<Settings>;
   /** How long work and downloads take. Tests use 0. */
   pace?: number;
+  /** macOS cannot say whether full access was given. */
+  unknownAccess?: boolean;
+  /** Opening the system's settings gives the permission at once, which no real system does. */
+  grantOnOpen?: boolean;
+  /** A Mac before 27.3. */
+  olderMac?: boolean;
+  /** How long after the guide appears the user gives full access. Never, when left out. */
+  grantAfter?: number;
+  /** Where the guide is told the list is. */
+  listSide?: ListSide;
 };
 
 const DAY = 86_400_000;
@@ -77,17 +88,30 @@ function isScene(name: string | null): name is Scene {
   return SCENES.some((scene) => scene === name);
 }
 
-/** `?scene=window_changed&platform=mac&lang=ar&theme=dark` */
+const SIDES: readonly ListSide[] = ["left", "right", "up", "down", "nowhere"];
+
+/**
+ * `?scene=window_changed&platform=mac&lang=ar&theme=dark`. For full access also `&mac=older`,
+ * `&setup=open`, `&access=unknown`, `&grant_after=5` (seconds) and `&list=right`.
+ */
 export function fakeFromAddress(search: string): Api {
   const query = new URLSearchParams(search);
   const scene = query.get("scene");
   const theme = query.get("theme");
   const settings: Partial<Settings> = { interface_language: query.get("lang") };
   if (theme === "light" || theme === "dark") settings.theme = theme;
+  if (query.get("setup") === "open") settings.setup_done = false;
+  const after = query.get("grant_after");
+  const side = SIDES.find((known) => known === query.get("list"));
   return createFake({
     scene: isScene(scene) ? scene : "normal",
     platform: query.get("platform") === "mac" ? "mac" : "windows",
     settings,
+    grantOnOpen: false,
+    unknownAccess: query.get("access") === "unknown",
+    olderMac: query.get("mac") === "older",
+    ...(after ? { grantAfter: Number(after) * 1000 } : {}),
+    ...(side ? { listSide: side } : {}),
   });
 }
 
@@ -140,7 +164,7 @@ function pack(id: string, languages: string[]): Pack {
 
 /** The whole app in memory, for building and testing screens in a plain browser. */
 export function createFake(options: FakeOptions = {}): Api {
-  const { scene = "normal", platform = "windows", pace = 1 } = options;
+  const { scene = "normal", platform = "windows", pace = 1, grantOnOpen = true } = options;
   const nothing = scene === "empty" || scene === "first_run";
   const listeners = new Set<(event: AppEvent) => void>();
   const shortcuts = SHORTCUTS[platform];
@@ -212,6 +236,11 @@ export function createFake(options: FakeOptions = {}): Api {
     grants.set("send_paste", { kind: "denied" });
     grants.set("read_context", { kind: "denied" });
   }
+  if (options.unknownAccess) {
+    grants.set("send_paste", { kind: "unknown" });
+    grants.set("read_context", { kind: "unknown" });
+  }
+  let granting: ReturnType<typeof setTimeout> | undefined;
 
   function word(term: string, sounds_like: string | null = null): DictionaryEntry {
     return { id: 0, term, sounds_like, language: null, source: "user", created_at: Date.now() };
@@ -305,6 +334,17 @@ export function createFake(options: FakeOptions = {}): Api {
       listeners.add(handler);
       return () => listeners.delete(handler);
     },
+    listenGuide: () => () => {},
+    guideView: () => ok({ is_split: !options.olderMac, list_side: options.listSide ?? "nowhere" }),
+    watchAccess(on) {
+      clearTimeout(granting);
+      if (on && options.grantAfter !== undefined) {
+        granting = setTimeout(() => void this.requestPermission("send_paste"), options.grantAfter);
+      }
+      return ok(null);
+    },
+    closeGuide: () => ok(null),
+    sizeGuide: () => ok(null),
     recordingUrl: () =>
       "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=",
     placeBar: () => ok(null),
@@ -574,7 +614,9 @@ export function createFake(options: FakeOptions = {}): Api {
       return ok(null);
     },
     openPermissionSettings(capability) {
-      return this.requestPermission(capability);
+      return grantOnOpen || capability === "microphone"
+        ? this.requestPermission(capability)
+        : ok(null);
     },
     openScreen(screen) {
       emit({ kind: "open", screen });

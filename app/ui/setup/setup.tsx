@@ -67,10 +67,11 @@ function Wizard({ ready }: { ready: Ready }) {
   };
 
   const { run } = commands;
+  const access = useAccess(ready, run, goOnFrom("access"), step === "access" && !isFinished);
   const views = {
     languages: useLanguages(ready, run, goOnFrom("languages")),
     microphone: useMicrophone(ready, run, goOnFrom("microphone")),
-    access: useAccess(ready, run, goOnFrom("access")),
+    access,
     crash: useCrash(ready, run, goOnFrom("crash"), () => go("languages")),
     try: usePractice(ready, run, said, {
       finish: () => setFinished(true),
@@ -89,7 +90,9 @@ function Wizard({ ready }: { ready: Ready }) {
   const steps: Step<StepId>[] = ids.map((id, index) => {
     /* A step ahead is not shown as done, even when the system already allows what it asks for. */
     const isDone = met[id] && id !== now && (index <= furthest || isFinished);
-    const isPassed = !met[id] && id !== now && (index < furthest || isFinished);
+    /* Where the system cannot say and the user did, nothing is claimed either way. */
+    const isTold = id === "access" && access.isToldOn;
+    const isPassed = !met[id] && !isTold && id !== now && (index < furthest || isFinished);
     let note: string | undefined;
     if (isPassed && id === "access") note = nameOf(pasteShortcut("mac"), "mac");
     else if (isPassed) note = t(id === "crash" ? "not_answered" : "skipped");

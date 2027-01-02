@@ -1,0 +1,220 @@
+.guide-window body {
+  background: none;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+/* The room around the sheet is where the pointer moves. */
+.guide {
+  --room: 32px;
+  --inside: 20px;
+  position: relative;
+  inline-size: 344px;
+  padding: var(--room);
+}
+
+.guide-sheet {
+  --sheet: var(--blue);
+  isolation: isolate;
+  padding: 14px var(--inside) 30px;
+  color: var(--white);
+}
+
+/* Drawn behind, so that the nick does not cut off the pointer. */
+.guide-sheet::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--room);
+  background: var(--sheet);
+  /* One nick in the foot, as on every block of ours. */
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    66px 100%,
+    66px calc(100% - 11px),
+    40px calc(100% - 11px),
+    40px 100%,
+    0 100%
+  );
+}
+
+[dir="rtl"] .guide-sheet::before {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    calc(100% - 40px) 100%,
+    calc(100% - 40px) calc(100% - 11px),
+    calc(100% - 66px) calc(100% - 11px),
+    calc(100% - 66px) 100%,
+    0 100%
+  );
+}
+
+[data-theme="dark"] .guide-sheet {
+  --sheet: var(--over);
+}
+
+[data-theme="dark"] .guide-sheet::before {
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+
+.guide-top {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.guide-top p {
+  padding-block-start: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+.guide-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 30px;
+  block-size: 30px;
+  margin-inline-end: -8px;
+  color: inherit;
+}
+
+.guide-close:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.guide-sheet :focus-visible {
+  outline-color: var(--white);
+  outline-offset: -3px;
+}
+
+.guide h1 {
+  margin-block: 10px 14px;
+  font-size: 26px;
+}
+
+.guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  background: var(--white);
+  color: var(--over);
+}
+
+.guide-row .k-logo {
+  font-size: 16px;
+}
+
+.guide-row .k-logo svg {
+  inline-size: 30px;
+  block-size: 22px;
+}
+
+/* Drawn as it should be afterwards: on. */
+.guide-switch {
+  display: flex;
+  justify-content: flex-end;
+  inline-size: 46px;
+  padding: 3px;
+  background: var(--green);
+}
+
+.guide-switch span {
+  inline-size: 18px;
+  block-size: 18px;
+  background: var(--over);
+}
+
+.guide-then {
+  margin-block-start: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.guide-missing {
+  margin-block-start: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
+/* Level with the drawn line, when the list is to a side. */
+[data-list="left"] .guide-aim,
+[data-list="right"] .guide-aim {
+  position: relative;
+}
+
+/* physical: the pointer aims at a place on the screen, whatever the reading direction. */
+.guide-pointer {
+  --to-x: 0px;
+  --to-y: 0px;
+  position: absolute;
+  inline-size: 40px;
+  block-size: 38px;
+  overflow: visible;
+  fill: var(--green);
+  stroke: var(--over);
+  stroke-width: 3;
+  animation: guide-point 1.7s var(--set) 0.3s 3;
+}
+
+/* It reaches from the sheet into the room beside it. */
+:is([data-list="left"], [data-list="right"]) .guide-pointer {
+  top: calc(50% - 19px);
+}
+
+[data-list="left"] .guide-pointer {
+  --to-x: -11px;
+  left: calc(11px - var(--room) - var(--inside)); /* physical: a place on the screen */
+  rotate: 180deg;
+}
+
+[data-list="right"] .guide-pointer {
+  --to-x: 11px;
+  right: calc(11px - var(--room) - var(--inside)); /* physical: a place on the screen */
+}
+
+[data-list="up"] .guide-pointer,
+[data-list="down"] .guide-pointer {
+  inset-inline-start: calc(50% - 20px);
+}
+
+[data-list="up"] .guide-pointer {
+  --to-y: -10px;
+  top: 12px;
+  rotate: -90deg;
+}
+
+[data-list="down"] .guide-pointer {
+  --to-y: 10px;
+  bottom: 12px;
+  rotate: 90deg;
+}
+
+/* Goes towards the switch, stops dead there, and comes back. */
+@keyframes guide-point {
+  35%,
+  70% {
+    translate: var(--to-x) var(--to-y);
+  }
+}
+
+@media (forced-colors: active) {
+  .guide-sheet::before,
+  .guide-row,
+  .guide-switch span {
+    border: 1px solid;
+  }
+}

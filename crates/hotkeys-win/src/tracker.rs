@@ -7,6 +7,9 @@ use crate::keys::{ALL_MODIFIERS, MODIFIER_KEYS, is_mouse, modifier_bit, sides};
 /// How long the key state may disagree with the events before the hook counts as gone.
 /// The hook runs before the state changes, so a working hook is never this far behind.
 const HOOK_GRACE_MS: u64 = 60;
+/// The same right after an event. The state changes only when the hooks of other programs, such as
+/// a screen reader, are done with it too, and Windows gives each of them up to a second.
+const SLOW_HOOK_MS: u64 = 1_000;
 
 pub(crate) struct Bound {
     pub id: BindingId,
@@ -47,6 +50,8 @@ struct Key {
     down: bool,
     injected: bool,
     swallowed: bool,
+    /// The key state has not shown the last event yet.
+    lags: bool,
     differs_since: Option<u64>,
 }
 
@@ -82,6 +87,7 @@ impl Tracker {
                 down: down(vk),
                 injected: false,
                 swallowed: false,
+                lags: false,
                 differs_since: None,
             })
             .collect();
@@ -108,6 +114,7 @@ impl Tracker {
         // Cleared by the release itself, not by the key state, which can still be behind.
         key.injected = event.injected && event.down;
         if event.injected {
+            key.lags = true;
             return out;
         }
         let mouse = is_mouse(event.vk);
@@ -126,6 +133,7 @@ impl Tracker {
         if repeat {
             return out;
         }
+        key.lags = true;
         if unreleased {
             return vec![self.lose(LostReason::HookRemoved)];
         }
@@ -262,8 +270,11 @@ impl Tracker {
             // A missed release is always checked: stopping is the safe direction.
             if key.swallowed || (key.down && !down) || (down && !key.down && !key.injected) {
                 let since = *key.differs_since.get_or_insert(now_ms);
-                missed |= now_ms.saturating_sub(since) >= HOOK_GRACE_MS;
+                let slow = key.lags && !key.swallowed;
+                let grace = if slow { SLOW_HOOK_MS } else { HOOK_GRACE_MS };
+                missed |= now_ms.saturating_sub(since) >= grace;
             } else {
+                key.lags = false;
                 key.differs_since = None;
             }
         }
@@ -281,6 +292,7 @@ impl Tracker {
             key.down = down(key.vk);
             key.injected = false;
             key.swallowed = false;
+            key.lags = false;
             key.differs_since = None;
         }
     }
@@ -317,16 +329,18 @@ impl Tracker {
         !self.pressed.is_empty() || self.bound.iter().any(|b| self.held(b.vk, &down))
     }
 
-    /// `None` when the shortcut is not bound or the keyboard cannot be seen.
+    /// `None` when the shortcut is not bound or the keyboard cannot be seen. The key state can be
+    /// behind a press, so the events count too. `poll` notices when a release went missing.
     pub fn is_down(&self, id: BindingId, down: impl Fn(u16) -> bool) -> Option<bool> {
         let binding = self.bound.iter().find(|b| b.id == id)?;
         let unseen = self.keys.iter().any(|k| k.vk == binding.vk && k.swallowed);
+        let held = |vk| self.held(vk, &down) || self.keys.iter().any(|k| k.vk == vk && k.down);
         (self.available() && !unseen).then(|| {
-            (binding.vk == 0 || self.held(binding.vk, &down))
+            (binding.vk == 0 || held(binding.vk))
                 && binding.modifiers.iter().all(|m| {
                     MODIFIER_KEYS
                         .iter()
-                        .any(|k| modifier_bit(*k) & sides(*m) != 0 && self.held(*k, &down))
+                        .any(|k| modifier_bit(*k) & sides(*m) != 0 && held(*k))
                 })
         })
     }

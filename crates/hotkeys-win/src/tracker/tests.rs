@@ -168,6 +168,79 @@ fn a_late_event_is_not_a_removed_hook() {
     assert!(!keys.poll(&[(RCTRL, true)], 1_000));
 }
 
+/// Another program's slow hook keeps the key state behind the events.
+#[test]
+fn a_press_counts_before_the_key_state_shows_it() {
+    let up = |_| false;
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert_eq!(keys.is_down(DICTATE, up), Some(true));
+    keys.key(event(RCTRL, false, &[]));
+    assert_eq!(keys.is_down(DICTATE, up), Some(false));
+
+    let mut keys = ctrl_win();
+    keys.key(event(LCTRL, true, &[]));
+    keys.key(event(LWIN, true, &[LCTRL]));
+    assert_eq!(keys.is_down(DICTATE, |vk| vk == LCTRL), Some(true));
+    keys.key(event(LCTRL, false, &[LCTRL, LWIN]));
+    assert_eq!(keys.is_down(DICTATE, |vk| vk == LWIN), Some(false));
+
+    let mut keys = back_button(&[Modifier::Ctrl]);
+    keys.key(event(LCTRL, true, &[]));
+    let back = KeyEvent {
+        modifiers: modifier_bit(LCTRL),
+        ..kept(true)
+    };
+    assert_eq!(keys.key(back), pressed(DICTATE));
+    assert_eq!(keys.is_down(DICTATE, up), None);
+}
+
+#[test]
+fn a_slow_hook_of_another_program_is_not_a_removed_one() {
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert!(!keys.poll(&[(RCTRL, false)], 0));
+    assert!(!keys.poll(&[(RCTRL, false)], 300));
+    assert!(!keys.poll(&[(RCTRL, true)], 325));
+    keys.key(event(RCTRL, false, &[RCTRL]));
+    assert!(!keys.poll(&[(RCTRL, true)], 2_000));
+    assert!(!keys.poll(&[(RCTRL, true)], 2_300));
+    assert!(!keys.poll(&[(RCTRL, false)], 2_325));
+    assert!(!keys.unsettled());
+}
+
+/// Such as the `Ctrl` of our own paste.
+#[test]
+fn an_injected_release_behind_a_slow_hook_is_not_a_missed_press() {
+    let mut keys = ctrl_win();
+    let paste = |down| KeyEvent {
+        injected: true,
+        ..event(LCTRL, down, &[])
+    };
+    keys.key(paste(true));
+    assert!(!keys.poll(&[(LCTRL, true)], 150));
+    keys.key(paste(false));
+    assert!(!keys.poll(&[(LCTRL, true)], 200));
+    assert!(!keys.poll(&[(LCTRL, true)], 350));
+    assert!(!keys.poll(&[(LCTRL, false)], 375));
+    assert!(!keys.unsettled());
+}
+
+#[test]
+fn a_release_lost_behind_a_slow_hook_is_noticed() {
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert!(!keys.poll(&[(RCTRL, false)], 0));
+    assert!(!keys.poll(&[(RCTRL, true)], 300));
+    assert!(!keys.poll(&[(RCTRL, false)], 1_000));
+    assert!(keys.poll(&[(RCTRL, false)], 1_000 + HOOK_GRACE_MS));
+
+    let mut keys = right_ctrl();
+    keys.key(event(RCTRL, true, &[]));
+    assert!(!keys.poll(&[(RCTRL, false)], 0));
+    assert!(keys.poll(&[(RCTRL, false)], SLOW_HOOK_MS));
+}
+
 #[test]
 fn losing_the_desktop_ends_the_press_and_reports_it_once() {
     let mut keys = right_ctrl();
@@ -416,6 +489,7 @@ fn two_modifiers_start_in_either_order_on_either_side() {
             keys.is_down(DICTATE, |vk| vk == first || vk == second),
             Some(true)
         );
+        keys.resync(|vk| vk == first);
         assert_eq!(keys.is_down(DICTATE, |vk| vk == first), Some(false));
     }
 }

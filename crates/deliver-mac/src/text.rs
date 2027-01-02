@@ -31,6 +31,7 @@ pub(crate) fn strokes(text: &str) -> Vec<Stroke> {
     strokes
 }
 
+<<<<<<< HEAD
 /// Whether a field shows what was typed. Apps change quotes, dashes, capitals and line breaks while
 /// one types, so only letters and digits are compared.
 pub(crate) fn is_shown(shown: &str, typed: &str) -> bool {
@@ -84,11 +85,14 @@ pub(crate) fn prepare(text: &str, terminal: bool) -> String {
         .replace('\t', " ")
 }
 
+=======
+>>>>>>> 283e6c9 (refactor: share the text preparation between Windows and Mac)
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+<<<<<<< HEAD
     fn trailing_line_breaks_are_dropped_and_spaces_kept() {
         assert_eq!(prepare("one\r\ntwo\r\n\r\n", false), "one\ntwo");
         assert_eq!(prepare("one \n  \n", false), "one ");
@@ -116,6 +120,8 @@ mod tests {
     }
 
     #[test]
+=======
+>>>>>>> 283e6c9 (refactor: share the text preparation between Windows and Mac)
     fn a_character_is_never_split_between_events() {
         let text = format!("{}🙂\nx", "a".repeat(UNITS_PER_EVENT - 1));
         let events = strokes(&text);

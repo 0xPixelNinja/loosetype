@@ -12,6 +12,7 @@ mod ids;
 mod language;
 pub mod limits;
 mod pack;
+pub mod paste;
 mod permission;
 mod platform;
 mod private;

@@ -41,6 +41,7 @@ just app
 ## Help
 - [See what is planned](https://github.com/0xPixelNinja/loosetype/issues/71)
 - [Report a bug or suggest something](https://github.com/0xPixelNinja/loosetype/issues/new/choose)
+- [Ask a question](https://github.com/0xPixelNinja/loosetype/discussions)
 - [Report a security problem in private](SECURITY.md)
 - [Contribute](CONTRIBUTING.md)
 

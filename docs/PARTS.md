@@ -36,6 +36,12 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Mac: a non-activating panel on all spaces. Tauri's `focusable: false` alone still takes focus on a click.
 - A screen reader cannot find the bar, so send each state through `OverlayHost::announce`.
 
+## Guide to the Mac settings
+- A panel of its own beside System Settings, only while that app is in front. `CGWindowList` gives a window's owner and bounds without a permission; its name would need one.
+- Match the settings by process and bundle id: the owner's name is translated.
+- It never stands over the trailing end of the window, where the switches are.
+- From 27.3 the page is "System & App Protection Override" and `permissions-mac` answers `Unknown`, so setup offers "I turned it on" instead of going on by itself.
+
 ## Microphone
 - Open it before anything else. Close it when the dictation ends (`KEEP_WARM_MS` is 0), because we tell people it is only on while they dictate. If it fails after `start` returned, send `AudioEvent::Failed`. Record 250 ms after the key is up.
 - With a Bluetooth default and a built-in microphone, use the built-in one. Opening a headset microphone lowers its sound quality.

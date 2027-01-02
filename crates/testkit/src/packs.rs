@@ -142,10 +142,6 @@ impl PackManager for FakePacks {
         Ok(())
     }
 
-    fn import(&self, _file: &Path) -> Result<PackId> {
-        Err(ErrorCode::HashMismatch.into())
-    }
-
     fn remove(&self, id: &PackId) -> Result<()> {
         self.0.lock().unwrap().installed.retain(|i| i != id);
         Ok(())

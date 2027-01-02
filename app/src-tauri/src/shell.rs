@@ -1,6 +1,5 @@
 //! The main window, the tray and the menus.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::thread;
@@ -281,14 +280,6 @@ impl Shell for DesktopShell {
             .build(&menu)?
             .popup(bar.as_ref().window())
             .map_err(failed)
-    }
-
-    fn pick_file(&self) -> Option<PathBuf> {
-        let mut dialog = rfd::FileDialog::new();
-        if let Some(window) = self.handle.get_webview_window(MAIN) {
-            dialog = dialog.set_parent(&window);
-        }
-        dialog.pick_file()
     }
 
     fn open_address(&self, address: &str) -> Result<()> {

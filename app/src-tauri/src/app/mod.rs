@@ -19,7 +19,6 @@ mod tests;
 pub mod texts;
 pub mod updates;
 
-use std::path::PathBuf;
 #[cfg(any(target_os = "macos", test))]
 use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -45,8 +44,6 @@ pub trait Shell: Send + Sync {
     fn open(&self, screen: Screen);
     /// Shows the menu without taking the focus. A choice goes to `App::choose`.
     fn show_bar_menu(&self, menu: Menu) -> Result<()>;
-    /// `None` when the user closes the dialog.
-    fn pick_file(&self) -> Option<PathBuf>;
     fn open_address(&self, address: &str) -> Result<()>;
     fn quit(&self);
     /// Quits and starts again.

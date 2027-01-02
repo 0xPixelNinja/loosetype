@@ -42,7 +42,6 @@ forward! {
     cancel_dictation() -> ();
     undo_cancel(id: DictationId) -> ();
     use_original(id: DictationId) -> ();
-    copy_last() -> ();
     open_bar_menu() -> ();
     history(query: HistoryQuery) -> HistoryPage;
     dictation(id: DictationId) -> Dictation;
@@ -62,7 +61,6 @@ forward! {
     recommend_packs(languages: Vec<LanguageTag>) -> Vec<PackId>;
     download_pack(id: PackId) -> ();
     cancel_download(id: PackId) -> ();
-    import_pack() -> Option<PackId>;
     remove_pack(id: PackId) -> ();
     microphones() -> Vec<Device>;
     permissions() -> Vec<PermissionStatus>;
@@ -74,8 +72,6 @@ forward! {
     restart_to_update() -> ();
     restart() -> ();
     report_problem() -> ();
-    sent_reports() -> Vec<SentReport>;
-    report_fault(fault: ScreenFault) -> ();
 }
 
 #[tauri::command(async)]

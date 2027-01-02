@@ -40,10 +40,6 @@ impl Shell for FakeShell {
         Ok(())
     }
 
-    fn pick_file(&self) -> Option<PathBuf> {
-        None
-    }
-
     fn open_address(&self, address: &str) -> Result<()> {
         lock(&self.addresses).push(address.to_owned());
         Ok(())

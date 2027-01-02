@@ -683,10 +683,6 @@ impl AppService for FakeApp {
         self.0.packs.cancel(&id)
     }
 
-    fn import_pack(&self) -> Result<Option<PackId>> {
-        Ok(None)
-    }
-
     fn remove_pack(&self, id: PackId) -> Result<()> {
         self.0.packs.remove(&id)?;
         let progress = PackProgress {
@@ -786,14 +782,6 @@ impl AppService for FakeApp {
     }
 
     fn report_problem(&self) -> Result<()> {
-        Ok(())
-    }
-
-    fn sent_reports(&self) -> Result<Vec<SentReport>> {
-        Ok(Vec::new())
-    }
-
-    fn report_fault(&self, _fault: ScreenFault) -> Result<()> {
         Ok(())
     }
 }

@@ -391,13 +391,6 @@ fn reports() {
             report,
         }],
     );
-    check(
-        "screen_fault",
-        vec![ScreenFault {
-            component: code("HistoryList"),
-            frames: vec![],
-        }],
-    );
     assert!(serde_json::from_str::<CodeName>("\"what the user said\"").is_err());
 }
 

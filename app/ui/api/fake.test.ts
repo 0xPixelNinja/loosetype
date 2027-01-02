@@ -82,23 +82,6 @@ test("the language when the recording ends is the one used", async () => {
   vi.useRealTimers();
 });
 
-test("the last text can be copied even when nothing is kept", async () => {
-  vi.useFakeTimers();
-  const api = createFake({ scene: "empty", settings: { retention_days: 0 } });
-  expect(await api.copyLast()).toMatchObject({ error: { code: "not_found" } });
-  await api.startDictation(false);
-  await api.stopDictation();
-  vi.advanceTimersByTime(950);
-  expect(await api.history({ search: "", before: null, limit: 1 })).toMatchObject({
-    data: { items: [] },
-  });
-  expect(await api.copyLast()).toMatchObject({ status: "ok" });
-  expect(await api.barState()).toMatchObject({ data: { kind: "copied", reason: "requested" } });
-  await api.deleteHistory();
-  expect(await api.copyLast()).toMatchObject({ error: { code: "not_found" } });
-  vi.useRealTimers();
-});
-
 test("an update is downloaded, and installed only when no dictation runs", async () => {
   vi.useFakeTimers();
   const api = createFake({ scene: "update" });

@@ -9,7 +9,7 @@ Needs Rust (rustup), Node 24 or newer, pnpm, [`just`](https://just.systems) and,
 just setup      # once per clone: packages, libraries, check tools, commit hooks
 just check      # everything a pull request must pass
 just ui         # the screens in a browser, on fake data
-just app        # the real windows, on fake data
+just app        # the real windows; on Linux with fake data
 just format     # format everything
 just generate   # after a contract change: types, schemas, example files
 just check-windows, just check-mac   # type-check the other systems from Linux

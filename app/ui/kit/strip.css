@@ -18,7 +18,7 @@
 
 .k-window-body {
   grid-row: 2;
-  overflow: auto;
+  overflow: hidden;
 }
 
 /* Over everything, also a dialog: the window can always be moved and closed. */
@@ -95,7 +95,6 @@
 @media (width > 820px) {
   .k-window-body:has(> .k-frame) {
     grid-row: 1 / -1;
-    overflow: hidden;
   }
 
   .k-window .k-frame > main {

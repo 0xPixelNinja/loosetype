@@ -28,7 +28,7 @@ function DialogFrame(props: FrameProps) {
   const { title, isOpen, onClose, children, isQuestion = false, closesOutside = false } = props;
   return (
     <ModalOverlay
-      className="k-dialog-back"
+      className="k-dialog-back k-scroll"
       isOpen={isOpen}
       isDismissable={closesOutside}
       onOpenChange={(open) => {

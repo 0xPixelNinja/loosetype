@@ -1,9 +1,10 @@
 .setup {
-  --in: max(64px, calc((100vw - 1120px) / 2));
-  min-block-size: 100%;
+  --in: max(calc(64px - var(--bar-room)), calc((100% - 1120px) / 2));
+  block-size: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
+  scrollbar-gutter: stable both-edges;
 }
 
 .setup > .k-empty {
@@ -428,6 +429,8 @@
 
 .setup-paper label {
   position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;
@@ -583,11 +586,11 @@
 
 @media (width <= 860px) {
   .setup {
-    --in: 16px;
+    --in: calc(16px - var(--bar-room));
   }
 
   .setup-head {
-    padding: 16px;
+    padding: 16px var(--in);
   }
 
   .setup .k-steps {

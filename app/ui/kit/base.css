@@ -5,6 +5,12 @@
   box-sizing: border-box;
 }
 
+/* The screens scroll inside, never the page itself. */
+html {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -75,26 +81,55 @@ button {
   outline-offset: 3px;
 }
 
+@property --bar {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 /*
- * Thin, square, without arrows. A standard scrollbar property would switch these rules off, so only
- * the Mac gets those: its own bars lie over the content and just take the color. The rules have no
- * ancestor in front, or Chromium does not repaint a thumb under the pointer.
+ * Everything that scrolls. The bar shows while it moves, see `showBars`, or under the pointer. It
+ * lies in the margin of the content: take --bar-room off the padding at that end.
+ */
+.k-scroll,
+.k-popover :is([role="menu"], [role="listbox"], [role="dialog"]) {
+  --bar: transparent;
+  position: relative;
+  overflow: hidden auto;
+  transition: --bar 0.25s;
+}
+
+:is(.k-scroll, .k-popover :is([role="menu"], [role="listbox"], [role="dialog"]))[data-scrolling] {
+  --bar: var(--edge);
+}
+
+/*
+ * A standard scrollbar property would switch these rules off, so only the Mac gets those: its own
+ * bars lie over the content and just take the color. The rules have no ancestor in front, or
+ * Chromium does not repaint a thumb under the pointer.
  */
 ::-webkit-scrollbar {
-  inline-size: 12px;
-  block-size: 12px;
+  inline-size: 10px;
+  block-size: 10px;
 }
 
 ::-webkit-scrollbar-thumb {
   min-block-size: 40px;
-  min-inline-size: 40px;
-  border: 4px solid transparent;
-  background: var(--edge) padding-box;
+  border: 3px solid transparent;
+  background: var(--bar) padding-box;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  border-width: 3px;
+::-webkit-scrollbar-thumb:is(:hover, :active) {
+  border-width: 2px;
   background-color: var(--ink);
+}
+
+:root {
+  --bar-room: 10px;
+}
+
+:root[data-platform="mac"] {
+  --bar-room: 0px;
 }
 
 :root[data-platform="mac"],
@@ -110,7 +145,7 @@ button {
     background-color: CanvasText;
   }
 
-  ::-webkit-scrollbar-thumb:hover {
+  ::-webkit-scrollbar-thumb:is(:hover, :active) {
     background-color: Highlight;
   }
 }
@@ -122,9 +157,11 @@ button {
   transform-box: view-box;
 }
 
-/* Read aloud, not shown. */
+/* Read aloud, not shown. At the start corner it can never make a page larger. */
 .k-hidden {
   position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;

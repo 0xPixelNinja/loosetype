@@ -27,7 +27,7 @@ export function Setup() {
   const { ready, hasFailed, retry } = useSetupData();
   if (ready) return <Wizard ready={ready} />;
   return (
-    <main className="setup">
+    <main className="setup k-scroll">
       {hasFailed && (
         <EmptyState
           isError
@@ -103,7 +103,7 @@ function Wizard({ ready }: { ready: Ready }) {
   const back = ids[ids.indexOf(step) - 1];
 
   return (
-    <main className="setup">
+    <main className="setup k-scroll">
       <div className="setup-head">
         <h2 className="k-hidden">{t("title")}</h2>
         <Logo />

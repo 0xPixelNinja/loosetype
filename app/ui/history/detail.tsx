@@ -50,7 +50,7 @@ export function Details({ dictation, onRead, onDelete }: DetailsProps) {
   };
   return (
     <div className="history-detail">
-      <div className="history-view">
+      <div className="history-view k-scroll">
         {problem && <Problem dictation={dictation} problem={problem} />}
         <Facts dictation={dictation} {...(text ? { mode, onMode: setMode } : {})} />
         {text ? (

@@ -7,7 +7,7 @@ import { PickList, PickRow, PickSection } from "../kit";
 import { daysLeft, noTextTitle, textOf } from "./dictation";
 
 /* Only the rows in view are in the page. Their real heights are measured as they appear. */
-const LAYOUT = { estimatedRowHeight: 72, estimatedHeadingHeight: 50, padding: 8 };
+const LAYOUT = { estimatedRowHeight: 72, estimatedHeadingHeight: 50, padding: 10 };
 
 type ListProps = {
   items: readonly Dictation[];

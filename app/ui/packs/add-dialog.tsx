@@ -92,7 +92,7 @@ export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
       }}
     >
       <SearchField label={t("search")} value={search} onChange={setSearch} />
-      <ul className="packs-choices" aria-label={t("title")}>
+      <ul className="packs-choices k-scroll" aria-label={t("title")}>
         {found.map((tag) => (
           <li key={tag}>
             <Checkbox

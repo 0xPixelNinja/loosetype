@@ -18,7 +18,6 @@
 
 .k-popover :is([role="menu"], [role="listbox"], [role="dialog"]) {
   min-block-size: 0;
-  overflow: auto;
   outline: none;
 }
 

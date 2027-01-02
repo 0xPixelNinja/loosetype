@@ -38,10 +38,8 @@
 
 .packs-choices {
   max-block-size: min(340px, 40vh);
-  overflow: auto;
   scrollbar-gutter: stable;
-  /* Room for the scroll bar, which can lie over the sizes. */
-  padding-inline-end: 12px;
+  padding-inline-end: calc(12px - var(--bar-room));
 }
 
 .packs-choices .k-checkbox > span:last-child {

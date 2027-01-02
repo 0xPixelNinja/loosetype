@@ -46,7 +46,7 @@ export function ReadPanel({ id, onClose }: { id: string; onClose: () => void }) 
   }, [close, onClose]);
 
   return (
-    <aside ref={panel} className="history-read" aria-labelledby={title}>
+    <aside ref={panel} className="history-read k-scroll" aria-labelledby={title}>
       <div className="history-read-top">
         <h2 id={title}>{t("read")}</h2>
         <IconButton icon="close" label={t("close")} onPress={close} />

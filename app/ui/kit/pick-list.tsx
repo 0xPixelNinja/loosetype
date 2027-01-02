@@ -25,7 +25,7 @@ export function PickList(props: PickListProps) {
   const { label, value, onChange, children, onMore, isLoadingMore = false } = props;
   return (
     <ListBox
-      className="k-picks"
+      className="k-picks k-scroll"
       aria-label={label}
       selectionMode="single"
       selectionBehavior="replace"

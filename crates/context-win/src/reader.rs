@@ -5,7 +5,7 @@ use loosetype_contracts::{
 };
 
 use crate::pool::{Miss, Pool};
-use crate::uia::Uia;
+use crate::uia::{Uia, start_ui_automation};
 
 /// One thread at work and three that an app has not yet let go.
 const THREADS: usize = 4;
@@ -17,6 +17,7 @@ pub struct WindowsContextReader {
 
 impl WindowsContextReader {
     pub fn new() -> Self {
+        start_ui_automation();
         let pool = Pool::new(THREADS, || {
             let mut uia = Uia::new().ok();
             Box::new(move |until| {

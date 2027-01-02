@@ -16,6 +16,7 @@ loosetype-worker = { path = "crates/worker" }
 loosetype-testkit = { path = "crates/testkit" }
 
 block2 = "0.6.2"
+cpal = { package = "handy-cpal", version = "=0.18.2" }
 crossbeam-channel = "0.5.17"
 earshot = "2.1.0"
 flacenc = "0.5.1"
@@ -30,6 +31,8 @@ objc2-av-foundation = "0.3.2"
 objc2-core-foundation = "0.3.2"
 objc2-core-graphics = "0.3.2"
 objc2-foundation = "0.3.2"
+objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware"] }
+objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "objc2", "objc2-foundation", "SMAppService"] }
 process-wrap = { version = "11.1.0", default-features = false, features = ["std", "creation-flags", "job-object", "kill-on-drop", "process-group"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 reqwest = { version = "0.13.6", default-features = false, features = ["blocking", "rustls"] }
@@ -55,6 +58,7 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 unicode-normalization = "0.1.26"
 uuid = { version = "1.30.1", features = ["v7"] }
 windows = "0.101.0"
+windows-registry = "0.101.0"
 
 [workspace.lints.cargo]
 unused_dependencies = "deny"

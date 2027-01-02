@@ -55,7 +55,7 @@ async function pick(row: string, option: string) {
 
 test.each([...languages, LONG])("has no accessibility faults in %s", async (language) => {
   const view = show(createFake({ pace: 0, platform: "mac", scene: "no_access" }), language);
-  await waitFor(() => expect(view.container.querySelectorAll(".k-setting")).toHaveLength(15));
+  await waitFor(() => expect(view.container.querySelectorAll(".k-setting")).toHaveLength(14));
   const { violations } = await axe.run(view.container);
   expect(violations.map((v) => v.id)).toEqual([]);
 });
@@ -85,7 +85,6 @@ test("switches save their setting", async () => {
     "Clean up the text",
     "Use text near cursor",
     "Crash reports",
-    "Usage counts",
     "Sounds",
     "Automatic updates",
     "Start with the computer",
@@ -96,7 +95,6 @@ test("switches save their setting", async () => {
     cleanup: "off",
     read_nearby_text: false,
     crash_reports: "yes",
-    usage_counts: "yes",
     sounds: false,
     auto_update: false,
     start_at_login: false,

@@ -46,8 +46,6 @@
   "delete_text": "Text and recordings. You cannot undo this.",
   "crash": "Crash reports",
   "crash_more": "Never your voice or your text.",
-  "usage": "Usage counts",
-  "usage_more": "Numbers only, without your name.",
   "app": "App",
   "login": "Start with the computer",
   "login_off_windows": "Off in Windows: Settings, Apps, Startup.",

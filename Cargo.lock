@@ -2321,12 +2321,7 @@ version = "0.1.0"
 dependencies = [
  "global-hotkey",
  "loosetype-contracts",
- "loosetype-testkit",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
  "objc2-core-graphics",
- "objc2-foundation",
  "tracing",
 ]
 
@@ -2435,6 +2430,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "loosetype-sounds"
+version = "0.1.0"
+dependencies = [
+ "handy-cpal",
+ "loosetype-contracts",
+ "objc2-core-audio",
+ "tracing",
+ "windows 0.101.0",
+]
+
+[[package]]
+name = "loosetype-startup"
+version = "0.1.0"
+dependencies = [
+ "loosetype-contracts",
+ "objc2-foundation",
+ "objc2-service-management",
+ "windows-registry",
+]
+
+[[package]]
 name = "loosetype-store"
 version = "0.1.0"
 dependencies = [
@@ -2484,6 +2500,7 @@ version = "0.1.0"
 dependencies = [
  "loosetype-contracts",
  "loosetype-testkit",
+ "loosetype-worker",
  "sherpa-onnx",
 ]
 
@@ -3075,6 +3092,18 @@ dependencies = [
  "bitflags",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-service-management"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b213642d6959cc6023ceb1217aa595eaaf09b8094ce95127c103cab611fe65e8"
+dependencies = [
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-security",
 ]
 
 [[package]]
@@ -5856,6 +5885,17 @@ checksum = "f0a017bb8eab108f37103deaa4eaad24ce324c30c6f72628a59250be24c87466"
 dependencies = [
  "windows-core 0.101.0",
  "windows-time",
+]
+
+[[package]]
+name = "windows-registry"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
+dependencies = [
+ "windows-link 0.101.0",
+ "windows-result 0.101.0",
+ "windows-strings 0.101.0",
 ]
 
 [[package]]

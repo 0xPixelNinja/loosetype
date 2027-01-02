@@ -118,13 +118,6 @@ test("goes from the first question to the app", async () => {
   await screen.findByText("Your microphone is ready");
   await press("Continue");
 
-  await heading("Send crash reports?");
-  for (const name of ["Send reports", "Do not send"]) {
-    expect((await button(name)).getAttribute("aria-pressed")).toBe("false");
-  }
-  await press("Do not send");
-  expect((await settingsOf(api)).crash_reports).toBe("no");
-
   await heading("Say one sentence");
   const field = screen.getByRole("textbox", { name: "Your text" }) as HTMLInputElement;
   await waitFor(() => expect(document.activeElement).toBe(field));
@@ -140,6 +133,12 @@ test("goes from the first question to the app", async () => {
   await heading("Setup is finished");
   screen.getByText("Ctrl + Win");
   screen.getByText("It starts with your computer. You can change that in Settings.");
+  for (const name of ["Send reports", "Do not send"]) {
+    expect((await button(name)).getAttribute("aria-pressed")).toBe("false");
+  }
+  await press("Do not send");
+  expect((await settingsOf(api)).crash_reports).toBe("no");
+  expect((await button("Do not send")).getAttribute("aria-pressed")).toBe("true");
   await press("Open Loosetype");
   await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
 });
@@ -206,7 +205,6 @@ test("goes on while the download runs, and waits for it at the practice", async 
   await press("Continue");
   await heading("Let Loosetype hear you");
   await press("Continue");
-  await press("Do not send");
   await heading("Say one sentence");
   screen.getByText(/Ready when the download finishes, 0%/);
   expect(screen.queryByRole("textbox")).toBeNull();
@@ -306,8 +304,6 @@ test.each([
   show(api);
   await heading("Let Loosetype hear you");
   await press("Continue");
-  await heading("Send crash reports?");
-  await press("Do not send");
   await heading("Say one sentence");
   await screen.findByText(problem);
   expect(screen.queryByRole("textbox")).toBeNull();
@@ -332,16 +328,15 @@ test("opens the Mac settings and notices by itself that access was given", async
   await screen.findByText("Loosetype can type for you.");
   expect(screen.queryByText("Monitor Everything You Do")).toBeNull();
   await press("Continue");
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
 });
 
 test("pasting by hand is a normal choice", async () => {
   const { api } = onMac();
   show(api);
   await press("Paste with Cmd+V");
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
   expect(step(/Full access/).textContent).toContain("Cmd+V");
-  await press("Send reports");
   await press("Hold and talk");
   await press("Press again to type");
   await screen.findByText("Paste it with Cmd+V.");
@@ -353,13 +348,32 @@ test("pasting by hand is a normal choice", async () => {
 test("has no access step on Windows", async () => {
   const { api } = app({ scene: "no_access", settings: { setup_done: false } });
   show(api);
-  await heading("Send crash reports?");
+  await heading("Say one sentence");
   expect(screen.queryByRole("button", { name: /Full access/ })).toBeNull();
 });
+
+test("the Mac asks for access again after a restart, and can be left by hand", async () => {
+  const { api } = onMac();
+  const first = show(api);
+  await press("Paste with Cmd+V");
+  first.unmount();
+  show(api);
+  await heading("Let it type for you");
+  await press("Paste with Cmd+V");
+  await heading("Say one sentence");
+});
+
+const toTheEnd = async () => {
+  await press("Hold and talk");
+  await press("Press again to type");
+  await press("Finish");
+  await heading("Setup is finished");
+};
 
 test("shows what is in a report and gives the focus back", async () => {
   const { api } = app({ scene: "normal", settings: { setup_done: false } });
   show(api);
+  await toTheEnd();
   const link = await button("What is in a report");
   await userEvent.click(link);
   const dialog = screen.getByRole("dialog", { name: "What is in a report" });
@@ -369,32 +383,14 @@ test("shows what is in a report and gives the focus back", async () => {
   await waitFor(() => expect(document.activeElement).toBe(link));
 });
 
-test("an answer without a language leads to what is missing", async () => {
-  const { api } = app();
-  show(api);
-  await waitFor(() => expect(step(/Crash reports/)).toBeTruthy());
-  await userEvent.click(step(/Crash reports/));
-  await press("Send reports");
-  await screen.findByText("Add a language first");
-  expect((await button("Send reports")).getAttribute("aria-pressed")).toBe("true");
-  expect(step(/Languages/).textContent).toContain("skipped");
-  await press("Languages");
-  await heading("Which languages do you speak?");
-});
-
-test("the practice can be finished only once crash reports are answered", async () => {
+test("opens the app without an answer about crash reports", async () => {
   const { api } = app({ scene: "normal", settings: { setup_done: false } });
   show(api);
-  await heading("Send crash reports?");
-  await userEvent.click(step(/Try it/));
-  await press("Hold and talk");
-  await press("Press again to type");
-  await screen.findByText("Crash reports need your answer");
-  expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
-  await press("Answer");
-  await press("Do not send");
-  await press("Finish");
-  await heading("Setup is finished");
+  expect(screen.queryByRole("button", { name: /Crash reports/ })).toBeNull();
+  await toTheEnd();
+  await press("Open Loosetype");
+  await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
+  expect((await settingsOf(api)).crash_reports).toBe("not_asked");
 });
 
 test("a failed practice does not keep the person in setup", async () => {
@@ -416,7 +412,6 @@ test("continues where it stopped after the app was closed", async () => {
   await screen.findByText("Downloaded");
   await press("Continue");
   await press("Continue");
-  await press("Do not send");
   await heading("Say one sentence");
   first.unmount();
   show(api);
@@ -430,14 +425,13 @@ test("every step can be opened again, and the heading takes the focus", async ()
   for (const [name, title] of [
     [/Languages/, "Which languages do you speak?"],
     [/Microphone/, "Let Loosetype hear you"],
-    [/Crash reports/, "Send crash reports?"],
   ] as const) {
     await userEvent.click(step(name));
     const shown = await heading(title);
     await waitFor(() => expect(document.activeElement).toBe(shown));
   }
   await press("Back");
-  await heading("Let Loosetype hear you");
+  await heading("Which languages do you speak?");
 });
 
 test("offers to load again when the app did not answer", async () => {
@@ -467,7 +461,7 @@ test.each([...languages, LONG])("has no accessibility faults in %s", async (lang
     expect((await axe.run(view.container)).violations.map((v) => v.id)).toEqual([]);
   await check();
   const steps = () => view.container.querySelectorAll<HTMLButtonElement>(".k-step");
-  for (const index of [1, 2, 3]) {
+  for (const index of [1, 2]) {
     await userEvent.click(steps()[index] as HTMLElement);
     await check();
   }

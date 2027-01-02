@@ -98,7 +98,6 @@ function Paper({ value, onChange, openScreen }: FieldProps) {
 
 type Moves = {
   finish: () => void;
-  answer: () => void;
   openScreen: (screen: Screen) => void;
 };
 
@@ -106,7 +105,7 @@ export function usePractice(
   ready: Ready,
   run: Run,
   said: ReturnType<typeof useOutcome>,
-  { finish, answer, openScreen }: Moves,
+  { finish, openScreen }: Moves,
 ): View {
   const { t } = useTranslation("setup");
   const api = useApi();
@@ -168,7 +167,6 @@ export function usePractice(
   }
 
   const canFinish = outcome !== undefined || !hasMicrophone;
-  const isAnswered = settings.crash_reports !== "not_asked";
   return {
     title: t("try_title"),
     lead: (
@@ -184,13 +182,7 @@ export function usePractice(
         {field}
         <div className="setup-finish">
           <StatusLine>{status}</StatusLine>
-          {canFinish && !isAnswered && (
-            <div className="setup-why">
-              <p>{t("crash_open")}</p>
-              <Button onPress={answer}>{t("answer")}</Button>
-            </div>
-          )}
-          {canFinish && isAnswered && <Button onPress={finish}>{t("finish")}</Button>}
+          {canFinish && <Button onPress={finish}>{t("finish")}</Button>}
         </div>
       </>
     ),

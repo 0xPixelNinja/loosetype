@@ -14,7 +14,6 @@ import {
   useShortcutName,
 } from "../kit";
 import { useAccess } from "./access";
-import { useCrash } from "./crash";
 import { type Ready, useCommands, useSetupData } from "./data";
 import { useEnd } from "./end";
 import { useLanguages } from "./languages";
@@ -72,10 +71,8 @@ function Wizard({ ready }: { ready: Ready }) {
     languages: useLanguages(ready, run, goOnFrom("languages")),
     microphone: useMicrophone(ready, run, goOnFrom("microphone")),
     access,
-    crash: useCrash(ready, run, goOnFrom("crash"), () => go("languages")),
     try: usePractice(ready, run, said, {
       finish: () => setFinished(true),
-      answer: () => go("crash"),
       openScreen,
     }),
   };
@@ -95,7 +92,7 @@ function Wizard({ ready }: { ready: Ready }) {
     const isPassed = !met[id] && !isTold && id !== now && (index < furthest || isFinished);
     let note: string | undefined;
     if (isPassed && id === "access") note = nameOf(pasteShortcut("mac"), "mac");
-    else if (isPassed) note = t(id === "crash" ? "not_answered" : "skipped");
+    else if (isPassed) note = t("skipped");
     const isLocked = id === "try" && now !== "try" && !met.languages;
     return {
       id,

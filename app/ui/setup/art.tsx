@@ -1,6 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
 import { direction } from "../i18n";
-import { LetterBlock } from "../kit";
 
 /* Apple's own words, as its question shows them. */
 const APPLE = [
@@ -65,20 +64,5 @@ export function OtherWindow() {
         </text>
       </g>
     </svg>
-  );
-}
-
-/** A block that broke: two halves of one piece, slipped apart. */
-export function BrokenBlock() {
-  const { t } = useTranslation("setup");
-  return (
-    <div className="setup-broken" aria-hidden="true">
-      <span className="setup-half setup-half-top">
-        <LetterBlock letter={t("letter")} />
-      </span>
-      <span className="setup-half setup-half-foot">
-        <LetterBlock letter={t("letter")} />
-      </span>
-    </div>
   );
 }

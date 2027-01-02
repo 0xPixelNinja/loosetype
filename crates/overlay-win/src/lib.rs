@@ -2,22 +2,26 @@
 #![cfg(windows)]
 
 mod announce;
+mod drag;
 mod placement;
 mod screen;
 mod watch;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use loosetype_contracts::{BarPlacement, Error, ErrorCode, OverlayHost, Result};
+use loosetype_contracts::{BarPlacement, BarSpot, Error, ErrorCode, OverlayHost, Result};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOSIZE, SetWindowPos,
+    GetForegroundWindow, GetWindowRect, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOSIZE, SetWindowPos,
 };
 
+use crate::drag::Pointer;
+use crate::placement::{Grip, Rect};
 use crate::watch::Change;
 
 /// The label of the bar's window in the app's configuration.
@@ -33,6 +37,11 @@ struct Bar {
     /// What the window should look like. Every change is applied from this, on the main thread.
     wanted: Mutex<Option<BarPlacement>>,
     rebuilding: AtomicBool,
+    /// Set while the bar hangs on the pointer.
+    grip: Mutex<Option<Grip>>,
+    /// The screen the user put the bar on, and the window that had the focus then. The bar stays
+    /// there until another window gets the focus.
+    dropped: Mutex<Option<(usize, usize)>>,
 }
 
 impl OverlayWin {
@@ -42,6 +51,8 @@ impl OverlayWin {
             app,
             wanted: Mutex::new(None),
             rebuilding: AtomicBool::new(false),
+            grip: Mutex::new(None),
+            dropped: Mutex::new(None),
         });
         let watched = Arc::clone(&bar);
         bar.on_main(move |bar| {
@@ -66,6 +77,28 @@ impl OverlayHost for OverlayWin {
         self.want(None)
     }
 
+    fn drag(&self) -> Result<Option<BarSpot>> {
+        let bar = &self.0;
+        let Some(grip) = bar.on_main(Bar::pick_up)? else {
+            return Ok(None);
+        };
+        let mut pointer = drag::pointer();
+        while pointer == Pointer::Held {
+            thread::sleep(drag::STEP);
+            if let Err(error) = bar.on_main(Bar::apply) {
+                tracing::warn!(%error, "bar not moved");
+            }
+            pointer = drag::pointer();
+        }
+        let moved = bar.on_main(move |bar| bar.put_down(grip, pointer == Pointer::Released));
+        let Some((from, to, spot)) = moved? else {
+            return Ok(None);
+        };
+        bar.glide(from, to)?;
+        bar.on_main(Bar::apply)?;
+        Ok((pointer == Pointer::Released).then_some(spot))
+    }
+
     fn announce(&self, message: &str) -> Result<()> {
         let message = message.to_owned();
         self.0.on_main(move |bar| {
@@ -77,8 +110,99 @@ impl OverlayHost for OverlayWin {
 }
 
 impl Bar {
-    fn wanted(&self) -> std::sync::MutexGuard<'_, Option<BarPlacement>> {
-        self.wanted.lock().unwrap_or_else(PoisonError::into_inner)
+    fn wanted(&self) -> MutexGuard<'_, Option<BarPlacement>> {
+        lock(&self.wanted)
+    }
+
+    /// Moves the bar to where it belongs now. Never call it from the main thread.
+    fn follow(self: &Arc<Self>) -> Result<()> {
+        if let Some((from, to)) = self.on_main(Bar::way_home)? {
+            self.glide(from, to)?;
+        }
+        self.on_main(Bar::apply)
+    }
+
+    /// `None` when the bar is where it belongs, hidden or picked up.
+    fn way_home(self: &Arc<Self>) -> Result<Option<(Rect, Rect)>> {
+        let wanted = *self.wanted();
+        let (Some(placement), Some(window)) = (wanted, self.app.get_webview_window(LABEL)) else {
+            return Ok(None);
+        };
+        if lock(&self.grip).is_some() || !window.is_visible().map_err(internal)? {
+            return Ok(None);
+        }
+        let from = frame_of(handle(&window)?)?;
+        let to = self.screen()?.frame(placement);
+        Ok((from != to).then_some((from, to)))
+    }
+
+    fn glide(self: &Arc<Self>, from: Rect, to: Rect) -> Result<()> {
+        for part in drag::movement() {
+            thread::sleep(drag::STEP);
+            self.on_main(move |bar| bar.set_frame(from.towards(to, part)))?;
+        }
+        Ok(())
+    }
+
+    /// `None` when there is no bar to pick up.
+    fn pick_up(self: &Arc<Self>) -> Result<Option<Grip>> {
+        let (Some(_), Some(window)) = (*self.wanted(), self.app.get_webview_window(LABEL)) else {
+            return Ok(None);
+        };
+        let Some(at) = drag::position() else {
+            return Ok(None);
+        };
+        if lock(&self.grip).is_some() {
+            return Err(ErrorCode::Busy.into());
+        }
+        let grip = screen::read(screen::under(at))?.grip(frame_of(handle(&window)?)?, at);
+        drag::forget_escape();
+        *lock(&self.grip) = Some(grip);
+        Ok(Some(grip))
+    }
+
+    /// Lets go. Answers with the movement to the place, and the place.
+    fn put_down(self: &Arc<Self>, grip: Grip, keep: bool) -> Result<Option<(Rect, Rect, BarSpot)>> {
+        *lock(&self.grip) = None;
+        let mut wanted = self.wanted();
+        let (Some(placement), Some(window)) = (wanted.as_mut(), self.app.get_webview_window(LABEL))
+        else {
+            return Ok(None);
+        };
+        let from = frame_of(handle(&window)?)?;
+        if keep && let Some(at) = drag::position() {
+            let monitor = screen::under(at);
+            let screen = screen::read(monitor)?;
+            placement.spot = screen.nearest(*placement, screen.held(*placement, grip, at));
+            // SAFETY: takes nothing and returns a handle.
+            let focused = unsafe { GetForegroundWindow() };
+            *lock(&self.dropped) = Some((monitor.0 as usize, focused.0 as usize));
+        }
+        let to = self.screen()?.frame(*placement);
+        Ok(Some((from, to, placement.spot)))
+    }
+
+    /// The screen the bar belongs on.
+    fn screen(&self) -> Result<placement::Screen> {
+        let mut dropped = lock(&self.dropped);
+        if let Some((monitor, window)) = *dropped {
+            // SAFETY: takes nothing and returns a handle.
+            let focused = unsafe { GetForegroundWindow() };
+            if focused.0 as usize == window
+                && let Ok(screen) = screen::read(HMONITOR(monitor as *mut _))
+            {
+                return Ok(screen);
+            }
+            *dropped = None;
+        }
+        screen::read(screen::focused())
+    }
+
+    fn set_frame(self: &Arc<Self>, frame: Rect) -> Result<()> {
+        match self.app.get_webview_window(LABEL) {
+            Some(window) => set_frame(handle(&window)?, frame),
+            None => Ok(()),
+        }
     }
 
     /// Runs at once when the caller is already on the main thread.
@@ -113,7 +237,17 @@ impl Bar {
                     && placement.height > 0
                     && !screen::exclusive_full_screen() =>
             {
-                place(&window, placement)
+                let grip = *lock(&self.grip);
+                match (grip, drag::position()) {
+                    (Some(grip), Some(at)) => {
+                        let screen = screen::read(screen::under(at))?;
+                        set_frame(handle(&window)?, screen.held(placement, grip, at))
+                    }
+                    _ => {
+                        set_frame(handle(&window)?, self.screen()?.frame(placement))?;
+                        window.show().map_err(internal)
+                    }
+                }
             }
             _ => window.hide().map_err(internal),
         }
@@ -121,11 +255,18 @@ impl Bar {
 
     fn changed(self: &Arc<Self>, change: Change) {
         match change {
-            Change::Screens => self.rebuild(),
+            Change::Screens => {
+                *lock(&self.dropped) = None;
+                self.rebuild();
+            }
             Change::Surroundings => {
-                if let Err(error) = self.apply() {
-                    tracing::warn!(%error, "bar not moved");
-                }
+                let bar = Arc::clone(self);
+                // The movement takes a while, and this is the main thread.
+                thread::spawn(move || {
+                    if let Err(error) = bar.follow() {
+                        tracing::warn!(%error, "bar not moved");
+                    }
+                });
             }
         }
     }
@@ -169,9 +310,11 @@ impl Bar {
     }
 }
 
-fn place(window: &WebviewWindow, placement: BarPlacement) -> Result<()> {
-    let hwnd = handle(window)?;
-    let frame = screen::target()?.frame(placement);
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn set_frame(hwnd: HWND, frame: Rect) -> Result<()> {
     let move_to = |width, height, flags| {
         // SAFETY: the handle belongs to a live window of this thread.
         unsafe {
@@ -189,8 +332,19 @@ fn place(window: &WebviewWindow, placement: BarPlacement) -> Result<()> {
     };
     // Moving first lets the framework react to the new screen's scale before the size is set.
     move_to(0, 0, SWP_NOSIZE)?;
-    move_to(frame.width, frame.height, Default::default())?;
-    window.show().map_err(internal)
+    move_to(frame.width, frame.height, Default::default())
+}
+
+fn frame_of(hwnd: HWND) -> Result<Rect> {
+    let mut window = RECT::default();
+    // SAFETY: a closed window gives an error.
+    unsafe { GetWindowRect(hwnd, &mut window) }.map_err(internal)?;
+    Ok(Rect {
+        x: window.left,
+        y: window.top,
+        width: window.right - window.left,
+        height: window.bottom - window.top,
+    })
 }
 
 fn handle(window: &WebviewWindow) -> Result<HWND> {

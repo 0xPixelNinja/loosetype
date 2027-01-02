@@ -365,6 +365,20 @@ fn the_bar_waits_for_the_end_of_setup_and_dictation_does_not() {
 }
 
 #[test]
+fn the_place_where_a_dragged_bar_is_dropped_is_saved() {
+    let rig = rig(|_| {});
+    let spot = || rig.app.settings().unwrap().bar_spot;
+
+    // Put back: nothing changes.
+    rig.app.drag_bar().unwrap();
+    assert_eq!(spot(), BarSpot::BottomCenter);
+
+    rig.overlay.drop_at(BarSpot::MiddleRight);
+    rig.app.drag_bar().unwrap();
+    assert_eq!(spot(), BarSpot::MiddleRight);
+}
+
+#[test]
 fn the_system_has_the_last_word_about_starting_at_login() {
     let rig = rig(|_| {});
     let on = || rig.app.settings().unwrap().start_at_login;

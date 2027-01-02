@@ -1,10 +1,12 @@
-//! Calls back after the events that can lose or misplace the bar: a display change and sleep.
+//! Calls back after the events that can lose or misplace the bar: a display change, sleep, another
+//! space and another program in front, which both can hide or show the Dock.
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplicationDidChangeScreenParametersNotification, NSWorkspace,
+    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification,
     NSWorkspaceDidWakeNotification, NSWorkspaceScreensDidWakeNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject};
@@ -51,6 +53,8 @@ pub(crate) fn start(repair: impl Fn() + 'static) {
         );
         add(&workspace, NSWorkspaceDidWakeNotification);
         add(&workspace, NSWorkspaceScreensDidWakeNotification);
+        add(&workspace, NSWorkspaceActiveSpaceDidChangeNotification);
+        add(&workspace, NSWorkspaceDidActivateApplicationNotification);
     }
     // The centers do not keep their observers alive.
     std::mem::forget(watcher);

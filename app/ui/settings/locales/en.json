@@ -66,6 +66,7 @@
   "theme_light": "Light",
   "theme_dark": "Dark",
   "bar": "Bar",
+  "bar_drag": "You can also drag the bar.",
   "bar_hide": "Hide until I talk",
   "access": "Full access",
   "access_more": "Until then you paste with {{key}}.",

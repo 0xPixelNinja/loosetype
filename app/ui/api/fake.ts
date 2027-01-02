@@ -353,6 +353,7 @@ export function createFake(options: FakeOptions = {}): Api {
     recordingUrl: () =>
       "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=",
     placeBar: () => ok(null),
+    dragBar: () => ok(null),
     appInfo: () =>
       ok({
         version: "0.1.0",

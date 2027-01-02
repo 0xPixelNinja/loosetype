@@ -23,6 +23,7 @@ export function BarRow({ settings, save, notSaved }: GroupProps) {
             value={settings.bar_spot}
             onChange={(value) => void save({ name: "bar_spot", value })}
           />
+          <p className="s-drag">{t("bar_drag")}</p>
           <div className="s-hide">
             <span aria-hidden="true">{t("bar_hide")}</span>
             <Switch

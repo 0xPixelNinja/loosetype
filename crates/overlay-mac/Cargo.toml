@@ -12,6 +12,8 @@ workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 loosetype-contracts.workspace = true
+block2.workspace = true
+objc2-application-services.workspace = true
 tracing.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
@@ -20,3 +22,7 @@ objc2-core-graphics.workspace = true
 objc2-foundation.workspace = true
 tauri.workspace = true
 tauri-nspanel.workspace = true
+
+# The placing is also tested away from a Mac.
+[dev-dependencies]
+loosetype-contracts.workspace = true

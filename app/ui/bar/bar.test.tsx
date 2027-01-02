@@ -9,7 +9,6 @@ import type { AppEvent, BarState, Settings } from "../generated/bindings";
 import { createI18n, direction, LONG, languages } from "../i18n";
 import { Bar } from "./bar";
 import { states } from "./gallery/states";
-import { nearestSpot } from "./press";
 
 const WIDE = 200.4;
 
@@ -31,9 +30,6 @@ beforeEach(() => {
     const isLine = this.querySelector(".line") !== null || this.closest(".line") !== null;
     return new DOMRect(0, 0, isLine ? WIDE : 48, isLine ? 48 : 32);
   });
-  for (const [name, value] of Object.entries({ availWidth: 1000, availHeight: 800 })) {
-    Object.defineProperty(window.screen, name, { value, configurable: true });
-  }
 });
 
 afterEach(() => {
@@ -46,6 +42,7 @@ async function open(settings: Partial<Settings> = {}, language = "en") {
   const fake = createFake({ pace: 0, settings });
   const listeners = new Set<(event: AppEvent) => void>();
   const calls: string[] = [];
+  let letGo = () => {};
   const note =
     (name: string) =>
     (...args: unknown[]) => {
@@ -72,6 +69,12 @@ async function open(settings: Partial<Settings> = {}, language = "en") {
     openScreen: note("open"),
     openPermissionSettings: note("allow"),
     openBarMenu: note("menu"),
+    dragBar() {
+      calls.push("drag");
+      return new Promise((resolve) => {
+        letGo = () => resolve({ status: "ok", data: null });
+      });
+    },
     downloadPack: note("download"),
     changeSetting(change) {
       calls.push(`set ${change.name} ${JSON.stringify(change.value)}`);
@@ -98,7 +101,8 @@ async function open(settings: Partial<Settings> = {}, language = "en") {
     });
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   await wait(400);
-  return { calls, talk, show, wait, listeners };
+  const drop = () => act(async () => letGo());
+  return { calls, talk, show, wait, listeners, drop };
 }
 
 const listening: BarState = { kind: "listening", language: "en", press_to_stop: false };
@@ -194,37 +198,79 @@ test("the keyboard holds and a lost focus cancels", async () => {
   fireEvent.keyDown(talk, { key: "Enter" });
   act(() => talk.blur());
   await wait(0);
-  const said = calls.filter((call) => !call.startsWith("place"));
-  expect(said).toEqual(["start false", "stop", "start false", "cancel"]);
+  expect(said(calls)).toEqual(["start false", "stop", "start false", "cancel"]);
 });
 
-test("pulling cancels the dictation, moves the bar along and saves its place", async () => {
+const said = (calls: string[]) => calls.filter((call) => !call.startsWith("place"));
+const pulled = () => document.querySelector(".host")?.classList.contains("pulled");
+
+test("a press that moves a few pixels is still a click", async () => {
   const { calls, talk, wait } = await open();
+  calls.length = 0;
   fireEvent.pointerDown(talk, mouse);
-  fireEvent.pointerMove(talk, { ...mouse, screenX: 510 });
+  fireEvent.pointerMove(talk, { ...mouse, screenX: 503, screenY: 784 });
+  fireEvent.pointerUp(talk, { ...mouse, screenX: 503, screenY: 784 });
   await wait(0);
-  expect(calls).not.toContain("cancel");
+  expect(said(calls)).toEqual(["start false", "keep"]);
+});
+
+test("dragging picks the bar up and takes back what the press started", async () => {
+  const { calls, talk, wait, drop } = await open();
+  calls.length = 0;
+  fireEvent.pointerDown(talk, mouse);
+  fireEvent.pointerMove(talk, { ...mouse, screenX: 506 });
   fireEvent.pointerMove(talk, { ...mouse, screenX: 100, screenY: 50 });
   await wait(0);
-  expect(calls).toContain("cancel");
-  expect(calls.some((call) => call.startsWith('place {"spot":"top_left"'))).toBe(true);
-  await act(async () => {
-    fireEvent.pointerUp(talk, { ...mouse, screenX: 100, screenY: 50 });
-  });
-  await wait(400);
-  expect(calls).toContain('set bar_spot "top_left"');
-  expect(calls).not.toContain("keep");
-  expect(document.querySelector(".stage")?.getAttribute("data-spot")).toBe("top_left");
+  expect(said(calls)).toEqual(["drag", "start false", "cancel"]);
+  expect(pulled()).toBe(true);
+  fireEvent.pointerUp(talk, mouse);
+  fireEvent.lostPointerCapture(talk, mouse);
+  await drop();
+  await wait(500);
+  expect(said(calls)).toEqual(["drag", "start false", "cancel"]);
+  expect(pulled()).toBe(false);
 });
 
-test.each([
-  [100, 100, "top_left"],
-  [900, 100, "top_right"],
-  [100, 700, "bottom_left"],
-  [500, 700, "bottom_center"],
-  [900, 700, "bottom_right"],
-])("the place nearest to %i, %i is %s", (x, y, spot) => {
-  expect(nearestSpot(x, y)).toBe(spot);
+test("a running dictation goes on while the bar is dragged", async () => {
+  const { calls, talk, show, wait, drop } = await open();
+  show({ ...listening, press_to_stop: true });
+  await wait(400);
+  calls.length = 0;
+  fireEvent.pointerDown(talk, mouse);
+  fireEvent.pointerMove(talk, { ...mouse, screenX: 300 });
+  fireEvent.pointerUp(talk, mouse);
+  fireEvent.lostPointerCapture(talk, mouse);
+  await drop();
+  await wait(0);
+  expect(said(calls)).toEqual(["drag"]);
+});
+
+test("a click on a running dictation stops it when the button goes up", async () => {
+  const { calls, talk, show, wait } = await open();
+  show({ ...listening, press_to_stop: true });
+  await wait(400);
+  calls.length = 0;
+  fireEvent.pointerDown(talk, mouse);
+  await wait(0);
+  expect(said(calls)).toEqual([]);
+  fireEvent.pointerUp(talk, mouse);
+  await wait(0);
+  expect(said(calls)).toEqual(["stop"]);
+});
+
+test("the next press works after the app put the bar back under a held pointer", async () => {
+  const { calls, talk, wait, drop } = await open();
+  fireEvent.pointerDown(talk, mouse);
+  fireEvent.pointerMove(talk, { ...mouse, screenX: 100 });
+  await wait(0);
+  await drop();
+  calls.length = 0;
+  fireEvent.pointerUp(talk, mouse);
+  await wait(0);
+  expect(said(calls)).toEqual([]);
+  fireEvent.pointerDown(talk, mouse);
+  await wait(0);
+  expect(said(calls)).toEqual(["start false"]);
 });
 
 test("the window grows before a movement and shrinks after it", async () => {

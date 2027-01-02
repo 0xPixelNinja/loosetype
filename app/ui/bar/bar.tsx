@@ -88,7 +88,7 @@ export function Bar() {
   const platform = useLoaded(loadInfo).data?.platform ?? "windows";
   const { shown, before } = useShown(host);
   const kind = shown?.state.kind;
-  const { handlers, isHeld, pulledTo, tilt } = usePress({
+  const { handlers, isDragged, isHeld, tilt } = usePress({
     kind,
     mode: settings?.press_mode ?? "hold",
   });
@@ -103,8 +103,8 @@ export function Bar() {
   const words = shown ? spoken(lineFor(shown.state, false, context), pasteKey) : "";
   const shape = `${shown !== undefined} ${line?.shape ?? "idle"}`;
   const rtl = direction(i18n.language) === "rtl";
-  const spot = pulledTo ?? settings?.bar_spot;
-  const isHidden = !line && !pulledTo && settings?.hide_idle_bar === true;
+  const spot = settings?.bar_spot;
+  const isHidden = !line && !isDragged && settings?.hide_idle_bar === true;
 
   usePlace(host, { spot: shown && spot, isHidden, shape });
 
@@ -115,10 +115,10 @@ export function Bar() {
 
   if (!shown || !spot) return null;
   return (
-    <div className="stage" data-spot={spot}>
+    <div className="stage" data-spot={spot} data-platform={platform}>
       <div
         ref={host}
-        className={`host${isHidden ? " hidden" : ""}${pulledTo ? " pulled" : ""}`}
+        className={`host${isHidden ? " hidden" : ""}${isDragged ? " pulled" : ""}`}
         style={{ "--tilt": `${tilt}deg` } as CSSProperties}
       >
         <button

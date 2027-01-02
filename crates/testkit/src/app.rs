@@ -426,6 +426,10 @@ impl AppService for FakeApp {
         Ok(self.0.bar.lock().unwrap().clone())
     }
 
+    fn drag_bar(&self) -> Result<()> {
+        Ok(())
+    }
+
     fn place_bar(&self, _placement: BarPlacement) -> Result<()> {
         Ok(())
     }

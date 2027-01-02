@@ -1,15 +1,16 @@
-//! Tells when the screens, the session or the window in front change.
+//! Tells when the screens, the session or the window in front change, or that window's size.
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
 use loosetype_contracts::Result;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
 };
-use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, EVENT_SYSTEM_FOREGROUND, KillTimer, PBT_APMRESUMEAUTOMATIC,
+    CreateWindowExW, DefWindowProcW, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND,
+    GetForegroundWindow, GetWindowThreadProcessId, KillTimer, OBJID_WINDOW, PBT_APMRESUMEAUTOMATIC,
     RegisterClassW, SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMER,
     WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_CONSOLE_CONNECT, WTS_REMOTE_CONNECT, WTS_SESSION_UNLOCK,
@@ -34,6 +35,10 @@ type Handler = Box<dyn Fn(Change)>;
 
 thread_local! {
     static HANDLER: OnceCell<Handler> = const { OnceCell::new() };
+    /// Our hidden window, for its timers.
+    static WINDOW: Cell<HWND> = Cell::new(HWND::default());
+    /// Watches the size of the windows of the program in front.
+    static SIZES: Cell<HWINEVENTHOOK> = Cell::new(HWINEVENTHOOK::default());
 }
 
 /// Call once, on the thread that runs the message loop. The handler runs on that thread.
@@ -65,6 +70,7 @@ pub(crate) fn start(handler: impl Fn(Change) + 'static) -> Result<()> {
             None,
         )
         .map_err(crate::internal)?;
+        WINDOW.set(window);
         if let Err(error) = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION) {
             tracing::warn!(%error, "session changes are not reported");
         }
@@ -81,7 +87,38 @@ pub(crate) fn start(handler: impl Fn(Change) + 'static) -> Result<()> {
             tracing::warn!("window changes are not reported");
         }
     }
+    watch_sizes(
+        // SAFETY: takes nothing and returns a handle.
+        unsafe { GetForegroundWindow() },
+    );
     Ok(())
+}
+
+/// Full screen comes and goes without another window coming to the front. Only the program in
+/// front is watched, as every window on the system reports each move.
+fn watch_sizes(front: HWND) {
+    let mut process = 0;
+    // SAFETY: writes to the local. A window that is gone leaves it at zero.
+    unsafe { GetWindowThreadProcessId(front, Some(&mut process)) };
+    // SAFETY: the hook is ours, and the callback lives as long as the program.
+    unsafe {
+        let old = SIZES.take();
+        if !old.is_invalid() && !UnhookWinEvent(old).as_bool() {
+            tracing::debug!("old window hook not removed");
+        }
+        // Zero would watch every program.
+        if process != 0 {
+            SIZES.set(SetWinEventHook(
+                EVENT_OBJECT_LOCATIONCHANGE,
+                EVENT_OBJECT_LOCATIONCHANGE,
+                None,
+                Some(resized),
+                process,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            ));
+        }
+    }
 }
 
 fn tell(change: Change) {
@@ -134,11 +171,35 @@ unsafe extern "system" fn receive(
 unsafe extern "system" fn foreground(
     _hook: HWINEVENTHOOK,
     _event: u32,
-    _window: HWND,
+    window: HWND,
     _object: i32,
     _child: i32,
     _thread: u32,
     _time: u32,
 ) {
+    watch_sizes(window);
     tell(Change::Surroundings);
+}
+
+unsafe extern "system" fn resized(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    window: HWND,
+    object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    // SAFETY: takes nothing and returns a handle. The timer belongs to our own window.
+    unsafe {
+        if object == OBJID_WINDOW.0 && window == GetForegroundWindow() {
+            // Each change starts the wait again, so a window being dragged is looked at once.
+            SetTimer(
+                Some(WINDOW.get()),
+                SURROUNDINGS,
+                SURROUNDINGS_QUIET_MS,
+                None,
+            );
+        }
+    }
 }

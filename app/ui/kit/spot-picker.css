@@ -1,7 +1,7 @@
 .k-spots {
   position: relative;
   inline-size: 132px;
-  block-size: 80px;
+  block-size: 90px;
   border: 1.5px solid var(--edge);
   background: var(--bg);
 }
@@ -19,6 +19,10 @@
   inset-block-start: 0;
 }
 
+.k-spot[data-spot^="middle"] {
+  inset-block-start: calc(50% - 15px);
+}
+
 .k-spot[data-spot^="bottom"] {
   inset-block-end: 0;
 }
@@ -32,7 +36,7 @@
 }
 
 .k-spot[data-spot$="center"] {
-  inset-inline-start: calc(50% - 20px);
+  left: calc(50% - 20px); /* physical: a place on the screen */
 }
 
 .k-spot i {

@@ -30,6 +30,13 @@ impl Inner {
         }
     }
 
+    pub fn drag_bar(self: &Arc<Self>) -> Result<()> {
+        match self.overlay.drag()? {
+            Some(spot) => self.change(SettingChange::BarSpot(spot)).map(drop),
+            None => Ok(()),
+        }
+    }
+
     pub fn reveal_bar(&self, visible: bool) {
         let placement = *lock(&self.placement);
         let done = match placement {

@@ -46,6 +46,12 @@
   block-size: 126px;
 }
 
+.s-drag {
+  margin: 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+
 .s-hide {
   display: flex;
   align-items: center;

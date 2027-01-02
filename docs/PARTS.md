@@ -35,6 +35,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - It must never take focus. Test that with `GetForegroundWindow`: after the first click Tauri sends one `Focused(true)` although the other app keeps the focus and every key. Do not act on that event. Keep the window as small as what is drawn. Nothing moves while idle.
 - Windows: use `HWND_TOPMOST` with `SWP_NOACTIVATE` and physical pixels. Make the window again after a display change or sleep: a transparent one can turn black.
 - Mac: a non-activating panel on all spaces. Tauri's `focusable: false` alone still takes focus on a click.
+- The bar is dragged natively (`OverlayHost::drag`), following the system's pointer: its window is too small for the page to do it.
 - A screen reader cannot find the bar, so send each state through `OverlayHost::announce`.
 
 ## Guide to the Mac settings

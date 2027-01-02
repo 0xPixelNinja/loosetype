@@ -18,6 +18,7 @@ export const commands = {
 	shortcutProblem: (options?: InvokeOptions) => typedError<ErrorCode | null, Error>(__TAURI_INVOKE("shortcut_problem", undefined, options)),
 	pauseShortcuts: (paused: boolean, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("pause_shortcuts", { paused }, options)),
 	barState: (options?: InvokeOptions) => typedError<BarState, Error>(__TAURI_INVOKE("bar_state", undefined, options)),
+	dragBar: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("drag_bar", undefined, options)),
 	startDictation: (pressToStop: boolean, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("start_dictation", { pressToStop }, options)),
 	keepListening: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("keep_listening", undefined, options)),
 	stopDictation: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("stop_dictation", undefined, options)),
@@ -133,7 +134,7 @@ export type BarPlacement = {
 };
 
 /**  Places on the physical screen. They do not mirror in right-to-left languages. */
-export type BarSpot = "top_left" | "top_right" | "bottom_left" | "bottom_center" | "bottom_right";
+export type BarSpot = "top_left" | "top_center" | "top_right" | "middle_left" | "middle_right" | "bottom_left" | "bottom_center" | "bottom_right";
 
 /**  What the floating bar shows. It carries no dictated text. */
 export type BarState = { kind: "idle" } | 

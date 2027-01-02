@@ -6,11 +6,17 @@ use loosetype_contracts::*;
 pub struct FakeOverlay {
     shown: Arc<Mutex<Option<BarPlacement>>>,
     announced: Arc<Mutex<Vec<String>>>,
+    dropped: Arc<Mutex<Option<BarSpot>>>,
 }
 
 impl FakeOverlay {
     pub fn shown(&self) -> Option<BarPlacement> {
         *self.shown.lock().unwrap()
+    }
+
+    /// Where the next drag ends. Without one the bar is put back.
+    pub fn drop_at(&self, spot: BarSpot) {
+        *self.dropped.lock().unwrap() = Some(spot);
     }
 
     pub fn announced(&self) -> Vec<String> {
@@ -27,6 +33,10 @@ impl OverlayHost for FakeOverlay {
     fn hide(&self) -> Result<()> {
         *self.shown.lock().unwrap() = None;
         Ok(())
+    }
+
+    fn drag(&self) -> Result<Option<BarSpot>> {
+        Ok(self.dropped.lock().unwrap().take())
     }
 
     fn announce(&self, message: &str) -> Result<()> {

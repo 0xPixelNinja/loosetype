@@ -15,9 +15,10 @@ use windows::Win32::System::Threading::{
     GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayout, HOT_KEY_MODIFIERS, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK,
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyW, RegisterHotKey,
-    ToUnicodeEx, UnregisterHotKey, VK_CONTROL, VK_MENU, VK_SHIFT,
+    GetAsyncKeyState, GetKeyboardLayout, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD,
+    KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK, MOD_ALT,
+    MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyW, RegisterHotKey, SendInput,
+    ToUnicodeEx, UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DEVICE_NOTIFY_CALLBACK, GetForegroundWindow, GetWindowThreadProcessId, MSG,
@@ -29,6 +30,23 @@ use super::worker::Message;
 pub(super) fn key_down(vk: u16) -> bool {
     // SAFETY: takes a number and returns a number.
     unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+}
+
+/// Taps a key that means nothing, so that a modifier let go next does not count as tapped.
+pub(super) fn mask_menu() {
+    let key = |flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(0xE8),
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let tap = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
+    // SAFETY: the slice is valid for the call, with the size of one entry.
+    unsafe { SendInput(&tap, size_of::<INPUT>() as i32) };
 }
 
 /// False while the administrator prompt, the lock screen or another session has the keyboard.

@@ -446,6 +446,16 @@ export type Settings = {
 /**
  *  `key` is a W3C `KeyboardEvent.code` value, so the screens and the system listeners use one
  *  set of names. A modifier held alone is the key itself: `ControlRight`, `MetaRight`, `Fn`.
+ * 
+ *  Two modifiers held together have an empty `key` and both in `modifiers`, such as `Ctrl` and
+ *  `Meta`. Either side of the keyboard counts, in either order, and no third modifier may be
+ *  down. The press is when both are down, the release when either is let go. Only Windows can
+ *  bind them; elsewhere `bind` answers `ShortcutUnsupported`. Nothing is taken from other
+ *  programs, so the system's own shortcuts that start with the same two go on working.
+ * 
+ *  Three names are ours, for mouse buttons: `MouseMiddle`, `MouseBack` and `MouseForward`. Only
+ *  Windows can bind them; elsewhere `bind` answers `ShortcutUnsupported`. They want exactly their
+ *  modifiers, and the press does not reach other programs. Left and right are never shortcuts.
  */
 export type Shortcut = {
 	modifiers: Modifier[],

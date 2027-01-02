@@ -16,6 +16,16 @@ pub enum Modifier {
 
 /// `key` is a W3C `KeyboardEvent.code` value, so the screens and the system listeners use one
 /// set of names. A modifier held alone is the key itself: `ControlRight`, `MetaRight`, `Fn`.
+///
+/// Two modifiers held together have an empty `key` and both in `modifiers`, such as `Ctrl` and
+/// `Meta`. Either side of the keyboard counts, in either order, and no third modifier may be
+/// down. The press is when both are down, the release when either is let go. Only Windows can
+/// bind them; elsewhere `bind` answers `ShortcutUnsupported`. Nothing is taken from other
+/// programs, so the system's own shortcuts that start with the same two go on working.
+///
+/// Three names are ours, for mouse buttons: `MouseMiddle`, `MouseBack` and `MouseForward`. Only
+/// Windows can bind them; elsewhere `bind` answers `ShortcutUnsupported`. They want exactly their
+/// modifiers, and the press does not reach other programs. Left and right are never shortcuts.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 pub struct Shortcut {
     pub modifiers: Vec<Modifier>,
@@ -33,15 +43,22 @@ impl Shortcut {
         }
     }
 
-    /// Only for these does the source send `HotkeyEvent::OtherKey`.
-    pub fn is_lone_modifier(&self) -> bool {
-        self.modifiers.is_empty() && self.key != "CapsLock" && self.needs_listener()
+    /// A modifier alone, or two together. Only for these does the source send
+    /// `HotkeyEvent::OtherKey`: they also start the system's own shortcuts.
+    pub fn is_modifiers_only(&self) -> bool {
+        self.is_modifier_pair()
+            || (self.modifiers.is_empty() && self.key != "CapsLock" && self.needs_listener())
+    }
+
+    pub fn is_modifier_pair(&self) -> bool {
+        self.key.is_empty() && self.modifiers.len() == 2
     }
 
     /// True when the system's own shortcut service cannot do it and a key listener is needed.
     pub fn needs_listener(&self) -> bool {
         const PREFIXES: [&str; 4] = ["Control", "Alt", "Shift", "Meta"];
-        matches!(self.key.as_str(), "Fn" | "CapsLock")
+        self.is_modifier_pair()
+            || matches!(self.key.as_str(), "Fn" | "CapsLock")
             || PREFIXES.iter().any(|p| self.key.starts_with(p))
     }
 }
@@ -88,7 +105,7 @@ pub enum HotkeyEvent {
         id: BindingId,
         at_ms: u64,
     },
-    /// Another key went down while a shortcut that is a modifier alone is held. Sent at most once
+    /// Another key went down while a shortcut of modifiers only is held. Sent at most once
     /// for each hold, and never says which key. Within `limits::OTHER_KEY_CANCEL_MS` of the press
     /// the session cancels without a message and saves nothing; later it ignores this.
     OtherKey {

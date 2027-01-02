@@ -192,9 +192,14 @@ fn the_bar_says_typed_only_with_evidence() {
 fn default_keys() {
     assert_eq!(
         Platform::Windows.default_shortcut(),
-        Shortcut::new([], "ControlRight")
+        Shortcut::new([Modifier::Meta, Modifier::Ctrl], "")
     );
+    assert!(Platform::Windows.default_shortcut().is_modifier_pair());
     assert!(Platform::Windows.default_shortcut().needs_listener());
+    assert_eq!(
+        Platform::Windows.suggested_shortcuts()[1..],
+        [Shortcut::new([], "ControlRight"), Shortcut::new([], "F9")]
+    );
     assert_eq!(
         Platform::Mac.default_shortcut(),
         Shortcut::new([Modifier::Alt], "Space")
@@ -220,15 +225,16 @@ fn language_tags() {
 }
 
 #[test]
-fn only_a_modifier_alone_watches_for_other_keys() {
+fn only_modifiers_watch_for_other_keys() {
     for (shortcut, expected) in [
         (Shortcut::new([], "ControlRight"), true),
+        (Shortcut::new([Modifier::Ctrl, Modifier::Meta], ""), true),
         (Shortcut::new([], "Fn"), true),
         (Shortcut::new([], "CapsLock"), false),
         (Shortcut::new([], "F9"), false),
         (Shortcut::new([Modifier::Alt], "Space"), false),
     ] {
-        assert_eq!(shortcut.is_lone_modifier(), expected, "{}", shortcut.key);
+        assert_eq!(shortcut.is_modifiers_only(), expected, "{}", shortcut.key);
     }
 }
 

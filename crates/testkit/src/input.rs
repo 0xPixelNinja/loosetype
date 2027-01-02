@@ -67,14 +67,14 @@ impl FakeHotkeys {
         keys.send(HotkeyEvent::Released { id, at_ms });
     }
 
-    /// Some other key goes down. Reported as the contract says: once for each hold of a modifier
-    /// alone.
+    /// Some other key goes down. Reported as the contract says: once for each hold of a shortcut
+    /// of modifiers only.
     pub fn press_other(&self, at_ms: u64) {
         let mut keys = self.0.lock().unwrap();
         let held = keys
             .bound
             .iter()
-            .any(|b| keys.down.contains(&b.id) && b.shortcut.is_lone_modifier());
+            .any(|b| keys.down.contains(&b.id) && b.shortcut.is_modifiers_only());
         if held && !keys.other_key_sent {
             keys.other_key_sent = true;
             keys.send(HotkeyEvent::OtherKey { at_ms });

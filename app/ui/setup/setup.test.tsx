@@ -134,7 +134,7 @@ test("goes from the first question to the app", async () => {
   await press("Finish");
 
   await heading("Setup is finished");
-  screen.getByText("Right Ctrl");
+  screen.getByText("Ctrl + Win");
   screen.getByText("It starts with your computer. You can change that in Settings.");
   await press("Open Loosetype");
   await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));

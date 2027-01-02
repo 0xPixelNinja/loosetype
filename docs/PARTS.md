@@ -6,11 +6,12 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 
 ## Shortcuts
 - The system's shortcut service (`global-hotkey`) handles a normal key with modifiers. A modifier held alone needs a key listener (`Shortcut::needs_listener`).
-- Windows: default is right Ctrl. Windows drops a slow keyboard hook without telling us, so give it a thread that does nothing else, and poll the key state. This pair worked on a real PC. AltGr sends a false left Ctrl. No keys arrive while an administrator window has focus. Re-arm after sleep and unlock.
+- Windows: default is Ctrl+Win, watched and never registered, so Windows keeps Ctrl+Win+D and the like. Many laptops have no right Ctrl. Windows drops a slow keyboard hook without telling us, so give it a thread that does nothing else, and poll the key state. The hook with polling worked on a real PC. AltGr sends a false left Ctrl. No keys arrive while an administrator window has focus. Re-arm after sleep and unlock.
 - Windows: the administrator prompt and a locked screen look the same to `OpenInputDesktop`. Report both as `InputDesktopUnavailable` and never say "locked".
 - Mac: default is Option+Space, which needs no permission. `handy-keys` is not a dependency there: its event tap also catches the mouse. In secure input, key events stop but modifier changes still arrive.
-- While a shortcut that is a modifier alone is held, report the first other key as `OtherKey`, without saying which. It usually means the user wanted Ctrl+C.
+- While a shortcut of modifiers only (one alone or two) is held, report the first other key as `OtherKey`, without saying which. It usually means the user wanted Ctrl+C.
 - Never change bindings while a key is down. A release must be seen within 300 ms or reported as `Lost`.
+- Windows: a mouse button press that the hook keeps from other programs never shows in the key state, so a lost release is only noticed at the next press. The mouse hook is there only while needed, and stays until a kept press has had its release.
 
 ## Paste
 - Proven on a real Windows PC: delayed rendering with read receipts, a byte-for-byte restore, and copying instead of pasting when the window changed or belongs to an administrator.

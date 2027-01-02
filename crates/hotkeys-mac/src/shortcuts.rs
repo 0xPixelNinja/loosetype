@@ -68,6 +68,9 @@ impl<K: Keyboard> Shortcuts<K> {
 
     fn add(&mut self, binding: &Binding) -> std::result::Result<(), ErrorCode> {
         let shortcut = &binding.shortcut;
+        if shortcut.is_modifier_pair() {
+            return Err(ErrorCode::ShortcutUnsupported);
+        }
         if shortcut.needs_listener() && shortcut.key != "CapsLock" {
             return Err(ErrorCode::PermissionDenied);
         }

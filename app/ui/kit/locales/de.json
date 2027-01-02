@@ -15,5 +15,9 @@
   "key_ctrl": "Strg",
   "key_shift": "Umschalt",
   "key_space": "Leertaste",
-  "key_caps_lock": "Feststelltaste"
+  "key_caps_lock": "Feststelltaste",
+  "key_mouse_middle": "Mittlere Maustaste",
+  "key_mouse_back": "Zurück-Maustaste",
+  "key_mouse_forward": "Vorwärts-Maustaste",
+  "key_copilot": "Copilot-Taste"
 }

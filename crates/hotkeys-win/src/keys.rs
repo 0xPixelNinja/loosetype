@@ -32,7 +32,14 @@ pub(crate) fn modifier_bit(vk: u16) -> u8 {
 /// Keys that are only watched. Registering them would take them from every app: a modifier
 /// alone cannot be registered at all, and `Escape` has to keep working everywhere.
 pub(crate) fn listen_only(shortcut: &Shortcut) -> bool {
-    shortcut.needs_listener() || (shortcut.key == "Escape" && shortcut.modifiers.is_empty())
+    shortcut.needs_listener()
+        || (shortcut.key == "Escape" && shortcut.modifiers.is_empty())
+        || matches!(lookup(&shortcut.key), Some(Code::Key(vk)) if is_mouse(vk))
+}
+
+/// The middle, back and forward buttons.
+pub(crate) fn is_mouse(vk: u16) -> bool {
+    (0x04..=0x06).contains(&vk)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +93,9 @@ pub(crate) fn lookup(name: &str) -> Option<Code> {
         return Some(Code::Scan(scan));
     }
     let key = match name {
+        "MouseMiddle" => 0x04,
+        "MouseBack" => 0x05,
+        "MouseForward" => 0x06,
         "Backspace" => 0x08,
         "Tab" => 0x09,
         "Enter" => 0x0D,
@@ -136,6 +146,31 @@ mod tests {
         assert_eq!(lookup("KeyA"), Some(Code::Scan(0x1E)));
         assert_eq!(lookup("KeyZ"), Some(Code::Scan(0x2C)));
         assert_eq!(lookup("Slash"), Some(Code::Scan(0x35)));
+    }
+
+    #[test]
+    fn mouse_buttons_are_watched_and_never_registered() {
+        for (name, vk) in [("MouseMiddle", 4), ("MouseBack", 5), ("MouseForward", 6)] {
+            assert_eq!(lookup(name), Some(Code::Key(vk)));
+            assert!(listen_only(&Shortcut::new([Modifier::Ctrl], name)));
+            assert!(!Shortcut::new([], name).is_modifiers_only());
+        }
+        assert_eq!(lookup("MouseLeft"), None);
+        assert_eq!(lookup("MouseRight"), None);
+    }
+
+    #[test]
+    fn two_modifiers_are_watched_and_never_registered() {
+        let pair = Shortcut::new([Modifier::Ctrl, Modifier::Meta], "");
+        assert!(listen_only(&pair));
+        assert_eq!(lookup(&pair.key), None);
+    }
+
+    #[test]
+    fn the_copilot_key_is_a_registered_shortcut() {
+        let copilot = Shortcut::new([Modifier::Shift, Modifier::Meta], "F23");
+        assert_eq!(lookup(&copilot.key), Some(Code::Key(0x86)));
+        assert!(!listen_only(&copilot));
     }
 
     #[test]

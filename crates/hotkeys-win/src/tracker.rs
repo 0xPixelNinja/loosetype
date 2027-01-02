@@ -2,7 +2,7 @@
 
 use loosetype_contracts::{BindingId, HotkeyEvent, LostReason, Modifier};
 
-use crate::keys::{ALL_MODIFIERS, MODIFIER_KEYS, modifier_bit, sides};
+use crate::keys::{ALL_MODIFIERS, MODIFIER_KEYS, is_mouse, modifier_bit, sides};
 
 /// How long the key state may disagree with the events before the hook counts as gone.
 /// The hook runs before the state changes, so a working hook is never this far behind.
@@ -10,10 +10,12 @@ const HOOK_GRACE_MS: u64 = 60;
 
 pub(crate) struct Bound {
     pub id: BindingId,
+    /// Zero for two modifiers held together.
     pub vk: u16,
     pub modifiers: Vec<Modifier>,
     pub listen_only: bool,
-    pub lone_modifier: bool,
+    /// A modifier alone or two together, which also start other shortcuts.
+    pub modifiers_only: bool,
 }
 
 impl Bound {
@@ -23,7 +25,7 @@ impl Bound {
         MODIFIER_KEYS
             .into_iter()
             .filter(move |k| modifier_bit(*k) & modifiers != 0)
-            .chain([self.vk])
+            .chain((self.vk != 0).then_some(self.vk))
     }
 }
 
@@ -108,21 +110,38 @@ impl Tracker {
         if event.injected {
             return out;
         }
-        let repeat = event.down && key.down;
+        let mouse = is_mouse(event.vk);
+        let repeat = event.down && key.down && !mouse;
+        // A button does not repeat, so a second press means that its release went missing.
+        let unreleased = event.down
+            && key.down
+            && mouse
+            && self
+                .bound
+                .iter()
+                .any(|b| b.vk == event.vk && self.pressed.contains(&b.id));
         key.down = event.down;
         key.swallowed = event.swallowed && event.down;
         key.differs_since = None;
         if repeat {
             return out;
         }
+        if unreleased {
+            return vec![self.lose(LostReason::HookRemoved)];
+        }
         let own = modifier_bit(event.vk);
         let held = event.modifiers & !own;
         let at_ms = event.at_ms;
         if event.down {
-            for binding in self.bound.iter().filter(|b| b.vk == event.vk) {
-                if matches(binding, held) && !self.pressed.contains(&binding.id) {
+            for binding in &self.bound {
+                let now = if binding.vk == 0 {
+                    completes(binding, own, held)
+                } else {
+                    binding.vk == event.vk && matches(binding, held)
+                };
+                if now && !self.pressed.contains(&binding.id) {
                     self.pressed.push(binding.id);
-                    if binding.lone_modifier {
+                    if binding.modifiers_only {
                         self.other_sent = false;
                     }
                     out.push(HotkeyEvent::Pressed {
@@ -153,12 +172,30 @@ impl Tracker {
         out
     }
 
+    /// The bound mouse buttons, with their modifiers.
+    pub fn buttons(&self) -> impl Iterator<Item = (u16, &[Modifier])> {
+        self.bound
+            .iter()
+            .filter(|b| is_mouse(b.vk))
+            .map(|b| (b.vk, b.modifiers.as_slice()))
+    }
+
+    /// With the press kept from other programs, Windows would take a `Win` or `Alt` let go
+    /// afterwards for a tap, and open the Start menu or a program's menu.
+    pub fn needs_mask(&self, id: BindingId) -> bool {
+        self.bound.iter().any(|b| {
+            b.id == id
+                && is_mouse(b.vk)
+                && (b.modifiers.contains(&Modifier::Meta) || b.modifiers.contains(&Modifier::Alt))
+        })
+    }
+
     /// A key that triggers nothing went down. Which one it is does not matter here.
     pub fn other_key(&mut self, at_ms: u64) -> Option<HotkeyEvent> {
         let held = self
             .bound
             .iter()
-            .any(|b| b.lone_modifier && self.pressed.contains(&b.id));
+            .any(|b| b.modifiers_only && self.pressed.contains(&b.id));
         if !held || self.other_sent || !self.available() {
             return None;
         }
@@ -166,9 +203,28 @@ impl Tracker {
         Some(HotkeyEvent::OtherKey { at_ms })
     }
 
-    /// The modifiers that are bound alone.
-    pub fn lone_modifiers(&self) -> impl Iterator<Item = u16> + '_ {
-        self.bound.iter().filter(|b| b.lone_modifier).map(|b| b.vk)
+    /// The keys of the shortcuts that are modifiers only.
+    pub fn modifiers_only(&self) -> impl Iterator<Item = u16> + '_ {
+        self.bound
+            .iter()
+            .filter(|b| b.modifiers_only)
+            .flat_map(Bound::keys)
+    }
+
+    /// Asked when two modifiers stop being a press because `vk` was let go. `Win` or `Alt` left
+    /// down and then let go would open the Start menu or a program's menu. Not after another
+    /// key: the system then knows it was no tap, and nothing may go into its shortcut. Letting
+    /// go of `Win` or `Alt` first needs nothing, as the other is still down.
+    pub fn needs_mask_after(&self, id: BindingId, vk: u16) -> bool {
+        let released = modifier_bit(vk);
+        !self.other_sent
+            && self.bound.iter().any(|b| {
+                b.id == id
+                    && b.vk == 0
+                    && b.modifiers.iter().any(|m| {
+                        matches!(m, Modifier::Meta | Modifier::Alt) && sides(*m) & released == 0
+                    })
+            })
     }
 
     /// The cancel key while the dictation key is held: `Escape` with `Ctrl` would open a system
@@ -198,11 +254,13 @@ impl Tracker {
             let Some(&(_, down)) = state.iter().find(|(vk, _)| *vk == key.vk) else {
                 continue;
             };
-            if key.swallowed {
+            // A swallowed key that reads as down got past the hook.
+            if key.swallowed && !down {
+                key.differs_since = None;
                 continue;
             }
             // A missed release is always checked: stopping is the safe direction.
-            if (key.down && !down) || (down && !key.down && !key.injected) {
+            if key.swallowed || (key.down && !down) || (down && !key.down && !key.injected) {
                 let since = *key.differs_since.get_or_insert(now_ms);
                 missed |= now_ms.saturating_sub(since) >= HOOK_GRACE_MS;
             } else {
@@ -264,7 +322,7 @@ impl Tracker {
         let binding = self.bound.iter().find(|b| b.id == id)?;
         let unseen = self.keys.iter().any(|k| k.vk == binding.vk && k.swallowed);
         (self.available() && !unseen).then(|| {
-            self.held(binding.vk, &down)
+            (binding.vk == 0 || self.held(binding.vk, &down))
                 && binding.modifiers.iter().all(|m| {
                     MODIFIER_KEYS
                         .iter()
@@ -283,13 +341,28 @@ impl Tracker {
     }
 }
 
-/// A registered shortcut wants exactly its modifiers, as Windows does. A watched key may have
-/// more held, so that `Escape` still cancels while the dictation key is down.
+/// Whether this key makes the two modifiers of a pair complete, with no third one down. The
+/// second side of one that is down already changes nothing.
+fn completes(binding: &Bound, own: u8, held: u8) -> bool {
+    own != 0
+        && ALL_MODIFIERS.iter().all(|m| {
+            let wanted = binding.modifiers.contains(m);
+            wanted == ((held | own) & sides(*m) != 0)
+        })
+        && binding
+            .modifiers
+            .iter()
+            .any(|m| sides(*m) & own != 0 && sides(*m) & held == 0)
+}
+
+/// A registered shortcut wants exactly its modifiers, as Windows does, and so does a mouse
+/// button, which has to go on working with others. A watched key may have more held, so that
+/// `Escape` still cancels while the dictation key is down.
 fn matches(binding: &Bound, held: u8) -> bool {
     ALL_MODIFIERS.iter().all(|m| {
         let wanted = binding.modifiers.contains(m);
         let down = held & sides(*m) != 0;
-        if binding.listen_only {
+        if binding.listen_only && !is_mouse(binding.vk) {
             down || !wanted
         } else {
             down == wanted

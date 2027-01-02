@@ -368,6 +368,16 @@ test.each([
   [{ modifiers: ["ctrl", "shift"], key: "Digit1" }, "windows", "en", "Ctrl+Shift+1"],
   [{ modifiers: [], key: "F9" }, "linux", "en", "F9"],
   [{ modifiers: [], key: "ArrowUp" }, "linux", "en", "Arrow Up"],
+  [{ modifiers: ["ctrl", "meta"], key: "" }, "windows", "en", "Ctrl + Win"],
+  [{ modifiers: ["ctrl", "meta"], key: "" }, "windows", "de", "Strg + Win"],
+  [{ modifiers: ["ctrl", "meta"], key: "" }, "windows", "ar", "Ctrl + Win"],
+  [{ modifiers: [], key: "MouseMiddle" }, "windows", "en", "Middle mouse button"],
+  [{ modifiers: ["ctrl"], key: "MouseBack" }, "windows", "de", "Strg+Zurück-Maustaste"],
+  [{ modifiers: [], key: "MouseForward" }, "windows", "ar", "زر التقدم في الفأرة"],
+  [{ modifiers: ["shift", "meta"], key: "F23" }, "windows", "en", "Copilot key"],
+  [{ modifiers: ["ctrl", "shift", "meta"], key: "F23" }, "windows", "de", "Strg+Copilot-Taste"],
+  [{ modifiers: ["meta", "shift"], key: "F23" }, "windows", "ar", "مفتاح Copilot"],
+  [{ modifiers: ["shift"], key: "F23" }, "windows", "en", "Shift+F23"],
 ] as [Shortcut, Platform, string, string][])(
   "names %o on %s in %s",
   (shortcut, platform, language, name) => {

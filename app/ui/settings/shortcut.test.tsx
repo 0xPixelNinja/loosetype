@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
@@ -34,7 +34,7 @@ const record = () => userEvent.click(screen.getByRole("button", { name: "Record 
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
 test.each([
-  ["windows", ["Right Ctrl", "F9"]],
+  ["windows", ["Ctrl + Win", "Right Ctrl", "F9"]],
   ["mac", ["Option+Space", "Right Command", "F5"]],
 ] satisfies [Platform, string[]][])("offers what %s suggests", async (platform, names) => {
   const { dialog } = await open(platform);
@@ -70,7 +70,7 @@ test.each([
 ])("records %s", async (_, keys, shortcut) => {
   const { saved } = await open();
   await record();
-  screen.getByText("A modifier alone works too. Escape stops.");
+  screen.getByText("Modifiers alone work too. Escape stops.");
   await userEvent.keyboard(keys);
   screen.getByRole("button", { name: "Record a key" });
   await save();
@@ -91,10 +91,28 @@ test("the shortcuts pause while a key is recorded", async () => {
   expect(pause).toHaveBeenLastCalledWith(false);
 });
 
-test("two modifiers alone are not a shortcut", async () => {
-  await open();
+test.each([
+  ["Ctrl then Win", "[ControlLeft>][MetaLeft>][/MetaLeft][/ControlLeft]", ["ctrl", "meta"]],
+  ["Win then Ctrl", "[MetaRight>][ControlRight>][/MetaRight][/ControlRight]", ["ctrl", "meta"]],
+  ["Alt and Shift", "[ShiftLeft>][AltLeft][/ShiftLeft]", ["alt", "shift"]],
+])("records two modifiers, %s", async (_, keys, modifiers) => {
+  const { saved } = await open();
   await record();
-  await userEvent.keyboard("[ControlLeft>][ShiftLeft][/ControlLeft]");
+  await userEvent.keyboard(keys);
+  screen.getByRole("button", { name: "Record a key" });
+  await save();
+  await closed();
+  expect((await saved())?.shortcut).toEqual({ modifiers, key: "" });
+});
+
+test.each([
+  ["windows", "[ControlLeft>][ControlRight][/ControlLeft]"],
+  ["windows", "[ControlLeft>][ShiftLeft>][AltLeft][/ShiftLeft][/ControlLeft]"],
+  ["mac", "[ControlLeft>][ShiftLeft][/ControlLeft]"],
+] satisfies [Platform, string][])("takes nothing on %s from %s", async (platform, keys) => {
+  await open(platform);
+  await record();
+  await userEvent.keyboard(keys);
   screen.getByRole("button", { name: "Press your keys" });
 });
 
@@ -106,7 +124,7 @@ test("Escape stops the recording and leaves the dialog open", async () => {
   screen.getByRole("dialog");
   await userEvent.keyboard("{Escape}");
   await closed();
-  expect((await saved())?.shortcut.key).toBe("ControlRight");
+  expect((await saved())?.shortcut).toEqual({ modifiers: ["ctrl", "meta"], key: "" });
 });
 
 test.each([
@@ -159,4 +177,72 @@ test.each([
   api.shortcutProblem = () => Promise.resolve({ status: "ok", data: null });
   await act(() => api.changeSetting({ name: "sounds", value: false }));
   await waitFor(() => expect(screen.queryByText(text)).toBeNull());
+});
+
+const mouse = (button: number, held: MouseEventInit = {}) => {
+  const target = screen.getByRole("dialog");
+  const pressed = fireEvent.mouseDown(target, { button, ...held });
+  const released = fireEvent.mouseUp(target, { button, ...held });
+  /* False when the webview was told to do nothing of its own, such as going back. */
+  return [pressed, released];
+};
+
+test.each([
+  ["the middle button", 1, {}, { modifiers: [], key: "MouseMiddle" }],
+  ["the back button", 3, {}, { modifiers: [], key: "MouseBack" }],
+  [
+    "the forward button with modifiers",
+    4,
+    { ctrlKey: true, altKey: true, shiftKey: true, metaKey: true },
+    { modifiers: ["ctrl", "alt", "shift", "meta"], key: "MouseForward" },
+  ],
+])("records %s and keeps the page where it is", async (_, button, held, shortcut) => {
+  const { saved } = await open();
+  await record();
+  expect(mouse(button, held)).toEqual([false, false]);
+  screen.getByRole("button", { name: "Record a key" });
+  await save();
+  await closed();
+  expect((await saved())?.shortcut).toEqual(shortcut);
+});
+
+test("a held Windows key counts although the mouse event leaves it out", async () => {
+  const { saved } = await open();
+  await record();
+  await userEvent.keyboard("[MetaLeft>]");
+  mouse(3);
+  await userEvent.keyboard("[/MetaLeft]");
+  await save();
+  await closed();
+  expect((await saved())?.shortcut).toEqual({ modifiers: ["meta"], key: "MouseBack" });
+});
+
+test("the left and right buttons go on clicking while recording", async () => {
+  await open();
+  await record();
+  expect(mouse(0)).toEqual([true, true]);
+  expect(mouse(2)).toEqual([true, true]);
+  screen.getByRole("button", { name: "Press your keys" });
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await closed();
+});
+
+test.each(["mac", "linux"] satisfies Platform[])(
+  "records no mouse button on %s",
+  async (platform) => {
+    await open(platform);
+    await record();
+    expect(mouse(3)).toEqual([true, true]);
+    screen.getByRole("button", { name: "Press your keys" });
+  },
+);
+
+test("records the Copilot key", async () => {
+  const { dialog, saved } = await open();
+  await record();
+  await userEvent.keyboard("[MetaLeft>][ShiftLeft>][F23][/ShiftLeft][/MetaLeft]");
+  within(dialog).getByText("Copilot key");
+  await save();
+  await closed();
+  expect((await saved())?.shortcut).toEqual({ modifiers: ["shift", "meta"], key: "F23" });
 });

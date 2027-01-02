@@ -437,7 +437,10 @@ test("opens the app without an answer about crash reports", async () => {
 const where = () => document.querySelector(".setup-key p")?.textContent;
 
 test("shows where the key is, and takes another one on the practice", async () => {
-  const { api } = app({ scene: "normal", settings: { setup_done: false } });
+  const { api } = app({
+    scene: "normal",
+    settings: { setup_done: false, shortcut: { modifiers: [], key: "ControlRight" } },
+  });
   const pause = vi.spyOn(api, "pauseShortcuts");
   show(api);
   await heading("Say one sentence");

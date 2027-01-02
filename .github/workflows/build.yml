@@ -27,6 +27,33 @@ jobs:
         run: rustup set default-host x86_64-pc-windows-msvc
       - uses: ./.github/actions/prepare
       - run: node tools/installer/build.mjs
+      - name: Check the Mac app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=target/release/bundle/macos/Loosetype.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          entitlements=$(codesign --display --entitlements - --xml "$app")
+          echo "$entitlements"
+          if ! grep -q com.apple.security.device.audio-input <<< "$entitlements"; then
+            echo "::error::The app is not entitled to use the microphone"
+            exit 1
+          fi
+          text=$(plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist")
+          echo "$text"
+          if [ -z "$text" ]; then
+            echo "::error::The question about the microphone has no text"
+            exit 1
+          fi
+          for worker in sherpa tinyasr; do
+            libraries=$(otool -L "$app/Contents/MacOS/loosetype-worker-$worker")
+            echo "$libraries"
+            # The first line names the program itself.
+            if tail -n +2 <<< "$libraries" | grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/)'; then
+              echo "::error::The $worker program needs a library outside the system"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: loosetype-${{ matrix.system }}

@@ -18,6 +18,8 @@ pub(crate) struct Front {
 pub(crate) struct Focus {
     /// A hash of the focused window's element: equal elements have equal hashes (`CFHash`).
     pub window: Option<u64>,
+    /// The same of the focused field.
+    pub field: Option<u64>,
     pub role: Option<String>,
     pub subrole: Option<String>,
 }
@@ -42,6 +44,7 @@ pub(crate) fn target(front: Option<Front>, focus: Focus, secure_input: bool) -> 
     };
     target.editable = editable;
     target.multiline = multiline;
+    target.field = focus.field;
     if let Some(front) = front {
         target.kind = front
             .bundle_id
@@ -189,6 +192,7 @@ mod tests {
     fn focus(window: Option<u64>, role: &str, subrole: Option<&str>) -> Focus {
         Focus {
             window,
+            field: Some(5),
             role: Some(role.to_owned()),
             subrole: subrole.map(str::to_owned),
         }
@@ -288,6 +292,7 @@ mod tests {
         assert_eq!((line.editable, line.multiline), (Known::Yes, Known::No));
         let area = target(None, focus(None, "AXTextArea", None), false);
         assert_eq!(area.multiline, Known::Yes);
+        assert_eq!(area.field, Some(5));
         let web = target(None, focus(None, "AXWebArea", None), false);
         assert_eq!(
             (web.editable, web.multiline),

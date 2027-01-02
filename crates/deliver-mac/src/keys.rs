@@ -139,6 +139,10 @@ pub(crate) fn paste(key: u16) -> bool {
     tap(key, CGEventFlags::MaskCommand, &[])
 }
 
+pub(crate) fn enter() -> bool {
+    tap(RETURN, CGEventFlags::empty(), &[])
+}
+
 /// A line break is Shift+Return, which starts a line without sending a message in chat apps.
 pub(crate) fn type_stroke(stroke: &Stroke) -> bool {
     match stroke {

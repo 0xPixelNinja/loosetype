@@ -292,7 +292,22 @@ fn dictionary(store: &dyn Store) {
     }
     let changed = store.change_word(word.id, &draft("PRIYA")).unwrap();
     assert_eq!((changed.id, changed.term), (word.id, "PRIYA".into()));
+
+    store.add_word(&draft("Zürich"), FakeClock::START).unwrap();
+    let before = store.dictionary().unwrap();
     store.remove_word(word.id).unwrap();
+    store.undo_remove_word(word.id).unwrap();
+    assert_eq!(store.dictionary().unwrap(), before, "the old place");
+    let undone_twice = store.undo_remove_word(word.id).unwrap_err();
+    assert_eq!(undone_twice.code, ErrorCode::NotFound);
+
+    store.remove_word(word.id).unwrap();
+    store.add_word(&draft("priya"), FakeClock::START).unwrap();
+    let repeated = store.undo_remove_word(word.id).unwrap_err();
+    assert_eq!(repeated.code, ErrorCode::InvalidInput);
+    for word in store.dictionary().unwrap() {
+        store.remove_word(word.id).unwrap();
+    }
     assert!(store.dictionary().unwrap().is_empty());
 }
 

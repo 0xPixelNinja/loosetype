@@ -15,6 +15,7 @@ struct Data {
     spools: BTreeMap<DictationId, (NewDictation, Vec<f32>)>,
     fail: Option<ErrorCode>,
     words: Vec<DictionaryEntry>,
+    removed_word: Option<DictionaryEntry>,
     next_word: i64,
     settings: Option<Settings>,
     packs: Vec<InstalledPack>,
@@ -307,7 +308,25 @@ impl Store for MemoryStore {
     }
 
     fn remove_word(&self, id: i64) -> Result<()> {
-        self.0.lock().unwrap().words.retain(|w| w.id != id);
+        let mut data = self.0.lock().unwrap();
+        if let Some(index) = data.words.iter().position(|w| w.id == id) {
+            data.removed_word = Some(data.words.remove(index));
+        }
+        Ok(())
+    }
+
+    fn undo_remove_word(&self, id: i64) -> Result<()> {
+        let mut data = self.0.lock().unwrap();
+        let word = data.removed_word.take_if(|w| w.id == id);
+        let word = word.ok_or(ErrorCode::NotFound)?;
+        let draft = DictionaryDraft {
+            term: word.term.clone(),
+            sounds_like: word.sounds_like.clone(),
+            language: word.language.clone(),
+        };
+        data.check_word(&draft, None)?;
+        data.words.push(word);
+        data.words.sort_by_key(|w| w.id);
         Ok(())
     }
 

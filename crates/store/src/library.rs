@@ -76,12 +76,52 @@ impl Db {
         self.word(id)
     }
 
-    pub fn remove_word(&self, id: i64) -> Result<()> {
+    pub fn remove_word(&mut self, id: i64) -> Result<()> {
+        let word = match self.word(id) {
+            Err(error) if error.code == ErrorCode::NotFound => return Ok(()),
+            word => word?,
+        };
         self.remove_backups()?;
         self.conn
             .execute("DELETE FROM dictionary WHERE id = ?1", [id])
             .map_err(sql)?;
+        self.removed_word = Some(word);
         self.checkpoint()
+    }
+
+    pub fn undo_remove_word(&mut self, id: i64) -> Result<()> {
+        let word = self.removed_word.take_if(|word| word.id == id);
+        let word = word.ok_or(ErrorCode::NotFound)?;
+        let draft = DictionaryDraft {
+            term: word.term,
+            sounds_like: word.sounds_like,
+            language: word.language,
+        };
+        let source = match word.source {
+            EntrySource::User => "user",
+            EntrySource::Suggested => "suggested",
+        };
+        // The list is in the order of the ids. A word added since may have taken this one.
+        self.conn
+            .execute(
+                "INSERT INTO dictionary
+                     (id, term, term_key, sounds_like, language, source, created_at)
+                 VALUES (
+                     (SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM dictionary WHERE id = ?1)),
+                     ?2, ?3, ?4, ?5, ?6, ?7
+                 )",
+                params![
+                    id,
+                    draft.term.expose(),
+                    term_key(&draft)?,
+                    draft.sounds_like.as_ref().map(Private::expose),
+                    language_name(&draft),
+                    source,
+                    word.created_at,
+                ],
+            )
+            .map_err(word_error)?;
+        Ok(())
     }
 
     pub fn settings(&self) -> Result<Settings> {

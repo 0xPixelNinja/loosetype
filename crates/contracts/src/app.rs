@@ -137,6 +137,8 @@ pub trait AppService: Send + Sync {
     fn add_word(&self, draft: DictionaryDraft) -> Result<DictionaryEntry>;
     fn change_word(&self, id: i64, draft: DictionaryDraft) -> Result<DictionaryEntry>;
     fn remove_word(&self, id: i64) -> Result<()>;
+    /// Only for the word removed last, which returns to its old place.
+    fn undo_remove_word(&self, id: i64) -> Result<()>;
 
     fn packs(&self) -> Result<Vec<PackView>>;
     /// The packs to offer in setup for these languages on this computer.

@@ -46,6 +46,7 @@ forward! {
     add_word(draft: DictionaryDraft) -> DictionaryEntry;
     change_word(id: i64, draft: DictionaryDraft) -> DictionaryEntry;
     remove_word(id: i64) -> ();
+    undo_remove_word(id: i64) -> ();
     packs() -> Vec<PackView>;
     recommend_packs(languages: Vec<LanguageTag>) -> Vec<PackId>;
     download_pack(id: PackId) -> ();

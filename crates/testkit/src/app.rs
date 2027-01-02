@@ -621,6 +621,12 @@ impl AppService for FakeApp {
         Ok(())
     }
 
+    fn undo_remove_word(&self, id: i64) -> Result<()> {
+        self.0.store.undo_remove_word(id)?;
+        self.0.emit(AppEvent::DictionaryChanged);
+        Ok(())
+    }
+
     fn packs(&self) -> Result<Vec<PackView>> {
         let info = self.app_info()?;
         let languages = self.0.settings().dictation_languages;

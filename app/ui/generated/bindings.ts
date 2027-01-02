@@ -33,6 +33,7 @@ export const commands = {
 	addWord: (draft: DictionaryDraft, options?: InvokeOptions) => typedError<DictionaryEntry, Error>(__TAURI_INVOKE("add_word", { draft }, options)),
 	changeWord: (id: number, draft: DictionaryDraft, options?: InvokeOptions) => typedError<DictionaryEntry, Error>(__TAURI_INVOKE("change_word", { id, draft }, options)),
 	removeWord: (id: number, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("remove_word", { id }, options)),
+	undoRemoveWord: (id: number, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("undo_remove_word", { id }, options)),
 	packs: (options?: InvokeOptions) => typedError<PackView[], Error>(__TAURI_INVOKE("packs", undefined, options)),
 	recommendPacks: (languages: LanguageTag[], options?: InvokeOptions) => typedError<PackId[], Error>(__TAURI_INVOKE("recommend_packs", { languages }, options)),
 	downloadPack: (id: PackId, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("download_pack", { id }, options)),

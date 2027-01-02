@@ -102,6 +102,27 @@ fn a_removed_word_is_in_no_file() {
 }
 
 #[test]
+fn a_removed_word_comes_back_even_when_its_number_is_taken() {
+    let dir = folder();
+    let store = open(dir.path());
+    let add = |term: &str| {
+        let draft = DictionaryDraft {
+            term: term.into(),
+            sounds_like: None,
+            language: None,
+        };
+        store.add_word(&draft, NOW).unwrap()
+    };
+    let first = add("first");
+    store.remove_word(first.id).unwrap();
+    assert_eq!(add("second").id, first.id);
+    store.undo_remove_word(first.id).unwrap();
+    let words = store.dictionary().unwrap();
+    let terms: Vec<_> = words.iter().map(|word| word.term.expose()).collect();
+    assert_eq!(terms, ["second", "first"]);
+}
+
+#[test]
 fn a_deleted_dictation_comes_back_whole_and_then_goes_for_good() {
     let dir = folder();
     let store = open(dir.path());

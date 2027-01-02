@@ -104,6 +104,7 @@ impl Store for RememberingStore {
         add_word(draft: &DictionaryDraft, now: i64) -> DictionaryEntry;
         change_word(id: i64, draft: &DictionaryDraft) -> DictionaryEntry;
         remove_word(id: i64) -> ();
+        undo_remove_word(id: i64) -> ();
         settings() -> Settings;
         save_settings(settings: &Settings) -> ();
         installed_packs() -> Vec<InstalledPack>;

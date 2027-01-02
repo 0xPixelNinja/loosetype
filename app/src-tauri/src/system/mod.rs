@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(windows)]
+mod maximize;
 #[cfg(target_os = "macos")]
 mod native_menu;
 #[cfg(windows)]
@@ -17,10 +19,14 @@ use loosetype_contracts::{
 
 #[cfg(target_os = "macos")]
 pub use mac::{Guide, about_to_quit, computer, guide, guide_view, open_address, overlay, parts};
+#[cfg(windows)]
+pub use maximize::cover_maximize;
 #[cfg(target_os = "macos")]
 pub use native_menu::Menus;
 #[cfg(windows)]
-pub use windows::{computer, open_address, overlay, parts, show_bar_menu, show_tray_menu};
+pub use windows::{
+    computer, is_in_front, is_zoomed, open_address, overlay, parts, show_bar_menu, show_tray_menu,
+};
 
 pub struct SystemParts {
     pub hotkeys: Box<dyn HotkeySource>,

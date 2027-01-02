@@ -22,5 +22,9 @@
   "key_mouse_middle": "Middle mouse button",
   "key_mouse_back": "Back mouse button",
   "key_mouse_forward": "Forward mouse button",
-  "key_copilot": "Copilot key"
+  "key_copilot": "Copilot key",
+  "window_minimize": "Minimise",
+  "window_maximize": "Maximise",
+  "window_restore": "Restore",
+  "window_close": "Close"
 }

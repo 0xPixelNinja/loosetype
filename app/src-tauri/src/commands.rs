@@ -1,8 +1,9 @@
 use loosetype_contracts::*;
 use tauri::{AppHandle, Manager, State};
 
+use crate::frame::{FrameAction, FrameView, Patch};
 use crate::guide::{GuideView, Managed};
-use crate::{Service, fake};
+use crate::{Service, fake, frame};
 
 /// One command for each method of `AppService`, with the same name.
 macro_rules! forward {
@@ -21,6 +22,9 @@ macro_rules! forward {
                 watch_access,
                 close_guide,
                 size_guide,
+                frame_view,
+                act_on_window,
+                place_maximize,
                 $($name),+
             ]
         }
@@ -110,4 +114,19 @@ fn size_guide(app: AppHandle, width: u16, height: u16) -> Result<()> {
         guide.resize(width, height);
     }
     Ok(())
+}
+
+#[tauri::command(async)]
+fn frame_view(app: AppHandle) -> Result<FrameView> {
+    frame::view(&app)
+}
+
+#[tauri::command(async)]
+fn act_on_window(app: AppHandle, action: FrameAction) -> Result<()> {
+    frame::act(&app, action)
+}
+
+#[tauri::command(async)]
+fn place_maximize(app: AppHandle, patch: Patch) -> Result<()> {
+    frame::place_maximize(&app, patch)
 }

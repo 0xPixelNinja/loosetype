@@ -11,6 +11,9 @@ export const commands = {
 	watchAccess: (on: boolean, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("watch_access", { on }, options)),
 	closeGuide: (options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("close_guide", undefined, options)),
 	sizeGuide: (width: number, height: number, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("size_guide", { width, height }, options)),
+	frameView: (options?: InvokeOptions) => typedError<FrameView, Error>(__TAURI_INVOKE("frame_view", undefined, options)),
+	actOnWindow: (action: FrameAction, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("act_on_window", { action }, options)),
+	placeMaximize: (patch: Patch, options?: InvokeOptions) => typedError<null, Error>(__TAURI_INVOKE("place_maximize", { patch }, options)),
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo, Error>(__TAURI_INVOKE("app_info", undefined, options)),
 	settings: (options?: InvokeOptions) => typedError<Settings, Error>(__TAURI_INVOKE("settings", undefined, options)),
 	changeSetting: (change: SettingChange, options?: InvokeOptions) => typedError<Settings, Error>(__TAURI_INVOKE("change_setting", { change }, options)),
@@ -60,6 +63,7 @@ export const commands = {
 /** Events */
 export const events = {
 	appNotice: makeEvent<AppNotice, AppNotice>("app-notice"),
+	frameNotice: makeEvent<FrameNotice, FrameNotice>("frame-notice"),
 	guideNotice: makeEvent<GuideNotice, GuideNotice>("guide-notice"),
 };
 
@@ -269,6 +273,20 @@ export type FileCheck = {
 	sha256: string,
 };
 
+export type FrameAction = "minimize" | 
+/**  Or back to the size before. */
+"maximize" | "close";
+
+/**  Sent when any of it changed. */
+export type FrameNotice = FrameView;
+
+export type FrameView = {
+	is_active: boolean,
+	is_maximized: boolean,
+	is_fullscreen: boolean,
+	maximize: Pointer,
+};
+
 export type Grant = { kind: "granted" } | 
 /**  Only some apps. `apps` is `None` when the system does not say which. */
 { kind: "limited"; apps?: Private<string>[] | null } | { kind: "denied" } | { kind: "unknown" };
@@ -380,12 +398,23 @@ export type PackView = {
 	recommended: boolean,
 };
 
+/**  A part of the window, in the pixels of the screen. */
+export type Patch = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
 export type PermissionStatus = {
 	capability: Capability,
 	grant: Grant,
 };
 
 export type Platform = "windows" | "mac" | "linux";
+
+/**  Where the pointer is, seen from the maximise button. Its page cannot tell on Windows. */
+export type Pointer = "away" | "over" | "pressed";
 
 export type PressMode = "hold" | "toggle";
 

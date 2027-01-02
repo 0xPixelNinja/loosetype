@@ -11,7 +11,9 @@ use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SNATIVELANGUAGENAME};
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowRect, IsZoomed, SW_SHOWNORMAL,
+};
 use windows::core::{HSTRING, PCWSTR, w};
 use windows_registry::LOCAL_MACHINE;
 
@@ -97,6 +99,16 @@ pub fn open_address(address: &str) -> Result<()> {
             windows::core::Error::from_thread(),
         ))
     }
+}
+
+pub fn is_in_front(window: isize) -> bool {
+    // SAFETY: only asks.
+    unsafe { GetForegroundWindow() }.0 as isize == window
+}
+
+pub fn is_zoomed(window: isize) -> bool {
+    // SAFETY: only asks. A closed window is not maximised.
+    unsafe { IsZoomed(HWND(window as *mut _)) }.as_bool()
 }
 
 pub fn show_bar_menu(

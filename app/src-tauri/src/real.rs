@@ -18,6 +18,7 @@ use tauri::{AppHandle, Builder, Manager, RunEvent, WindowEvent, Wry};
 
 use crate::app::texts::Texts;
 use crate::app::{App, Computer, Ending, Parts, faults};
+use crate::frame::MAIN;
 use crate::shell::DesktopShell;
 use crate::{Service, releases, store, system};
 
@@ -142,7 +143,7 @@ fn launch(
 
     let packs = Arc::new(Packs::bundled(&dir.join("packs"), memory_mb.into())?);
     let parts = system::parts(handle, Arc::clone(&clock))?;
-    let shell = DesktopShell::new(handle.clone());
+    let shell = DesktopShell::new(handle.clone(), dir.join("window.json"));
     let loaded = Arc::clone(&packs);
     let hidden = env::args().any(|argument| argument == HIDDEN_ARGUMENT);
     // Read here, as setup runs while the app is still finishing its launch.
@@ -212,20 +213,29 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
             event: WindowEvent::Focused(true),
             label,
             ..
-        } if label == "main" => look_around(handle),
-        // Without its page nobody waits for the permission.
-        #[cfg(target_os = "macos")]
+        } if label == MAIN => look_around(handle),
+        RunEvent::WindowEvent {
+            event: WindowEvent::Moved(_) | WindowEvent::Resized(_),
+            label,
+            ..
+        } if label == MAIN => running.shell.note_place(),
         RunEvent::WindowEvent {
             event: WindowEvent::Destroyed,
             label,
             ..
-        } if label == "main" => running.app.watch_access(false),
+        } if label == MAIN => {
+            running.shell.save_place();
+            // Without its page nobody waits for the permission.
+            #[cfg(target_os = "macos")]
+            running.app.watch_access(false);
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             let shell = Arc::clone(&running.shell);
             thread::spawn(move || shell.open_window(None));
         }
         RunEvent::Exit => {
+            running.shell.save_place();
             #[cfg(target_os = "macos")]
             system::about_to_quit(handle);
             // On Windows an end nobody asked for is the session ending, which the window library

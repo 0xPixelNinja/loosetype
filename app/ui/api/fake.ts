@@ -5,6 +5,7 @@ import type {
   DictionaryDraft,
   DictionaryEntry,
   ErrorCode,
+  FrameView,
   Grant,
   ListeningHint,
   ListSide,
@@ -52,6 +53,7 @@ type FakeOptions = {
   grantAfter?: number;
   /** Where the guide is told the list is. */
   listSide?: ListSide;
+  frame?: Partial<FrameView>;
 };
 
 const DAY = 86_400_000;
@@ -90,7 +92,8 @@ const SIDES: readonly ListSide[] = ["left", "right", "up", "down", "nowhere"];
 
 /**
  * `?scene=window_changed&platform=mac&lang=ar&theme=dark`. For full access also `&mac=older`,
- * `&setup=open`, `&grant_after=5` (seconds) and `&list=right`.
+ * `&setup=open`, `&grant_after=5` (seconds) and `&list=right`. The window itself takes
+ * `&window=behind`, `maximized` or `fullscreen`.
  */
 export function fakeFromAddress(search: string): Api {
   const query = new URLSearchParams(search);
@@ -107,6 +110,11 @@ export function fakeFromAddress(search: string): Api {
     settings,
     grantOnOpen: false,
     olderMac: query.get("mac") === "older",
+    frame: {
+      is_active: query.get("window") !== "behind",
+      is_maximized: query.get("window") === "maximized",
+      is_fullscreen: query.get("window") === "fullscreen",
+    },
     ...(after ? { grantAfter: Number(after) * 1000 } : {}),
     ...(side ? { listSide: side } : {}),
   });
@@ -169,6 +177,14 @@ export function createFake(options: FakeOptions = {}): Api {
   const { scene = "normal", platform = "windows", pace = 1, grantOnOpen = true } = options;
   const nothing = scene === "empty" || scene === "first_run";
   const listeners = new Set<(event: AppEvent) => void>();
+  const frameListeners = new Set<(view: FrameView) => void>();
+  let frame: FrameView = {
+    is_active: true,
+    is_maximized: false,
+    is_fullscreen: false,
+    maximize: "away",
+    ...options.frame,
+  };
   const shortcuts = SHORTCUTS[platform];
   let settings: Settings = {
     setup_done: scene !== "first_run",
@@ -338,6 +354,19 @@ export function createFake(options: FakeOptions = {}): Api {
       return () => listeners.delete(handler);
     },
     listenGuide: () => () => {},
+    listenFrame(handler) {
+      frameListeners.add(handler);
+      return () => frameListeners.delete(handler);
+    },
+    frameView: () => ok(frame),
+    actOnWindow(action) {
+      if (action === "maximize") {
+        frame = { ...frame, is_maximized: !frame.is_maximized };
+        for (const listener of frameListeners) listener(frame);
+      }
+      return ok(null);
+    },
+    placeMaximize: () => ok(null),
     guideView: () => ok({ is_split: !options.olderMac, list_side: options.listSide ?? "nowhere" }),
     watchAccess(on) {
       clearTimeout(granting);

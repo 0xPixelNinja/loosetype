@@ -4,7 +4,10 @@
 mod app;
 mod commands;
 mod fake;
+mod frame;
 mod guide;
+#[cfg(any(windows, target_os = "macos", test))]
+mod place;
 #[cfg(any(windows, target_os = "macos"))]
 mod real;
 mod recording;
@@ -24,9 +27,10 @@ use loosetype_contracts::{AppEvent, AppService};
 #[cfg(any(windows, target_os = "macos"))]
 pub use real::Replace;
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_specta::{Builder, ErrorHandlingMode, Event, collect_events};
 
+use crate::frame::FrameNotice;
 use crate::guide::GuideNotice;
 
 pub(crate) struct Service {
@@ -44,7 +48,7 @@ pub struct AppNotice(pub AppEvent);
 pub fn interface() -> Builder<tauri::Wry> {
     Builder::new()
         .commands(commands::all())
-        .events(collect_events![AppNotice, GuideNotice])
+        .events(collect_events![AppNotice, FrameNotice, GuideNotice])
         .error_handling(ErrorHandlingMode::Result)
         .dangerously_cast_bigints_to_number()
         .disable_serde_phases()
@@ -77,6 +81,7 @@ pub fn run_with(#[cfg(any(windows, target_os = "macos"))] replace: Replace) -> t
         .invoke_handler(interface.invoke_handler())
         .setup(move |app| {
             interface.mount_events(app)?;
+            app.manage(frame::Told::default());
             if let Some(scene) = fake::scene() {
                 fake::start(app.handle(), scene)?;
                 return Ok(());
@@ -86,10 +91,11 @@ pub fn run_with(#[cfg(any(windows, target_os = "macos"))] replace: Replace) -> t
             Ok(())
         })
         .build(tauri::generate_context!())?;
-    #[cfg(any(windows, target_os = "macos"))]
-    app.run(|handle, event| real::handle_event(handle, &event));
-    #[cfg(target_os = "linux")]
-    app.run(|_, _| {});
+    app.run(|handle, event| {
+        frame::follow(handle, &event);
+        #[cfg(any(windows, target_os = "macos"))]
+        real::handle_event(handle, &event);
+    });
     Ok(())
 }
 

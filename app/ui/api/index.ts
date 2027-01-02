@@ -1,5 +1,11 @@
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
-import { type AppEvent, commands, events, type GuideView } from "../generated/bindings";
+import {
+  type AppEvent,
+  commands,
+  events,
+  type FrameView,
+  type GuideView,
+} from "../generated/bindings";
 import { fakeFromAddress } from "./fake";
 
 export * from "./hooks";
@@ -11,6 +17,8 @@ export type Api = typeof commands & {
   recordingUrl: (id: string) => string;
   /** Hears of the guide beside System Settings when it moves. Returns the same as `listen`. */
   listenGuide: (handler: (view: GuideView) => void) => () => void;
+  /** Hears of the main window itself. Returns the same as `listen`. */
+  listenFrame: (handler: (view: FrameView) => void) => () => void;
 };
 
 const real: Api = {
@@ -22,6 +30,10 @@ const real: Api = {
   recordingUrl: (id) => convertFileSrc(id, "recording"),
   listenGuide(handler) {
     const stop = events.guideNotice.listen(({ payload }) => handler(payload));
+    return () => void stop.then((unlisten) => unlisten());
+  },
+  listenFrame(handler) {
+    const stop = events.frameNotice.listen(({ payload }) => handler(payload));
     return () => void stop.then((unlisten) => unlisten());
   },
 };

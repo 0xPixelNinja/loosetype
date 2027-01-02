@@ -21,7 +21,7 @@ To test one part: `cargo test -p loosetype-store`, or `pnpm test history` in `ap
 
 On a Windows computer without a microphone, `cargo run -p loosetype-app --example rig` runs the real app on a WAV file. The top of `app/src-tauri/examples/rig/main.rs` says how.
 
-Browser addresses take `?scene=window_changed&platform=mac&lang=ar&theme=dark`. Scenes are listed in `app/ui/api/fake.ts`. `lang=en-XA` shows long, marked text. `just app` shows the same fake data on Linux; set `LOOSETYPE_SCENE` to a scene. On Windows and Mac it dictates for real, and a development build with `LOOSETYPE_SCENE` set shows the fake instead.
+Browser addresses take `?scene=window_changed&platform=mac&lang=ar&theme=dark`. Scenes are listed in `app/ui/api/fake.ts`. `lang=en-XA` shows long, marked text. `window=behind`, `maximized` or `fullscreen` is the state of the window. `just app` shows the same fake data on Linux; set `LOOSETYPE_SCENE` to a scene. On Windows and Mac it dictates for real, and a development build with `LOOSETYPE_SCENE` set shows the fake instead.
 
 ## Rules
 1. Depend on `contracts` only, never on another part (engine programs also use `worker`). Test with `testkit`; build what it fakes.

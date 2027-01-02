@@ -22,5 +22,9 @@
   "key_mouse_middle": "Mittlere Maustaste",
   "key_mouse_back": "Zurück-Maustaste",
   "key_mouse_forward": "Vorwärts-Maustaste",
-  "key_copilot": "Copilot-Taste"
+  "key_copilot": "Copilot-Taste",
+  "window_minimize": "Minimieren",
+  "window_maximize": "Maximieren",
+  "window_restore": "Verkleinern",
+  "window_close": "Schließen"
 }

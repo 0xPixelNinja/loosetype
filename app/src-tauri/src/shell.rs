@@ -1,5 +1,6 @@
 //! The main window, the tray and the menus.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::thread;
@@ -11,15 +12,16 @@ use loosetype_contracts::{
     AppEvent, AppService, ErrorCode, Receiver, Result, Screen, Settings, Theme,
 };
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_specta::Event;
 
 use crate::app::menu::{Action, Menu};
 use crate::app::texts::Texts;
 use crate::app::{App, Shell};
+use crate::frame::{self, MAIN};
+use crate::place::LastPlace;
 use crate::{AppNotice, store, system};
 
-const MAIN: &str = "main";
 const TRAY: &str = "tray";
 /// The browser's menu offers to print and to save the page. Text fields keep theirs, to paste.
 const NO_BROWSER_MENU: &str = "addEventListener('contextmenu', (event) => {
@@ -43,10 +45,11 @@ pub struct DesktopShell {
     /// Two requests at once must not make two windows.
     opening: Mutex<()>,
     window_opened: AtomicBool,
+    place: LastPlace,
 }
 
 impl DesktopShell {
-    pub fn new(handle: AppHandle) -> Arc<Self> {
+    pub fn new(handle: AppHandle, place: PathBuf) -> Arc<Self> {
         Arc::new(Self {
             #[cfg(target_os = "macos")]
             menus: system::Menus::new(handle.clone()),
@@ -56,6 +59,7 @@ impl DesktopShell {
             app: OnceLock::new(),
             opening: Mutex::default(),
             window_opened: AtomicBool::new(false),
+            place: LastPlace::read(place),
         })
     }
 
@@ -186,16 +190,14 @@ impl DesktopShell {
         let _one = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
         self.window_opened.store(true, Ordering::Relaxed);
         let opened = match self.handle.get_webview_window(MAIN) {
-            Some(window) => bring_to_front(&window).map(|()| window),
-            None => self.make_window().inspect(|window| {
-                // The app may not be the active one, as after a start at login.
-                #[cfg(target_os = "macos")]
-                if let Err(error) = window.set_focus() {
-                    tracing::warn!(%error, "the window did not take the focus");
-                }
+            Some(window) => bring_to_front(&window),
+            None => self.make_window().and_then(|window| {
+                bring_to_front(&window)?;
+                self.note_place();
                 if screen.is_some() {
-                    wait_until_drawn(window);
+                    wait_until_drawn(&window);
                 }
+                Ok(())
             }),
         };
         if let Err(error) = opened {
@@ -231,9 +233,26 @@ impl DesktopShell {
             .iter()
             .find(|window| window.label == MAIN)
             .ok_or(tauri::Error::WindowNotFound)?;
-        WebviewWindowBuilder::from_config(&self.handle, config)?
+        let window = frame::builder(&self.handle, config)?
             .initialization_script(NO_BROWSER_MENU)
-            .build()
+            .visible(false)
+            .build()?;
+        if let Err(error) = self.place.restore(&window) {
+            tracing::warn!(%error, "the window did not go where it was");
+        }
+        Ok(window)
+    }
+
+    pub fn note_place(&self) {
+        if let Some(window) = self.handle.get_webview_window(MAIN)
+            && let Err(error) = self.place.note(&window)
+        {
+            tracing::debug!(%error, "the place of the window is not known");
+        }
+    }
+
+    pub fn save_place(&self) {
+        self.place.write();
     }
 }
 

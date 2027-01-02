@@ -158,7 +158,9 @@ fn any_order_of_events_ends_at_rest() {
             rig.store.unfinished().unwrap().is_empty(),
             "seed {seed}: a recording was left behind"
         );
-        assert!(!rig.notes.lock().unwrap().unsaved_audio, "seed {seed}");
+        // Only a save that failed lets recognition run on audio that is not on disk.
+        let unsaved = rig.notes.lock().unwrap().unsaved_audio;
+        assert!(!unsaved || rig.spool_may_stay, "seed {seed}");
         if !rig.spool_may_stay {
             let left = rig.crash().unfinished().unwrap();
             assert!(left.is_empty(), "seed {seed}: a spool was left behind");

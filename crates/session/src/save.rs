@@ -6,7 +6,7 @@ use loosetype_contracts::*;
 
 use crate::Services;
 use crate::gate::Gate;
-use crate::message::{Msg, Step};
+use crate::message::Msg;
 use crate::report::Guard;
 
 /// A recording as the microphone left it.
@@ -18,6 +18,8 @@ pub(crate) struct Recording {
     pub target: Target,
     /// Set when the text must not be pasted whatever the window.
     pub copy: Option<CopyReason>,
+    /// False when it could not be written, and only memory has it.
+    pub stored: bool,
 }
 
 /// What the processing job starts from.
@@ -36,10 +38,11 @@ impl Recording {
 }
 
 /// Puts a recording on disk. One cancelled on the way is deleted again if it is long enough to
-/// be brought back, and never written otherwise.
+/// be brought back, and never written otherwise. One that cannot be written is still processed:
+/// the words matter more than the history.
 pub(crate) fn save(
     services: &Services,
-    recording: Recording,
+    mut recording: Recording,
     retention_days: u16,
     gate: &Arc<Gate>,
     run: u64,
@@ -59,18 +62,8 @@ pub(crate) fn save(
     });
     if let Err(error) = written {
         tracing::warn!(code = %error.code, "recording not saved");
-        if !gate.is_cancelled() {
-            let _ = inbox.send(Msg::Progress {
-                run,
-                step: Step::Failed {
-                    id: None,
-                    code: error.code,
-                },
-            });
-        }
-        return;
-    }
-    if let Err(error) = services.store.save_context(&id, &recording.context) {
+        recording.stored = false;
+    } else if let Err(error) = services.store.save_context(&id, &recording.context) {
         tracing::warn!(code = %error.code, "context not saved");
     }
     if gate.save() {
@@ -79,7 +72,7 @@ pub(crate) fn save(
             run,
             speech: Speech::Fresh(Box::new(recording)),
         });
-    } else {
+    } else if recording.stored {
         delete(services, id, long, inbox);
     }
 }

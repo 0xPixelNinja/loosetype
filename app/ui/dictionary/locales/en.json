@@ -1,3 +1,24 @@
 {
-  "title": "Dictionary"
+  "title": "Dictionary",
+  "add": "Add word",
+  "edit_title": "Edit word",
+  "save": "Save",
+  "edit": "Edit",
+  "delete": "Delete",
+  "word": "Word",
+  "sounds_like": "Sounds like",
+  "optional": "Optional",
+  "more": "More",
+  "more_for": "More for {{word}}",
+  "search": "Search",
+  "no_result": "Nothing for “{{search}}”",
+  "empty": "Your dictionary is empty",
+  "no_word": "Type a word first.",
+  "repeated": "Already in your dictionary.",
+  "deleted": "{{word}} deleted",
+  "not_saved": "Could not save. Try again.",
+  "not_deleted": "Could not delete",
+  "not_restored": "Could not restore",
+  "not_loaded": "Could not load words",
+  "again": "Try again"
 }

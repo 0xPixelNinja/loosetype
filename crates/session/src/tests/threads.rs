@@ -6,17 +6,18 @@ use loosetype_testkit::*;
 use super::rig::*;
 use crate::Session;
 
-struct Running {
-    session: Session,
-    keys: FakeHotkeys,
-    audio: FakeAudio,
-    parts: Parts,
+pub struct Running {
+    pub session: Session,
+    pub keys: FakeHotkeys,
+    pub audio: FakeAudio,
+    pub parts: Parts,
     events: Receiver<AppEvent>,
 }
 
-fn running() -> Running {
+pub fn running() -> Running {
     let (keys, audio, packs, clock, parts) = fakes("hello");
-    let (devices, services) = wiring(&keys, &audio, &packs, &clock, &parts);
+    let (mut devices, services) = wiring(&keys, &audio, &packs, &clock, &parts);
+    devices.audio = Box::new(Hanging(audio.clone(), parts.stall.clone()));
     let (sender, events) = unbounded();
     let session = Session::start(devices, services, sender).unwrap();
     Running {
@@ -29,7 +30,7 @@ fn running() -> Running {
 }
 
 impl Running {
-    fn wait_for(&self, wanted: impl Fn(&BarState) -> bool) {
+    pub fn wait_for(&self, wanted: impl Fn(&BarState) -> bool) {
         for event in &self.events {
             if matches!(&event, AppEvent::Bar { state } if wanted(state)) {
                 return;
@@ -39,7 +40,7 @@ impl Running {
     }
 
     /// Starts with the button, which answers only once the session has taken it.
-    fn listen(&self) {
+    pub fn listen(&self) {
         self.session.start_dictation(true).unwrap();
         self.play();
     }
@@ -51,6 +52,29 @@ impl Running {
         }
         self.audio.play(&samples::speech_like(500));
         self.wait_for(|state| matches!(state, BarState::Listening { .. }));
+    }
+}
+
+/// A driver that can fail to come back from opening or stopping the microphone.
+struct Hanging(FakeAudio, Stall);
+
+impl AudioSource for Hanging {
+    fn devices(&self) -> Result<Vec<Device>> {
+        self.0.devices()
+    }
+
+    fn start(&mut self, config: &CaptureConfig) -> Result<Receiver<AudioEvent>> {
+        self.1.pass("open");
+        self.0.start(config)
+    }
+
+    fn stop(&mut self) {
+        self.1.pass("stop");
+        self.0.stop();
+    }
+
+    fn abort(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -93,39 +117,14 @@ fn a_slow_part_never_blocks_the_keys_or_the_buttons() {
     }
 }
 
-/// A driver that does not come back from opening the microphone.
-struct Hanging(FakeAudio, Stall);
-
-impl AudioSource for Hanging {
-    fn devices(&self) -> Result<Vec<Device>> {
-        self.0.devices()
-    }
-
-    fn start(&mut self, config: &CaptureConfig) -> Result<Receiver<AudioEvent>> {
-        self.1.pass("open");
-        self.0.start(config)
-    }
-
-    fn stop(&mut self) {
-        self.0.stop();
-    }
-
-    fn abort(&mut self) {
-        self.0.abort();
-    }
-}
-
 #[test]
 fn a_hung_audio_driver_does_not_keep_the_session_open() {
-    let (keys, audio, packs, clock, parts) = fakes("hello");
-    let (mut devices, services) = wiring(&keys, &audio, &packs, &clock, &parts);
-    devices.audio = Box::new(Hanging(audio, parts.stall.clone()));
-    let (reached, release) = parts.stall.arm("open");
-    let session = Session::start(devices, services, unbounded().0).unwrap();
-    session.start_dictation(true).unwrap();
+    let app = running();
+    let (reached, release) = app.parts.stall.arm("open");
+    app.session.start_dictation(true).unwrap();
     reached.recv().unwrap();
     // Would never return if it waited for the driver.
-    drop(session);
+    drop(app.session);
     release.send(()).unwrap();
 }
 

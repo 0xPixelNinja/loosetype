@@ -1,6 +1,6 @@
 //! The running session, as the rest of the app sees it.
 
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::Duration;
 
 use loosetype_contracts::*;
@@ -10,12 +10,17 @@ use crate::message::{Command, Msg};
 use crate::runtime::Threads;
 use crate::{Devices, Services};
 
+/// Dropping the session returns within this, also when the microphone or the disk hangs.
+const QUIT_LIMIT: Duration = Duration::from_secs(3);
+
 /// Well inside `limits::MAX_RELEASE_DELAY_MS`.
 const TICK: Duration = Duration::from_millis(50);
 
+/// Dropping it ends the session: a recording under way is put on disk and nothing more is typed.
 pub struct Session {
     inbox: Sender<Msg>,
-    thread: Option<JoinHandle<()>>,
+    /// Disconnects when the session's thread has put everything away.
+    ended: Receiver<()>,
 }
 
 impl Session {
@@ -34,11 +39,12 @@ impl Session {
                 }
             }
         });
-        let thread = thread::spawn(move || run(core, &messages));
-        Ok(Self {
-            inbox,
-            thread: Some(thread),
-        })
+        let (running, ended) = bounded(0);
+        thread::spawn(move || {
+            let _running = running;
+            run(core, &messages);
+        });
+        Ok(Self { inbox, ended })
     }
 
     /// `press_to_stop` is false while the pointer holds the bar. `Busy` while one records, or
@@ -98,9 +104,8 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         let _ = self.inbox.send(Msg::Shutdown);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        // Returns at once when the thread is done, as nothing is ever sent.
+        let _ = self.ended.recv_timeout(QUIT_LIMIT);
     }
 }
 
@@ -112,12 +117,10 @@ fn run(mut core: Core, messages: &Receiver<Msg>) {
             let Ok(message) = messages.recv() else { return };
             Some(message)
         };
-        let last = matches!(message, Some(Msg::Shutdown));
-        if let Some(message) = message {
-            core.handle(message);
-        }
-        if last {
-            return;
+        match message {
+            Some(Msg::Shutdown) => return core.quit(messages),
+            Some(message) => core.handle(message),
+            None => {}
         }
         core.tick();
     }

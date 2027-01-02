@@ -1,0 +1,73 @@
+.packs {
+  max-inline-size: 920px;
+}
+
+.packs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.packs-list {
+  margin-block-start: 18px;
+}
+
+.packs-list .k-item {
+  flex-wrap: wrap;
+  min-block-size: 72px;
+  border-block-end: 1.5px solid var(--seam);
+}
+
+.packs-list .k-item-text {
+  min-inline-size: 140px;
+}
+
+.packs-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-inline-start: auto;
+}
+
+/* Keeps its place, so that the buttons of all rows line up. */
+.packs-more {
+  inline-size: 36px;
+}
+
+.packs-choices {
+  max-block-size: min(340px, 40vh);
+  overflow: auto;
+  /* Room for the scroll bar, which can lie over the sizes. */
+  padding-inline-end: 12px;
+}
+
+.packs-choices .k-checkbox > span:last-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.packs-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.packs-choice-name {
+  flex: 1;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.packs-choice-size {
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.packs-note {
+  color: var(--soft);
+}

@@ -11,5 +11,10 @@ export default defineConfig({
     target: ["chrome120", "safari17"],
     rolldownOptions: { input: ["ui/index.html", "ui/bar.html"] },
   },
-  test: { environment: "jsdom", globals: true },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["test-setup.ts"],
+    testTimeout: 30_000,
+  },
 });

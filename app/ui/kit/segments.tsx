@@ -1,6 +1,8 @@
 import "./segments.css";
+import { useContext } from "react";
 import { ToggleButton } from "react-aria-components/ToggleButton";
 import { ToggleButtonGroup } from "react-aria-components/ToggleButtonGroup";
+import { FormChange } from "./form-change";
 import { useNaming } from "./row-label";
 
 export type SegmentsProps<T extends string> = {
@@ -13,6 +15,7 @@ export type SegmentsProps<T extends string> = {
 
 /** Two or three short choices, all visible. */
 export function Segments<T extends string>({ label, options, value, onChange }: SegmentsProps<T>) {
+  const noteChange = useContext(FormChange);
   return (
     <ToggleButtonGroup
       {...useNaming(label)}
@@ -21,7 +24,9 @@ export function Segments<T extends string>({ label, options, value, onChange }: 
       selectedKeys={[value]}
       onSelectionChange={(keys) => {
         const option = options.find((o) => keys.has(o.value));
-        if (option) onChange(option.value);
+        if (!option) return;
+        noteChange();
+        onChange(option.value);
       }}
     >
       {options.map((option) => (

@@ -34,7 +34,7 @@ export function Menu({ label, items, showsLabel = false }: MenuProps) {
     <MenuTrigger>
       {showsLabel ? <Button look="link">{label}</Button> : <IconButton icon="more" label={label} />}
       <AriaPopover
-        className="k-popover"
+        className="k-popover k-nick k-nick-line"
         placement={showsLabel ? "bottom start" : "bottom end"}
         offset={4}
       >

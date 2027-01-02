@@ -1,0 +1,373 @@
+.history {
+  block-size: 100%;
+}
+
+.history-alone {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 44px 64px 64px;
+  outline: none;
+}
+
+.history-alone > .k-empty {
+  flex: 1;
+}
+
+.history h1,
+.history-alone h1 {
+  font-size: 30px;
+}
+
+.history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-inline-end: -8px;
+}
+
+/* The list scrolls by itself, so that only the rows in view are drawn. */
+.history .k-split-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.history-list {
+  flex: 1;
+  min-block-size: 0;
+}
+
+.history-list .k-picks {
+  block-size: 100%;
+  overflow: auto;
+}
+
+.history .k-split-details {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.history-details {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+}
+
+.history-details > .k-empty {
+  overflow: auto;
+}
+
+.history-detail {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.history-view {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 30px 64px 40px;
+}
+
+/* The page without words is centred in the room that is left. */
+.history-view:has(> .k-empty) {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-view > .k-empty {
+  flex: 1;
+  min-block-size: auto;
+}
+
+.history-view > .k-notice {
+  max-inline-size: 768px;
+  margin-block-end: 24px;
+}
+
+.history-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  min-block-size: 34px;
+  color: var(--soft);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-facts > .k-button-link {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+
+.history-facts > .k-button-link[data-hovered] {
+  color: var(--ink);
+}
+
+.history-facts b {
+  color: var(--ink);
+}
+
+.history-facts .k-segments {
+  margin-inline-start: auto;
+  color: var(--ink);
+}
+
+.history-text {
+  max-inline-size: 24em;
+  margin-block-start: 30px;
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 1.42;
+  letter-spacing: -0.008em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.history-text-short {
+  max-inline-size: 19em;
+  font-size: 42px;
+  line-height: 1.32;
+  letter-spacing: -0.014em;
+}
+
+.history-text-long {
+  font-size: 24px;
+  line-height: 1.55;
+}
+
+.history-text:lang(ar) {
+  line-height: 1.7;
+  letter-spacing: 0;
+}
+
+/* Left out of the typed text: loose. */
+.history-left-out {
+  display: inline-block;
+  padding-inline: 0.3em;
+  color: var(--soft);
+  font-weight: 500;
+  line-height: 1.25;
+  transform: translateY(-0.1em) rotate(-7deg);
+  animation: history-drop 0.24s var(--set) backwards;
+}
+
+.history-left-out:nth-of-type(2n) {
+  transform: translateY(0.1em) rotate(6deg);
+  animation-delay: 0.05s;
+}
+
+@keyframes history-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) rotate(24deg);
+  }
+}
+
+.history-deck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 72px;
+  padding: 14px 64px;
+  border-block-start: 1.5px solid var(--seam);
+}
+
+.history-deck-more {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+.history-play .k-icon-button {
+  inline-size: 40px;
+  block-size: 40px;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+
+.history-seek {
+  flex: 1;
+  min-inline-size: 0;
+  max-inline-size: 460px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-inline-start: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: history-reveal 0.22s var(--set);
+}
+
+.history-seek .k-slider {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+@keyframes history-reveal {
+  from {
+    opacity: 0;
+  }
+}
+
+.history-quiet {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.history-retry {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.history-read {
+  flex: none;
+  inline-size: 328px;
+  overflow: auto;
+  padding: 26px 24px;
+  border-inline-start: 1.5px solid var(--seam);
+  background: var(--tint);
+}
+
+.history-read-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-inline-end: -10px;
+}
+
+.history-read h2 {
+  font-family: var(--text);
+  font-size: 16px;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.history-read blockquote {
+  margin: 14px 0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.history-read p {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.history-read p + p {
+  margin-block-start: 4px;
+}
+
+.history-reading .history-view,
+.history-reading .history-deck {
+  padding-inline: 40px;
+}
+
+.history-reading .history-text {
+  font-size: 26px;
+  line-height: 1.42;
+}
+
+@media (width <= 1320px) {
+  .history-reading .k-split {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .history-reading .history-read {
+    inline-size: 300px;
+  }
+
+  .history-text {
+    font-size: 30px;
+  }
+
+  .history-text-short {
+    font-size: 38px;
+  }
+
+  .history-text-long {
+    font-size: 24px;
+  }
+
+  .history-reading .history-view,
+  .history-reading .history-deck {
+    padding-inline: 28px;
+  }
+
+  .history-reading .history-facts .k-segments {
+    margin-inline-start: 0;
+  }
+
+  .history-reading .history-text {
+    font-size: 22px;
+  }
+}
+
+@media (width <= 1000px) {
+  .history-view,
+  .history-deck {
+    padding-inline: 32px;
+  }
+
+  /* No room for a third column: the panel lies over the foot. */
+  .history-read,
+  .history-reading .history-read {
+    position: fixed;
+    inset-block-end: 0;
+    inset-inline: 0;
+    z-index: 5;
+    inline-size: auto;
+    max-block-size: 70vh;
+    border-inline-start: 0;
+    border-block-start: 2px solid var(--ink);
+  }
+
+  .history-deck {
+    flex-wrap: wrap;
+  }
+}
+
+@media (width <= 820px) {
+  .history-alone {
+    padding: 24px 16px 40px;
+  }
+
+  .history-list,
+  .history-list .k-picks {
+    block-size: 300px;
+  }
+
+  .history .k-split-details {
+    overflow: visible;
+  }
+
+  .history-view,
+  .history-deck {
+    padding-inline: 16px;
+  }
+
+  .history-facts .k-segments {
+    margin-inline-start: 0;
+  }
+
+  .history-text,
+  .history-text-short,
+  .history-text-long,
+  .history-reading .history-text {
+    margin-block-start: 20px;
+    font-size: 25px;
+    line-height: 1.42;
+  }
+}

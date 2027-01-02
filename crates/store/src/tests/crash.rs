@@ -135,6 +135,24 @@ fn a_half_written_backup_is_removed_with_the_erased_text() {
     assert!(!part.exists());
 }
 
+/// Another program that is starting holds a copy of every open file for a moment.
+#[test]
+fn a_closed_store_can_be_opened_while_a_copy_of_its_lock_exists() {
+    let dir = folder();
+    let store = open(dir.path());
+    let (give, copy) = std::sync::mpsc::channel();
+    store
+        .run(move |db| {
+            give.send(db._lock.0.try_clone().unwrap()).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let _copy = copy.recv().unwrap();
+    assert_eq!(refused(dir.path()), ErrorCode::Busy);
+    drop(store);
+    open(dir.path());
+}
+
 const CHILD: &str = "LOOSETYPE_STORE_CRASH_DIR";
 
 #[test]

@@ -1,6 +1,7 @@
 //! The session on the fakes. Jobs run when the test says so, on the test's clock.
 
 mod cues;
+mod double_tap;
 mod extras;
 mod flows;
 mod held_keys;

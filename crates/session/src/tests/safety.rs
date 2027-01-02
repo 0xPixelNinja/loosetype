@@ -11,6 +11,7 @@ fn talking() -> Rig {
     let mut rig = Rig::new();
     rig.press();
     rig.say(1_000);
+    rig.clock.advance(NO_TAP_MS);
     rig
 }
 
@@ -50,9 +51,10 @@ fn a_release_while_arming_closes_the_microphone() {
     for seen in [true, false] {
         let mut rig = Rig::new();
         rig.press();
+        rig.clock.advance(NO_TAP_MS);
         let released = rig.clock.mono_ms();
         if seen {
-            rig.release();
+            rig.release_now();
         } else {
             rig.keys.release_unseen(BindingId::Dictate);
             rig.advance(TICK_MS);
@@ -106,7 +108,7 @@ fn a_microphone_that_never_ends_is_closed_and_the_audio_saved() {
     let mut rig = talking();
     rig.core.handle(Msg::Key(HotkeyEvent::Released {
         id: BindingId::Dictate,
-        at_ms: 0,
+        at_ms: rig.clock.mono_ms(),
     }));
     assert_eq!(rig.phase(), Phase::Finishing);
     // Its last event has not arrived.

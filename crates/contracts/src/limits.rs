@@ -13,6 +13,9 @@ pub const SPOOL_EVERY_MS: u32 = 1_000;
 pub const CANCEL_KEEP_MS: u32 = 1_000;
 /// Another key this soon after a lone modifier means a normal shortcut, not a dictation.
 pub const OTHER_KEY_CANCEL_MS: u32 = 1_000;
+/// Two presses that begin this close together are a double tap. An easy one takes 200 to 300 ms. A
+/// press held longer is no tap and ends at its release, so only a tap has to wait out the rest.
+pub const DOUBLE_TAP_MS: u32 = 400;
 /// Finished recordings that are not delivered yet, the one being processed included.
 pub const MAX_WAITING: usize = 3;
 
@@ -26,7 +29,7 @@ pub const TIME_WARNING_MS: u32 = 60_000;
 pub const BAR_DONE_MS: u32 = 3_500;
 /// How long it shows a message that asks the user to do something.
 pub const BAR_ACTION_MS: u32 = 8_000;
-/// Time from key-up in which the recorder must have stopped.
+/// Time from key-up in which the recorder must have stopped, except after a tap.
 pub const MAX_RELEASE_DELAY_MS: u32 = 300;
 
 pub const CONTEXT_DEADLINE_MS: u32 = 150;

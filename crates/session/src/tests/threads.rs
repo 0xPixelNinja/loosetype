@@ -10,6 +10,7 @@ pub struct Running {
     pub session: Session,
     pub keys: FakeHotkeys,
     pub audio: FakeAudio,
+    pub clock: FakeClock,
     pub parts: Parts,
     events: Receiver<AppEvent>,
 }
@@ -24,6 +25,7 @@ pub fn running() -> Running {
         session,
         keys,
         audio,
+        clock,
         parts,
         events,
     }
@@ -83,7 +85,8 @@ fn a_held_key_becomes_typed_text() {
     let app = running();
     app.keys.press(BindingId::Dictate, 0);
     app.play();
-    app.keys.release(BindingId::Dictate, 500);
+    app.clock.advance(NO_TAP_MS);
+    app.keys.release(BindingId::Dictate, NO_TAP_MS);
     app.wait_for(|state| matches!(state, BarState::Typed { .. }));
     assert_eq!(app.parts.desktop.typed().len(), 1);
 }
@@ -93,6 +96,7 @@ fn the_loop_asks_about_the_key_when_nothing_else_happens() {
     let app = running();
     app.keys.press(BindingId::Dictate, 0);
     app.play();
+    app.clock.advance(NO_TAP_MS);
     app.keys.release_unseen(BindingId::Dictate);
     app.wait_for(|state| matches!(state, BarState::Typed { .. }));
     assert!(!app.audio.is_open());

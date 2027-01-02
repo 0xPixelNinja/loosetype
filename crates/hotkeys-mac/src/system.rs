@@ -8,16 +8,22 @@ use loosetype_contracts::{
     BindOutcome, Binding, BindingId, Clock, Error, ErrorCode, HotkeyEvent, HotkeySource, Modifier,
     Result, Sender, Shortcut, bounded,
 };
-use objc2_core_graphics::{CGEventFlags, CGEventSource, CGEventSourceStateID};
+use objc2_core_graphics::{CGEventFlags, CGEventSource, CGEventSourceStateID, CGMouseButton};
 
 use crate::shortcuts::{Keyboard, Shortcuts};
+use crate::tap::{Report, Tap};
+use crate::watch::{Signal, Watch};
 
 const STATE: CGEventSourceStateID = CGEventSourceStateID::CombinedSessionState;
 
 /// Runs the work on the main thread, at once when called from it.
 pub type OnMain = Box<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
 
-struct System(GlobalHotKeyManager);
+struct System {
+    manager: GlobalHotKeyManager,
+    tap: Mutex<Option<Tap>>,
+    report: Report,
+}
 
 #[derive(Default)]
 struct Shared {
@@ -27,7 +33,7 @@ struct Shared {
 
 /// Make one for each process: the system's events go to the first.
 pub struct MacHotkeys {
-    on_main: OnMain,
+    on_main: Arc<OnMain>,
     shared: Arc<Shared>,
 }
 
@@ -35,14 +41,19 @@ impl MacHotkeys {
     /// The main thread has to run the application's event loop, or no event arrives.
     pub fn new(clock: Arc<dyn Clock>, on_main: OnMain) -> Result<Self> {
         let hotkeys = Self {
-            on_main,
+            on_main: Arc::new(on_main),
             shared: Arc::default(),
         };
         let shared = hotkeys.shared.clone();
+        let report = report(&hotkeys.shared, clock.clone(), hotkeys.on_main.clone());
         hotkeys.run(move || {
             let manager = GlobalHotKeyManager::new()
                 .map_err(|e| Error::with_detail(ErrorCode::Internal, e))?;
-            *lock(&shared.shortcuts) = Some(Shortcuts::new(System(manager)));
+            *lock(&shared.shortcuts) = Some(Shortcuts::new(System {
+                manager,
+                tap: Mutex::default(),
+                report,
+            }));
             let shared = Arc::downgrade(&shared);
             GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
                 if let Some(shared) = shared.upgrade() {
@@ -118,12 +129,36 @@ impl Shared {
         let event = lock(&self.shortcuts)
             .as_mut()
             .and_then(|s| s.event(number, pressed, at_ms));
+        self.send(event);
+    }
+
+    fn watched(&self, signal: Signal, at_ms: u64) {
+        let event = lock(&self.shortcuts)
+            .as_mut()
+            .and_then(|s| s.watched(signal, at_ms));
+        self.send(event);
+    }
+
+    fn send(&self, event: Option<HotkeyEvent>) {
         if let Some(event) = event
             && let Some(events) = lock(&self.events).as_ref()
         {
             let _ = events.send(event);
         }
     }
+}
+
+/// Takes what the tap sees to the main thread, where the registered shortcuts arrive too.
+fn report(shared: &Arc<Shared>, clock: Arc<dyn Clock>, on_main: Arc<OnMain>) -> Report {
+    let shared = Arc::downgrade(shared);
+    Arc::new(move |signal| {
+        let (shared, at_ms) = (shared.clone(), clock.mono_ms());
+        on_main(Box::new(move || {
+            if let Some(shared) = shared.upgrade() {
+                shared.watched(signal, at_ms);
+            }
+        }));
+    })
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -133,7 +168,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Keyboard for System {
     fn register(&self, shortcut: &Shortcut) -> std::result::Result<u32, ErrorCode> {
         let hotkey = hotkey(shortcut).ok_or(ErrorCode::ShortcutUnsupported)?;
-        match self.0.register(hotkey) {
+        match self.manager.register(hotkey) {
             Ok(()) => Ok(hotkey.id()),
             Err(SystemError::AlreadyRegistered(_)) => Err(ErrorCode::ShortcutTaken),
             Err(error) => {
@@ -145,7 +180,7 @@ impl Keyboard for System {
 
     fn unregister(&self, shortcut: &Shortcut) {
         if let Some(hotkey) = hotkey(shortcut)
-            && let Err(error) = self.0.unregister(hotkey)
+            && let Err(error) = self.manager.unregister(hotkey)
         {
             tracing::warn!(%error, "shortcut not unregistered");
         }
@@ -162,6 +197,20 @@ impl Keyboard for System {
             Modifier::Shift => CGEventFlags::MaskShift,
             Modifier::Meta => CGEventFlags::MaskCommand,
         })
+    }
+
+    fn button_down(&self, number: u8) -> bool {
+        CGEventSource::button_state(STATE, CGMouseButton(u32::from(number)))
+    }
+
+    fn watch(&self, watch: Watch) -> std::result::Result<(), ErrorCode> {
+        let tap = Tap::start(watch, self.report.clone())?;
+        *lock(&self.tap) = Some(tap);
+        Ok(())
+    }
+
+    fn unwatch(&self) {
+        lock(&self.tap).take();
     }
 }
 

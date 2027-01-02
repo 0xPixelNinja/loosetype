@@ -112,6 +112,11 @@ pub fn follows_focus_only_when_asked(class: &str) -> bool {
     class == "MozillaWindowClass"
 }
 
+/// Chrome, Edge and programs built on them, such as code editors and chat apps.
+pub fn is_chromium(class: &str) -> bool {
+    class == "Chrome_WidgetWin_1"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +139,12 @@ mod tests {
     fn terminals_without_ctrl_v_get_shift_insert() {
         assert_eq!(paste_chord("PuTTY"), Chord::ShiftInsert);
         assert_eq!(paste_chord("ConsoleWindowClass"), Chord::CtrlV);
+    }
+
+    #[test]
+    fn chromium_programs_are_known_by_their_window_class() {
+        assert!(is_chromium("Chrome_WidgetWin_1"));
+        assert!(!is_chromium("Chrome_RenderWidgetHostHWND"));
     }
 
     #[test]

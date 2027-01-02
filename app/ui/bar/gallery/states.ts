@@ -23,6 +23,7 @@ export const states: BarState[] = [
   { kind: "downloading", language: "ja", percent: 62 },
   { kind: "offline" },
   { kind: "password_field" },
+  { kind: "microphone_starting" },
   { kind: "failed", id, code: "engine_crashed" },
   { kind: "failed", id: null, code: "no_speech" },
   { kind: "failed", id: null, code: "microphone_denied" },

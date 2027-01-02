@@ -5,6 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use loosetype_contracts::*;
+use loosetype_testkit::FakeAudio;
 
 use super::rig::*;
 use super::threads::running;
@@ -197,4 +198,30 @@ fn the_session_says_it_is_busy_while_the_bar_says_typed() {
     assert!(busy(&mut rig));
     b.finish(&mut rig);
     assert!(!busy(&mut rig));
+}
+
+/// The key goes up before the microphone has answered.
+fn tap(rig: &mut Rig) {
+    rig.keys.press(BindingId::Dictate, rig.clock.mono_ms());
+    rig.deliver_one();
+    rig.release();
+}
+
+#[test]
+fn a_release_while_the_microphone_starts_is_told() {
+    let mut rig = Rig::new();
+    tap(&mut rig);
+    assert_eq!(rig.core.bar, BarState::MicrophoneStarting);
+}
+
+#[test]
+fn a_microphone_that_did_not_open_is_told_after_the_release() {
+    let refusals: [fn(&FakeAudio, ErrorCode); 2] = [FakeAudio::fail_next, FakeAudio::fail_opening];
+    for refuse in refusals {
+        let mut rig = Rig::new();
+        refuse(&rig.audio, ErrorCode::MicrophoneDenied);
+        tap(&mut rig);
+        let code = ErrorCode::MicrophoneDenied;
+        assert_eq!(rig.core.bar, BarState::Failed { id: None, code });
+    }
 }

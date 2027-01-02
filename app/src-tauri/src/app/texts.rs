@@ -71,6 +71,7 @@ impl Texts {
             BarState::Downloading { language, .. } => ("downloading", Some(language)),
             BarState::Offline => ("offline", None),
             BarState::PasswordField => ("password_field", None),
+            BarState::MicrophoneStarting => ("microphone_starting", None),
             BarState::Failed { id: Some(_), .. } => ("failed", None),
             BarState::Failed {
                 id: None,
@@ -149,6 +150,7 @@ mod tests {
             },
             BarState::Offline,
             BarState::PasswordField,
+            BarState::MicrophoneStarting,
             BarState::Failed {
                 id: Some(id.clone()),
                 code,

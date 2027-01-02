@@ -139,7 +139,9 @@ export type BarState = { kind: "idle" } |
 /**  Offers an undo, which calls `AppService::undo_cancel`. */
 { kind: "cancelled"; id: DictationId } | 
 /**  `limits::MAX_WAITING` recordings are still being processed. */
-{ kind: "busy" } | { kind: "no_microphone" } | { kind: "language_missing"; language: LanguageTag } | { kind: "downloading"; language: LanguageTag; percent: number } | { kind: "offline" } | { kind: "password_field" } | { kind: "failed"; id?: DictationId | null; code: ErrorCode };
+{ kind: "busy" } | { kind: "no_microphone" } | { kind: "language_missing"; language: LanguageTag } | { kind: "downloading"; language: LanguageTag; percent: number } | { kind: "offline" } | { kind: "password_field" } | 
+/**  The key or button went up before the microphone was open, so nothing was recorded. */
+{ kind: "microphone_starting" } | { kind: "failed"; id?: DictationId | null; code: ErrorCode };
 
 export type Capability = "microphone" | "global_shortcut" | 
 /**  A shortcut that is only a modifier key, or Fn. */

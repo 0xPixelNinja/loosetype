@@ -59,6 +59,11 @@ export function useMicrophone(ready: Ready, run: Run, goOn: () => void): View {
         </div>
         <div className="setup-actions">
           {action && <Button onPress={action.press}>{action.label}</Button>}
+          {(grant === "denied" || (isAllowed && !isReady)) && (
+            <Button look="quiet" onPress={goOn}>
+              {t("continue")}
+            </Button>
+          )}
         </div>
       </>
     ),

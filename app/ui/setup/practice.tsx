@@ -14,7 +14,7 @@ import {
   useShortcutName,
 } from "../kit";
 import type { Ready, Run } from "./data";
-import { downloadOf, grantOf } from "./progress";
+import { downloadOf, facts, grantOf } from "./progress";
 import type { View } from "./view";
 
 /** How the practice went. A failed one still lets the person finish. */
@@ -154,6 +154,20 @@ export function usePractice(
     );
   }
 
+  const hasMicrophone = facts(ready).microphone;
+  if (download.kind === "done" && !hasMicrophone) {
+    const isAllowed = grantOf(permissions, "microphone") === "granted";
+    field = (
+      <div className="setup-why">
+        <StatusLine isError>{t(isAllowed ? "mic_none" : "mic_denied")}</StatusLine>
+        <Button look="quiet" onPress={() => openScreen("settings")}>
+          {t("microphone")}
+        </Button>
+      </div>
+    );
+  }
+
+  const canFinish = outcome !== undefined || !hasMicrophone;
   const isAnswered = settings.crash_reports !== "not_asked";
   return {
     title: t("try_title"),
@@ -170,13 +184,13 @@ export function usePractice(
         {field}
         <div className="setup-finish">
           <StatusLine>{status}</StatusLine>
-          {outcome && !isAnswered && (
+          {canFinish && !isAnswered && (
             <div className="setup-why">
               <p>{t("crash_open")}</p>
               <Button onPress={answer}>{t("answer")}</Button>
             </div>
           )}
-          {outcome && isAnswered && <Button onPress={finish}>{t("finish")}</Button>}
+          {canFinish && isAnswered && <Button onPress={finish}>{t("finish")}</Button>}
         </div>
       </>
     ),

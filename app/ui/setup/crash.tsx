@@ -13,19 +13,12 @@ const ANSWERS: readonly [Consent, string][] = [
   ["no", "do_not_send"],
 ];
 
-export function useCrash(
-  ready: Ready,
-  run: Run,
-  goOn: () => void,
-  fix: (step: "languages" | "microphone") => void,
-): View {
+export function useCrash(ready: Ready, run: Run, goOn: () => void, addLanguage: () => void): View {
   const { t } = useTranslation("setup");
   const api = useApi();
   const [isOpen, setOpen] = useState(false);
   const answer = ready.settings.crash_reports;
-  const met = facts(ready);
-  const canTry = met.languages && met.microphone;
-  const missing = met.languages ? "microphone" : "languages";
+  const canTry = facts(ready).languages;
   return {
     title: t("crash_title"),
     lead: t("crash_lead"),
@@ -51,7 +44,7 @@ export function useCrash(
         {answer !== "not_asked" && !canTry && (
           <div className="setup-why">
             <p role="status">{t("locked")}</p>
-            <Button onPress={() => fix(missing)}>{t(missing)}</Button>
+            <Button onPress={addLanguage}>{t("languages")}</Button>
           </div>
         )}
         <div className="setup-more">

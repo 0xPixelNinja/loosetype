@@ -71,7 +71,7 @@ function Wizard({ ready }: { ready: Ready }) {
     languages: useLanguages(ready, run, goOnFrom("languages")),
     microphone: useMicrophone(ready, run, goOnFrom("microphone")),
     access: useAccess(ready, run, goOnFrom("access")),
-    crash: useCrash(ready, run, goOnFrom("crash"), go),
+    crash: useCrash(ready, run, goOnFrom("crash"), () => go("languages")),
     try: usePractice(ready, run, said, {
       finish: () => setFinished(true),
       answer: () => go("crash"),
@@ -93,7 +93,7 @@ function Wizard({ ready }: { ready: Ready }) {
     let note: string | undefined;
     if (isPassed && id === "access") note = nameOf(pasteShortcut("mac"), "mac");
     else if (isPassed) note = t(id === "crash" ? "not_answered" : "skipped");
-    const isLocked = id === "try" && now !== "try" && !(met.languages && met.microphone);
+    const isLocked = id === "try" && now !== "try" && !met.languages;
     return {
       id,
       label: t(id),

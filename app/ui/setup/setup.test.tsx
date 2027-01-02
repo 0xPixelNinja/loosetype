@@ -252,8 +252,6 @@ test("says that there is no microphone until one is connected", async () => {
   show(api);
   await heading("Let Loosetype hear you");
   screen.getByText("No microphone. Connect one.");
-  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
-  expect(step(/Try it/).getAttribute("aria-disabled")).toBe("true");
   mics.list = [
     { id: "usb", name: "Desk mic", is_default: true, is_bluetooth: false, is_built_in: false },
   ];
@@ -262,6 +260,28 @@ test("says that there is no microphone until one is connected", async () => {
   await userEvent.click(screen.getByRole("button", { name: /Microphone.*Automatic|Automatic/ }));
   await userEvent.click(await screen.findByRole("option", { name: "Desk mic" }));
   await waitFor(async () => expect((await settingsOf(api)).microphone).toBe("usb"));
+});
+
+test.each([
+  ["none is connected", "no_microphone", "No microphone. Connect one."],
+  ["it was refused", "normal", "Microphone access is off."],
+] as const)("can be finished without a microphone when %s", async (_, scene, problem) => {
+  const { api, grants } = app({ scene, settings: { setup_done: false } });
+  if (scene === "normal") grants.set("microphone", { kind: "denied" });
+  await api.changeSetting({ name: "dictation_languages", value: ["en"] });
+  await api.downloadPack("example-en-uk");
+  show(api);
+  await heading("Let Loosetype hear you");
+  await press("Continue");
+  await heading("Send crash reports?");
+  await press("Do not send");
+  await heading("Say one sentence");
+  await screen.findByText(problem);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await press("Finish");
+  await heading("Setup is finished");
+  await press("Open Loosetype");
+  await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
 });
 
 const onMac = () => app({ scene: "no_access", platform: "mac", settings: { setup_done: false } });
@@ -322,7 +342,7 @@ test("an answer without a language leads to what is missing", async () => {
   await waitFor(() => expect(step(/Crash reports/)).toBeTruthy());
   await userEvent.click(step(/Crash reports/));
   await press("Send reports");
-  await screen.findByText("Add a language and allow the microphone first");
+  await screen.findByText("Add a language first");
   expect((await button("Send reports")).getAttribute("aria-pressed")).toBe("true");
   expect(step(/Languages/).textContent).toContain("skipped");
   await press("Languages");

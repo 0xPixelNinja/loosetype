@@ -45,6 +45,9 @@ export async function openWindow(content: ReactNode, api: Api = connect()) {
   const root = document.getElementById("root");
   const settings = await api.settings();
   if (!root || settings.status === "error") return;
+  /* The scroll bars of the Mac are styled in another way. */
+  const info = await api.appInfo();
+  if (info.status === "ok") document.documentElement.dataset.platform = info.data.platform;
   createRoot(root).render(
     <StrictMode>
       <ApiProvider value={api}>

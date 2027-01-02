@@ -149,7 +149,7 @@ export type BarState = { kind: "idle" } |
 /**  `limits::MAX_WAITING` recordings are still being processed. */
 { kind: "busy" } | { kind: "no_microphone" } | { kind: "language_missing"; language: LanguageTag } | { kind: "downloading"; language: LanguageTag; percent: number } | { kind: "offline" } | { kind: "password_field" } | 
 /**  The key or button went up before the microphone was open, so nothing was recorded. */
-{ kind: "microphone_starting" } | { kind: "failed"; id?: DictationId | null; code: ErrorCode };
+{ kind: "microphone_starting" } | { kind: "hint"; hint: Hint } | { kind: "failed"; id?: DictationId | null; code: ErrorCode };
 
 export type Capability = "microphone" | "global_shortcut" | 
 /**  A shortcut that is only a modifier key, or Fn. */
@@ -282,6 +282,15 @@ export type GuideView = {
 	list_side: ListSide,
 };
 
+/**  Help at the moment it is of use. The session decides when, in its `hint` module. */
+export type Hint = 
+/**  Set to hold, and the key was only tapped. Offers `PressMode::Toggle`. */
+"hold_to_talk" | 
+/**  Set to press on and press off, and the key was held and let go. Offers `PressMode::Hold`. */
+"still_listening" | 
+/**  The offer was taken, so the key works like this now. */
+"now_press" | "now_hold";
+
 export type HistoryPage = {
 	/**  Newest first. */
 	items: Dictation[],
@@ -308,7 +317,7 @@ export type ListeningHint =
 /**  The name of the microphone that is really open. */
 microphone: Private<string> } | 
 /**  `limits::TIME_WARNING_MS` are left. */
-{ kind: "time_almost_up" };
+{ kind: "time_almost_up" } | { kind: "help"; hint: Hint };
 
 export type ModelChoice = { kind: "automatic" } | { kind: "pack"; id: PackId };
 
@@ -393,7 +402,7 @@ export type Private<T> = T;
 export type Screen = "setup" | "history" | "dictionary" | "packs" | "settings";
 
 /**  One setting at a time, so two open windows cannot overwrite each other. */
-export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "press_enter"; value: boolean } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
+export type SettingChange = { name: "setup_done"; value: boolean } | { name: "interface_language"; value?: LanguageTag | null } | { name: "theme"; value: Theme } | { name: "shortcut"; value: Shortcut } | { name: "press_mode"; value: PressMode } | { name: "key_hints"; value: boolean } | { name: "dictation_languages"; value: LanguageTag[] } | { name: "model"; value: ModelChoice } | { name: "microphone"; value?: DeviceId | null } | { name: "cleanup"; value: Cleanup } | { name: "press_enter"; value: boolean } | { name: "read_nearby_text"; value: boolean } | { name: "retention_days"; value: number } | { name: "bar_spot"; value: BarSpot } | { name: "hide_idle_bar"; value: boolean } | { name: "crash_reports"; value: Consent } | { name: "start_at_login"; value: boolean } | { name: "sounds"; value: boolean } | { name: "auto_update"; value: boolean };
 
 export type Settings = {
 	setup_done: boolean,
@@ -402,6 +411,11 @@ export type Settings = {
 	theme: Theme,
 	shortcut: Shortcut,
 	press_mode: PressMode,
+	/**
+	 *  Whether the bar says so when the key is used the other way than `press_mode`. Off for good
+	 *  once the user changed the mode there.
+	 */
+	key_hints: boolean,
 	/**
 	 *  Most used first. A dictation uses the first one at the moment its recording ends, so it can
 	 *  be changed while talking.

@@ -17,6 +17,8 @@ pub(crate) struct Dictation {
     pub gate: Arc<Gate>,
     /// Until the recording is handed on to be saved.
     pub capture: Option<Box<Capture>>,
+    /// A single tap began and ended it.
+    pub tapped: bool,
     /// The settings from when it ended, so that the language can be changed while talking.
     pub settings: Option<Settings>,
     /// Off when the user chose the language by hand just before or while this was recorded.
@@ -41,6 +43,7 @@ impl Dictation {
             phase: Phase::Idle,
             gate: Arc::default(),
             capture: None,
+            tapped: false,
             settings: None,
             detect: true,
             choices: 0,
@@ -111,6 +114,7 @@ impl Core {
 
     pub fn fail(&mut self, run: u64, code: ErrorCode, id: Option<DictationId>) {
         let recording = self.dictation(run).is_some_and(|d| d.capture.is_some());
+        let tapped = self.dictation(run).is_some_and(|d| d.tapped);
         if !self.step(run, SessionInput::Fail(code)) {
             return;
         }
@@ -118,6 +122,9 @@ impl Core {
             self.release_if_open_for(run);
         }
         self.remove(run);
+        if tapped && code == ErrorCode::NoSpeech && self.tapped_for_nothing() {
+            return;
+        }
         let state = self.failure_state(code, id);
         self.announce(state);
     }

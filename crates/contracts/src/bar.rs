@@ -3,6 +3,28 @@ use specta::Type;
 
 use crate::{CopyReason, Delivery, DictationId, ErrorCode, LanguageTag, Private, Result, limits};
 
+/// Help at the moment it is of use. The session decides when, in its `hint` module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum Hint {
+    /// Set to hold, and the key was only tapped. Offers `PressMode::Toggle`.
+    HoldToTalk,
+    /// Set to press on and press off, and the key was held and let go. Offers `PressMode::Hold`.
+    StillListening,
+    /// The offer was taken, so the key works like this now.
+    NowPress,
+    NowHold,
+}
+
+impl Hint {
+    pub fn shown_ms(self) -> u32 {
+        match self {
+            Self::HoldToTalk | Self::StillListening => limits::BAR_ACTION_MS,
+            Self::NowPress | Self::NowHold => limits::BAR_DONE_MS,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ListeningHint {
@@ -13,6 +35,9 @@ pub enum ListeningHint {
     },
     /// `limits::TIME_WARNING_MS` are left.
     TimeAlmostUp,
+    Help {
+        hint: Hint,
+    },
 }
 
 /// What the floating bar shows. It carries no dictated text.
@@ -58,6 +83,9 @@ pub enum BarState {
     PasswordField,
     /// The key or button went up before the microphone was open, so nothing was recorded.
     MicrophoneStarting,
+    Hint {
+        hint: Hint,
+    },
     Failed {
         id: Option<DictationId>,
         code: ErrorCode,
@@ -68,6 +96,7 @@ impl BarState {
     /// How long to show this before going back to idle. `None` for a state that ends by itself.
     pub fn shown_ms(&self) -> Option<u32> {
         match self {
+            Self::Hint { hint } => Some(hint.shown_ms()),
             Self::Idle | Self::Listening { .. } | Self::Working | Self::Downloading { .. } => None,
             Self::Typed { .. }
             | Self::Busy

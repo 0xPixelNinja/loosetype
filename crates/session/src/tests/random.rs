@@ -56,6 +56,13 @@ fn act(rig: &mut Rig, dice: &mut Dice) {
         43 => {
             if let BarState::Cancelled { id } = rig.core.bar.clone() {
                 let _ = rig.core.command(Command::UndoCancel(id));
+            } else if let Some(hint) = hint_on(&rig.core.bar) {
+                let mut settings = rig.core.settings.clone();
+                settings.press_mode = match hint {
+                    Hint::HoldToTalk | Hint::NowHold => PressMode::Toggle,
+                    Hint::StillListening | Hint::NowPress => PressMode::Hold,
+                };
+                rig.core.handle(Msg::Settings(settings));
             }
         }
         82 => rig.keys.press_other(now),
@@ -78,11 +85,13 @@ fn act(rig: &mut Rig, dice: &mut Dice) {
         48 => rig.engine.fail_next(ErrorCode::EngineCrashed),
         49 => rig.audio.fail_next(ErrorCode::MicrophoneBusy),
         50 => {
-            rig.core.settings.press_mode = if dice.roll(2) == 0 {
+            let mut settings = rig.core.settings.clone();
+            settings.press_mode = if dice.roll(2) == 0 {
                 PressMode::Hold
             } else {
                 PressMode::Toggle
             };
+            rig.core.handle(Msg::Settings(settings));
         }
         51..=55 => rig.clock.advance(dice.roll(400)),
         56 => rig.clock.advance(dice.roll(6_000)),
@@ -106,6 +115,30 @@ fn act(rig: &mut Rig, dice: &mut Dice) {
     }
 }
 
+fn hint_on(bar: &BarState) -> Option<Hint> {
+    match bar {
+        BarState::Hint { hint }
+        | BarState::Listening {
+            hint: Some(ListeningHint::Help { hint }),
+            ..
+        } => Some(*hint),
+        _ => None,
+    }
+}
+
+/// Each hint fits the mode, and only its own one is seen while listening.
+fn hint_fits(rig: &Rig) -> bool {
+    let listening = rig.core.listening_state().is_some();
+    let holds = rig.core.settings.press_mode == PressMode::Hold;
+    match hint_on(&rig.core.bar) {
+        None => true,
+        Some(Hint::HoldToTalk) => holds && !listening,
+        Some(Hint::StillListening) => !holds && listening,
+        Some(Hint::NowPress) => !holds,
+        Some(Hint::NowHold) => holds,
+    }
+}
+
 fn rest(rig: &mut Rig) {
     rig.keys.release(BindingId::Dictate, rig.clock.mono_ms());
     rig.settle();
@@ -118,6 +151,7 @@ fn rest(rig: &mut Rig) {
 
 #[test]
 fn any_order_of_events_ends_at_rest() {
+    let mut hinted = Vec::new();
     for seed in 1..=SEQUENCES {
         let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut rig = Rig::new();
@@ -136,11 +170,19 @@ fn any_order_of_events_ends_at_rest() {
                 "seed {seed}, step {step}, {phase:?}"
             );
             assert!(
+                hint_fits(&rig),
+                "seed {seed}, step {step}: {:?}",
+                rig.core.bar
+            );
+            assert!(
                 rig.core.waiting() <= limits::MAX_WAITING,
                 "seed {seed}, step {step}"
             );
         }
         rest(&mut rig);
+        let mut hints: Vec<Hint> = rig.bars().iter().filter_map(hint_on).collect();
+        hints.dedup();
+        hinted.append(&mut hints);
         assert!(
             rig.core.dictations.is_empty(),
             "seed {seed}: stuck {:?} processing {:?}",
@@ -165,5 +207,13 @@ fn any_order_of_events_ends_at_rest() {
             let left = rig.crash().unfinished().unwrap();
             assert!(left.is_empty(), "seed {seed}: a spool was left behind");
         }
+    }
+    for hint in [
+        Hint::HoldToTalk,
+        Hint::StillListening,
+        Hint::NowPress,
+        Hint::NowHold,
+    ] {
+        assert!(hinted.contains(&hint), "{hint:?} was never reached");
     }
 }

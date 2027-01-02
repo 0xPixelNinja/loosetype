@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { direction } from "../i18n";
 import { letterOf } from "../kit/sort";
-import type { Line, LineAction } from "./line";
+import type { Keys, Line, LineAction } from "./line";
 import { BarMark, NextMark } from "./marks";
 import { layers, nickPath } from "./nick";
 
@@ -20,12 +20,12 @@ function Say({ line }: { line: Line }) {
 
 type Props = {
   line: Line;
-  pasteKey: string;
+  keys: Keys;
   onAction: (action: LineAction) => void;
   onLanguage: (language: string) => void;
 };
 
-export function LineView({ line, pasteKey, onAction, onLanguage }: Props) {
+export function LineView({ line, keys, onAction, onLanguage }: Props) {
   const { i18n } = useTranslation();
   const rtl = direction(i18n.language) === "rtl";
   const { button, mark, next, percent } = line;
@@ -66,9 +66,9 @@ export function LineView({ line, pasteKey, onAction, onLanguage }: Props) {
           </span>
         </span>
       )}
-      {line.showsPasteKey && (
-        <span className="paste" aria-hidden="true">
-          <bdi dir="ltr">{pasteKey}</bdi>
+      {line.key && (
+        <span className="key" aria-hidden="true">
+          <bdi dir="ltr">{keys[line.key]}</bdi>
         </span>
       )}
       {button && (

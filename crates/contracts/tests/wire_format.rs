@@ -94,6 +94,16 @@ fn bar() {
             },
             BarState::Offline,
             BarState::PasswordField,
+            BarState::Hint {
+                hint: Hint::HoldToTalk,
+            },
+            BarState::Listening {
+                language: language("en"),
+                press_to_stop: true,
+                hint: Some(ListeningHint::Help {
+                    hint: Hint::StillListening,
+                }),
+            },
             BarState::Failed {
                 id: Some(id),
                 code: ErrorCode::EngineCrashed,
@@ -241,6 +251,7 @@ fn settings() {
         SettingChange::Theme(Theme::Dark),
         SettingChange::Shortcut(Shortcut::new([], "F9")),
         SettingChange::PressMode(PressMode::Toggle),
+        SettingChange::KeyHints(false),
         SettingChange::DictationLanguages(vec![language("en"), language("pt-BR")]),
         SettingChange::Model(ModelChoice::Pack {
             id: "example-en-uk".into(),

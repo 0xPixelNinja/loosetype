@@ -51,6 +51,9 @@ pub struct Settings {
     pub theme: Theme,
     pub shortcut: Shortcut,
     pub press_mode: PressMode,
+    /// Whether the bar says so when the key is used the other way than `press_mode`. Off for good
+    /// once the user changed the mode there.
+    pub key_hints: bool,
     /// Most used first. A dictation uses the first one at the moment its recording ends, so it can
     /// be changed while talking.
     pub dictation_languages: Vec<LanguageTag>,
@@ -81,6 +84,7 @@ impl Settings {
             theme: Theme::default(),
             shortcut: platform.default_shortcut(),
             press_mode: PressMode::default(),
+            key_hints: true,
             dictation_languages: Vec::new(),
             model: ModelChoice::default(),
             microphone: None,
@@ -104,6 +108,7 @@ impl Settings {
             SettingChange::Theme(v) => self.theme = v,
             SettingChange::Shortcut(v) => self.shortcut = v,
             SettingChange::PressMode(v) => self.press_mode = v,
+            SettingChange::KeyHints(v) => self.key_hints = v,
             SettingChange::DictationLanguages(v) => self.dictation_languages = v,
             SettingChange::Model(v) => self.model = v,
             SettingChange::Microphone(v) => self.microphone = v,
@@ -154,6 +159,7 @@ pub enum SettingChange {
     Theme(Theme),
     Shortcut(Shortcut),
     PressMode(PressMode),
+    KeyHints(bool),
     DictationLanguages(Vec<LanguageTag>),
     Model(ModelChoice),
     Microphone(Option<DeviceId>),

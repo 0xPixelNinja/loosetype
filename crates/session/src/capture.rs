@@ -67,6 +67,8 @@ pub(crate) struct Capture {
     microphone_name: Option<Private<String>>,
     asked_name: bool,
     hint: Option<ListeningHint>,
+    /// Shown until then, see `hint`.
+    pub help: Option<(Hint, u64)>,
 }
 
 impl Capture {
@@ -94,6 +96,7 @@ impl Capture {
             microphone_name: None,
             asked_name: false,
             hint: None,
+            help: None,
         }
     }
 
@@ -173,8 +176,11 @@ impl Core {
 
     /// A new language while talking: the bar names it and its pack starts to load.
     pub fn settings_changed(&mut self, settings: Settings) {
-        let language = self.language();
+        let (language, press_mode) = (self.language(), self.settings.press_mode);
         self.settings = settings;
+        if self.settings.press_mode != press_mode {
+            self.press_mode_changed();
+        }
         if self.language() == language {
             return;
         }
@@ -192,6 +198,8 @@ impl Core {
             return;
         };
         let (run, arming) = (dictation.run, dictation.phase == Phase::Arming);
+        let holder = dictation.capture.as_ref().map(|c| c.holder);
+        let tapped = reason == StopReason::KeyUp && holder == Some(Holder::Tapped);
         let now = self.now();
         let settings = self.settings.clone();
         self.step(run, SessionInput::Stop(reason));
@@ -200,6 +208,10 @@ impl Core {
             self.release_if_open_for(run);
             match reason {
                 StopReason::PasswordField => self.show(BarState::PasswordField),
+                StopReason::KeyUp if tapped => {
+                    self.unstarted = Some(run);
+                    self.tapped_for_nothing();
+                }
                 // The user ended it, and must not think that it heard them.
                 StopReason::KeyUp
                 | StopReason::KeyFoundUp
@@ -217,6 +229,7 @@ impl Core {
         let Some(dictation) = self.dictation(run) else {
             return;
         };
+        dictation.tapped = tapped;
         dictation.settings = Some(settings);
         dictation.detect = detect;
         dictation.choices = choices;
@@ -509,7 +522,7 @@ impl Core {
         }));
     }
 
-    fn hint(&mut self, run: u64, now: u64) {
+    pub fn hint(&mut self, run: u64, now: u64) {
         let almost = u64::from(limits::MAX_DICTATION_MS - limits::TIME_WARNING_MS);
         let Some(capture) = self.capture(run) else {
             return;
@@ -518,6 +531,8 @@ impl Core {
         let mut ask = None;
         let hint = if now.saturating_sub(capture.since) >= almost {
             Some(ListeningHint::TimeAlmostUp)
+        } else if let Some((hint, _)) = capture.help.filter(|(_, until)| now < *until) {
+            Some(ListeningHint::Help { hint })
         } else if !silent {
             None
         } else if let Some(microphone) = capture.microphone_name.clone() {

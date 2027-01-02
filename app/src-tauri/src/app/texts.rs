@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use loosetype_contracts::{BarState, CopyReason, ErrorCode, LanguageTag};
+use loosetype_contracts::{BarState, CopyReason, ErrorCode, Hint, LanguageTag, ListeningHint};
 
 type Words = HashMap<String, String>;
 
@@ -60,6 +60,11 @@ impl Texts {
     pub fn spoken(&self, state: &BarState, name: impl Fn(&LanguageTag) -> String) -> String {
         let (key, language) = match state {
             BarState::Idle => return String::new(),
+            BarState::Hint { hint }
+            | BarState::Listening {
+                hint: Some(ListeningHint::Help { hint }),
+                ..
+            } => (hint_key(*hint), None),
             BarState::Listening { .. } => ("listening", None),
             BarState::Working => ("working", None),
             BarState::Typed { .. } => ("typed", None),
@@ -85,6 +90,15 @@ impl Texts {
             Some(language) => text.replace("{{language}}", &name(language)),
             None => text,
         }
+    }
+}
+
+fn hint_key(hint: Hint) -> &'static str {
+    match hint {
+        Hint::HoldToTalk => "hold_to_talk",
+        Hint::StillListening => "still_listening",
+        Hint::NowPress => "now_press",
+        Hint::NowHold => "now_hold",
     }
 }
 
@@ -176,6 +190,13 @@ mod tests {
             id: id.clone(),
             reason,
         }));
+        let hints = [
+            Hint::HoldToTalk,
+            Hint::StillListening,
+            Hint::NowPress,
+            Hint::NowHold,
+        ];
+        states.extend(hints.map(|hint| BarState::Hint { hint }));
         for texts in ALL.iter() {
             for state in &states {
                 let text = texts.spoken(state, |_| "Português".into());

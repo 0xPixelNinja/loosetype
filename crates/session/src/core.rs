@@ -33,6 +33,7 @@ pub(crate) struct Core {
     pub microphone_run: u64,
     /// One given up while the microphone was still opening, which may yet fail.
     pub unstarted: Option<u64>,
+    pub hints_given: u32,
     /// Where the newest dictation is, also after it is gone from the list.
     #[cfg(test)]
     pub newest: Phase,
@@ -79,6 +80,7 @@ impl Core {
             run: 0,
             microphone_run: 0,
             unstarted: None,
+            hints_given: 0,
             #[cfg(test)]
             newest: Phase::Idle,
             dictations: Vec::new(),

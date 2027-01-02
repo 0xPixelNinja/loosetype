@@ -117,7 +117,8 @@ fn a_single_tap_is_told_when_no_second_one_can_follow() {
     rig.advance(WINDOW - 80);
     assert_eq!(rig.core.bar, BarState::Idle);
     rig.advance(TICK_MS);
-    assert_eq!(rig.core.bar, BarState::MicrophoneStarting);
+    let hint = Hint::HoldToTalk;
+    assert_eq!(rig.core.bar, BarState::Hint { hint });
     assert!(!rig.audio.is_open());
 
     let mut rig = f9();

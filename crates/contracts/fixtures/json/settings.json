@@ -11,6 +11,7 @@
       "key": ""
     },
     "press_mode": "hold",
+    "key_hints": true,
     "dictation_languages": [],
     "model": {
       "kind": "automatic"
@@ -38,6 +39,7 @@
       "key": "Space"
     },
     "press_mode": "hold",
+    "key_hints": true,
     "dictation_languages": [],
     "model": {
       "kind": "automatic"
@@ -63,6 +65,7 @@
       "key": "F9"
     },
     "press_mode": "toggle",
+    "key_hints": false,
     "dictation_languages": [
       "en",
       "pt-BR"

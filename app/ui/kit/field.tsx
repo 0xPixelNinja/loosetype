@@ -23,6 +23,8 @@ export type TextFieldProps = {
   isRequired?: boolean;
   /** Turn off for names and words in other languages. */
   spellCheck?: "true" | "false";
+  /** More to read aloud with the field, beside its own description. */
+  "aria-describedby"?: string;
   ref?: Ref<HTMLInputElement>;
 };
 

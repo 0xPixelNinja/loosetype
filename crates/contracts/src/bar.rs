@@ -100,7 +100,10 @@ impl BarState {
 #[serde(rename_all = "snake_case")]
 pub enum BarSpot {
     TopLeft,
+    TopCenter,
     TopRight,
+    MiddleLeft,
+    MiddleRight,
     BottomLeft,
     #[default]
     BottomCenter,
@@ -120,6 +123,11 @@ pub trait OverlayHost: Send + Sync {
     /// Shows the bar on the screen with the focused window, or moves and resizes it.
     fn show(&self, placement: BarPlacement) -> Result<()>;
     fn hide(&self) -> Result<()>;
+    /// Lets the shown bar follow the pointer, also to another screen, for as long as the main
+    /// button is down. Then it moves to the nearest place and answers with it. `None` when Escape
+    /// or a lost pointer put it back, or when no bar is shown. Blocks, so never call it on the
+    /// main thread.
+    fn drag(&self) -> Result<Option<BarSpot>>;
     /// Reads a short message through the system's screen reader. Never dictated text.
     fn announce(&self, message: &str) -> Result<()>;
 }

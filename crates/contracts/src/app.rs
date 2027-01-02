@@ -98,6 +98,8 @@ pub trait AppService: Send + Sync {
     fn bar_state(&self) -> Result<BarState>;
     /// The bar's page reports the size of what it drew.
     fn place_bar(&self, placement: BarPlacement) -> Result<()>;
+    /// The user picked the bar up. Returns once it is let go, after the new place is saved.
+    fn drag_bar(&self) -> Result<()>;
     /// Starts even while earlier dictations are processed. Fails with `Busy`, and the bar says so,
     /// when `limits::MAX_WAITING` wait. `press_to_stop` is false while the pointer holds the bar.
     fn start_dictation(&self, press_to_stop: bool) -> Result<()>;

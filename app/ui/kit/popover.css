@@ -1,6 +1,11 @@
-.k-popover {
-  overflow: auto;
-  border: 1.5px solid var(--ink);
+.k-popover.k-nick {
+  --nick-at: 16px;
+  --nick-wide: 12px;
+  --nick-deep: 7px;
+  --nick-line: 1.5px;
+  display: flex;
+  flex-direction: column;
+  padding-block-end: var(--nick-deep);
   background: var(--bg);
   color: var(--ink);
   transition: transform 0.16s var(--set);
@@ -12,10 +17,12 @@
 }
 
 .k-popover :is([role="menu"], [role="listbox"], [role="dialog"]) {
+  min-block-size: 0;
+  overflow: auto;
   outline: none;
 }
 
 .k-popover-text {
   max-inline-size: 320px;
-  padding: 14px 16px;
+  padding: 16px 18px 15px;
 }

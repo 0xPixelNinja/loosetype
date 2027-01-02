@@ -1,3 +1,24 @@
 {
-  "title": "Wörterbuch"
+  "title": "Wörterbuch",
+  "add": "Wort hinzufügen",
+  "edit_title": "Wort bearbeiten",
+  "save": "Speichern",
+  "edit": "Bearbeiten",
+  "delete": "Löschen",
+  "word": "Wort",
+  "sounds_like": "Klingt wie",
+  "optional": "Optional",
+  "more": "Mehr",
+  "more_for": "Mehr zu {{word}}",
+  "search": "Suchen",
+  "no_result": "Nichts zu „{{search}}“",
+  "empty": "Ihr Wörterbuch ist leer",
+  "no_word": "Zuerst ein Wort eingeben.",
+  "repeated": "Steht schon im Wörterbuch.",
+  "deleted": "{{word}} gelöscht",
+  "not_saved": "Nicht gespeichert. Erneut versuchen.",
+  "not_deleted": "Löschen nicht möglich",
+  "not_restored": "Wiederherstellen nicht möglich",
+  "not_loaded": "Wörter nicht geladen",
+  "again": "Erneut versuchen"
 }

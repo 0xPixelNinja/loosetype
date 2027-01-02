@@ -20,6 +20,11 @@ impl App {
         if !on {
             return;
         }
+        // Making the guide the first time takes a moment, and the user may have moved on.
+        if self.0.access_turn.load(Ordering::SeqCst) != turn {
+            self.0.shell.show_guide(false);
+            return;
+        }
         let app = Arc::downgrade(&self.0);
         thread::spawn(move || {
             loop {

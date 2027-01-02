@@ -8,6 +8,7 @@ export {
 } from "./block";
 export { Button, type ButtonProps, IconButton, type IconButtonProps } from "./button";
 export { Checkbox, type CheckboxProps } from "./checkbox";
+export { type ComboOption, SearchPicker, type SearchPickerProps } from "./combo";
 export {
   ConfirmDialog,
   type ConfirmDialogProps,

@@ -89,6 +89,12 @@
   margin-block-start: 16px;
 }
 
+@media (width > 860px) {
+  .setup-text:has(.setup-languages) {
+    min-block-size: 470px;
+  }
+}
+
 .setup-art {
   min-block-size: 360px;
   display: grid;
@@ -96,13 +102,76 @@
 }
 
 .setup-languages {
+  max-inline-size: 440px;
+  margin-block-start: 24px;
+}
+
+.setup-languages .k-input {
+  min-block-size: 44px;
+  font-size: 16px;
+}
+
+.setup-language-here {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.setup-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.setup-chosen:not([data-empty]) {
+  margin-block-start: 14px;
+}
+
+/* Each one is a small block of its own, as it will stand in the list of languages. */
+.setup-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block-end: var(--nick-deep);
+  padding-inline: 14px 2px;
+  background: var(--tint2);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.setup-tag:focus-visible {
+  outline-offset: -3px;
+}
+
+.setup-tag-remove {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 28px;
-  max-inline-size: 480px;
-  margin: 22px 0 0;
-  padding: 0;
-  border: 0;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 36px;
+  color: var(--soft);
+}
+
+.setup-tag-remove .k-icon {
+  inline-size: 14px;
+  block-size: 14px;
+  stroke-width: 3;
+}
+
+.setup-tag-remove[data-hovered] {
+  color: var(--ink);
+}
+
+.setup-tag-remove[data-focus-visible] {
+  outline-offset: -5px;
+}
+
+.setup-languages .k-search > .k-icon {
+  inset-block-start: 12px;
+}
+
+@media (forced-colors: active) {
+  .setup-tag {
+    border: 1.5px solid;
+  }
 }
 
 .setup-progress {

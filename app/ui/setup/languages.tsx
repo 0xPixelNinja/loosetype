@@ -1,9 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { Button as AriaButton } from "react-aria-components/Button";
+import { Tag, TagGroup, TagList } from "react-aria-components/TagGroup";
 import { useTranslation } from "react-i18next";
 import { type Api, useApi, useLoaded } from "../api";
 import type { ErrorCode } from "../generated/bindings";
 import { ownName, useFormat } from "../i18n";
-import { Button, Checkbox, LanguageBlock, Progress, StatusLine } from "../kit";
+import { Button, Icon, LanguageBlock, Progress, SearchPicker, StatusLine } from "../kit";
 import type { Ready, Run } from "./data";
 import { downloadOf, primary, speaks } from "./progress";
 import type { View } from "./view";
@@ -31,6 +33,25 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
       ? settings.dictation_languages
       : offered.filter((language) => language === primary(i18n.language)));
   const [last, setLast] = useState<string>();
+  const [search, setSearch] = useState("");
+  const [news, setNews] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const found = format.findLanguages(
+    offered.filter((language) => !selected.includes(language)),
+    search,
+  );
+  const add = (language: string) => {
+    setLast(language);
+    setChoice([...selected, language]);
+    setNews(t("added", { name: ownName(language) }));
+  };
+  const remove = (gone: ReadonlySet<unknown>) => {
+    const left = selected.filter((language) => !gone.has(language));
+    setChoice(left);
+    setNews("");
+    /* With the last one the list goes, and the focus would go with it. */
+    if (left.length === 0) field.current?.focus();
+  };
   const shown = last && selected.includes(last) ? last : (selected.at(-1) ?? null);
 
   const key = selected.join(" ");
@@ -82,26 +103,46 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
     lead: t("languages_lead"),
     body: (
       <>
-        <fieldset className="setup-languages">
-          <legend className="k-hidden">{t("languages")}</legend>
-          {offered.map((language) => (
-            <Checkbox
-              key={language}
-              lang={language}
-              isSelected={selected.includes(language)}
-              onChange={(isSelected) => {
-                setLast(language);
-                setChoice(
-                  isSelected
-                    ? [...selected, language]
-                    : selected.filter((other) => other !== language),
-                );
-              }}
-            >
-              {ownName(language)}
-            </Checkbox>
-          ))}
-        </fieldset>
+        <div className="setup-languages">
+          <SearchPicker
+            ref={field}
+            label={t("find_language")}
+            options={found.map((id) => ({ id, textValue: ownName(id) }))}
+            search={search}
+            onSearch={setSearch}
+            onPick={add}
+            empty={t("none_found")}
+          >
+            {({ id, textValue }) => (
+              <>
+                <span lang={id}>{textValue}</span>
+                <span className="setup-language-here">
+                  {format.languageName(id) !== textValue && format.languageName(id)}
+                </span>
+              </>
+            )}
+          </SearchPicker>
+          <TagGroup aria-label={t("chosen")} onRemove={remove}>
+            <TagList className="setup-chosen">
+              {selected.map((language) => (
+                <Tag
+                  key={language}
+                  id={language}
+                  className="setup-tag k-nick"
+                  textValue={ownName(language)}
+                >
+                  <span lang={language}>{ownName(language)}</span>
+                  <AriaButton slot="remove" className="setup-tag-remove">
+                    <Icon name="close" />
+                  </AriaButton>
+                </Tag>
+              ))}
+            </TagList>
+          </TagGroup>
+          <p className="k-hidden" role="status">
+            {news}
+          </p>
+        </div>
         <div className="setup-actions">
           <Button
             isBlocked={selected.length === 0 || !isKnown}

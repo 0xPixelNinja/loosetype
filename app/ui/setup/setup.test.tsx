@@ -89,6 +89,12 @@ function show(api: Api, language = "en") {
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const press = async (name: string | RegExp) => userEvent.click(await button(name));
+const search = () => screen.getByRole("combobox", { name: "Search languages" });
+const choose = async (name: RegExp) => {
+  await userEvent.click(await screen.findByRole("combobox", { name: "Search languages" }));
+  await userEvent.click(await screen.findByRole("option", { name }));
+};
+const chosen = () => [...document.querySelectorAll(".setup-tag")].map((tag) => tag.textContent);
 const step = (name: RegExp) =>
   screen
     .getAllByRole("button", { name })
@@ -103,9 +109,7 @@ test("goes from the first question to the app", async () => {
   const { api } = app();
   show(api);
   await heading("Which languages do you speak?");
-  expect((screen.getByRole("checkbox", { name: "English" }) as HTMLInputElement).checked).toBe(
-    true,
-  );
+  expect(chosen()).toEqual(["English"]);
   await press("Download 32 MB");
   await screen.findByText("Downloaded");
   await press("Continue");
@@ -156,13 +160,42 @@ test("does not claim to start with the computer when that is off", async () => {
 test("asks for a language before it downloads, and saves the choice", async () => {
   const { api } = app();
   show(api);
-  await userEvent.click(await screen.findByRole("checkbox", { name: "English" }));
+  await press("Remove English");
+  /* The focus goes back to the field, which opens its list. */
+  expect(document.activeElement).toBe(search());
+  await userEvent.keyboard("{Escape}");
   expect((await button("Choose a language")).getAttribute("aria-disabled")).toBe("true");
-  await userEvent.click(screen.getByRole("checkbox", { name: "Deutsch" }));
-  await userEvent.click(screen.getByRole("checkbox", { name: "Français" }));
+  await choose(/Deutsch/);
+  await choose(/Français/);
+  expect(chosen()).toEqual(["Deutsch", "Français"]);
   await press("Download 32 MB");
   await screen.findByText("Downloaded");
   expect((await settingsOf(api)).dictation_languages).toEqual(["de", "fr"]);
+});
+
+test("finds a language by either name or its tag, with the keyboard alone", async () => {
+  const { api } = app();
+  show(api);
+  await heading("Which languages do you speak?");
+  const field = search();
+  const options = () => screen.queryAllByRole("option").map((option) => option.textContent);
+  for (const typed of ["Deutsch", "German", "de"]) {
+    await userEvent.clear(field);
+    await userEvent.type(field, typed);
+    expect(options()).toContain("DeutschGerman");
+  }
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(chosen()).toEqual(["English", "Deutsch"]);
+  expect((field as HTMLInputElement).value).toBe("");
+  screen.getByText("Deutsch added");
+  /* The chosen ones are not offered again. */
+  await userEvent.type(field, "Deutsch");
+  expect(screen.queryAllByRole("option", { name: /Deutsch/ })).toEqual([]);
+  screen.getByText("No language found");
+  await userEvent.keyboard("{Escape}");
+  await userEvent.tab();
+  await userEvent.keyboard("{Delete}");
+  expect(chosen()).toEqual(["Deutsch"]);
 });
 
 test("goes on while the download runs, and waits for it at the practice", async () => {
@@ -186,7 +219,7 @@ test("says that it is offline, and tries again on the same step", async () => {
   /* The offline scene already has English, so the practice is where it resumes. */
   await waitFor(() => expect(step(/Languages/)).toBeTruthy());
   await userEvent.click(step(/Languages/));
-  await userEvent.click(await screen.findByRole("checkbox", { name: "Deutsch" }));
+  await choose(/Deutsch/);
   await press("Download 32 MB");
   await screen.findByText("You are offline. What you have is kept.");
   await press("Try again");

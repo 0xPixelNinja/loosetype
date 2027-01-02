@@ -19,21 +19,18 @@ type Props = {
 type Need = { ids: PackId[]; bytes: number };
 
 export function AddDialog({ isOpen, taken, views, onClose, onAdd }: Props) {
-  const { t, i18n } = useTranslation("packs");
-  const { languageName, megabytes } = useFormat();
+  const { t } = useTranslation("packs");
+  const { languageName, megabytes, findLanguages } = useFormat();
   const api = useApi();
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sizes, setSizes] = useState<Partial<Record<string, number>>>({});
   const [need, setNeed] = useState<Need & { of: readonly string[] }>();
 
-  const offered = [...new Set(speechPacks(views).flatMap(({ pack }) => pack.languages))]
-    .filter((tag) => !taken.includes(tag))
-    .sort((a, b) => ownName(a).localeCompare(ownName(b), i18n.language));
-  const lower = (text: string) => text.toLocaleLowerCase(i18n.language);
-  const found = offered.filter((tag) =>
-    lower(`${ownName(tag)}\n${languageName(tag)}\n${tag}`).includes(lower(search.trim())),
+  const offered = [...new Set(speechPacks(views).flatMap(({ pack }) => pack.languages))].filter(
+    (tag) => !taken.includes(tag),
   );
+  const found = findLanguages(offered, search);
 
   const fetchNeed = async (tags: readonly string[]): Promise<Need> => {
     const missing = tags.filter((tag) => !isInstalled(views, tag));

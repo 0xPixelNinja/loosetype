@@ -1,0 +1,35 @@
+.k-combo-list {
+  inline-size: var(--trigger-width);
+  max-inline-size: calc(100vw - 24px);
+}
+
+.k-combo-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-block-size: 40px;
+  padding: 8px 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.k-combo-option[data-focused] {
+  background: var(--tint2);
+}
+
+.k-combo-option[data-focus-visible] {
+  outline-offset: -3px;
+}
+
+.k-combo-empty {
+  padding: 10px 16px;
+  color: var(--soft);
+}
+
+@media (forced-colors: active) {
+  .k-combo-option[data-focused] {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+}

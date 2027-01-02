@@ -31,6 +31,7 @@ import {
   Progress,
   RadioCards,
   SearchField,
+  SearchPicker,
   Section,
   Segments,
   Select,
@@ -126,6 +127,7 @@ function Choices() {
   const [model, setModel] = useState<"automatic" | "own">("automatic");
   const [crash, setCrash] = useState<"yes" | "no" | null>(null);
   const [spoken, setSpoken] = useState(["en"]);
+  const [query, setQuery] = useState("");
   const toggle = (tag: string) => (isSelected: boolean) =>
     setSpoken((all) => (isSelected ? [...all, tag] : all.filter((t) => t !== tag)));
   return (
@@ -144,6 +146,16 @@ function Choices() {
             {ownName("es")}
           </Checkbox>
         </div>
+        <SearchPicker
+          label={texts.search}
+          options={["en", "de", "ar"].map((id) => ({ id, textValue: ownName(id) }))}
+          search={query}
+          onSearch={setQuery}
+          onPick={(id) => setSpoken((all) => [...all, id])}
+          empty={texts.search}
+        >
+          {({ id, textValue }) => <span lang={id}>{textValue}</span>}
+        </SearchPicker>
       </Block>
       <Section title={texts.model} size="list">
         <RadioCards

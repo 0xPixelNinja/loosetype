@@ -33,6 +33,8 @@ export function createFormat(language: string) {
   });
   const share = new Intl.NumberFormat(locale, { style: "percent" });
   const count = new Intl.NumberFormat(locale);
+  const languageName = (tag: string) => names.of(tag) ?? tag;
+  const lower = (text: string) => text.toLocaleLowerCase(language);
   return {
     number: (value: number) => count.format(value),
     /** Takes 0 to 100. */
@@ -55,7 +57,14 @@ export function createFormat(language: string) {
       return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
     },
     /** What the interface language calls a language: `German`. */
-    languageName: (tag: string) => names.of(tag) ?? tag,
+    languageName,
+    /** In the order of their own names. Found by that name, the name here or the tag. */
+    findLanguages: (tags: readonly string[], search: string) =>
+      tags
+        .filter((tag) =>
+          lower(`${ownName(tag)}\n${languageName(tag)}\n${tag}`).includes(lower(search.trim())),
+        )
+        .sort((a, b) => ownName(a).localeCompare(ownName(b), language)),
   };
 }
 

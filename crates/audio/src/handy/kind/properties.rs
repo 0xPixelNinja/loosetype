@@ -1,9 +1,10 @@
-//! The bus and form factor Windows records for an audio endpoint.
+//! The bus, form factor and jack type Windows records for an audio endpoint.
 
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_EnumeratorName;
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
     IMMDeviceEnumerator, MMDeviceEnumerator, PKEY_AudioEndpoint_FormFactor,
+    PKEY_AudioEndpoint_JackSubType,
 };
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PropVariantClear, PropVariantToString, PropVariantToUInt32,
@@ -15,26 +16,29 @@ use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::core::HSTRING;
 
 /// Whatever cannot be read is `None`.
-pub fn read(id: &str) -> (Option<String>, Option<u32>) {
+pub fn read(id: &str) -> (Option<String>, Option<u32>, Option<String>) {
     let Some(endpoint) = id.strip_prefix("wasapi:") else {
-        return (None, None);
+        return (None, None, None);
     };
     let _com = Com::enter();
     let Ok(store) = store(endpoint) else {
-        return (None, None);
+        return (None, None, None);
     };
-    let bus = value(&store, &PKEY_Device_EnumeratorName, |value| {
-        let mut text = [0_u16; 64];
-        // SAFETY: `value` is a live property value and `text` bounds the write.
-        unsafe { PropVariantToString(value, &mut text) }.ok()?;
-        let end = text.iter().position(|c| *c == 0)?;
-        Some(String::from_utf16_lossy(&text[..end]))
-    });
+    let bus = value(&store, &PKEY_Device_EnumeratorName, text);
+    let jack = value(&store, &PKEY_AudioEndpoint_JackSubType, text);
     let form = value(&store, &PKEY_AudioEndpoint_FormFactor, |value| {
         // SAFETY: `value` is a live property value.
         unsafe { PropVariantToUInt32(value) }.ok()
     });
-    (bus, form)
+    (bus, form, jack)
+}
+
+fn text(value: &PROPVARIANT) -> Option<String> {
+    let mut text = [0_u16; 64];
+    // SAFETY: `value` is a live property value and `text` bounds the write.
+    unsafe { PropVariantToString(value, &mut text) }.ok()?;
+    let end = text.iter().position(|c| *c == 0)?;
+    Some(String::from_utf16_lossy(&text[..end]))
 }
 
 fn store(endpoint: &str) -> windows::core::Result<IPropertyStore> {

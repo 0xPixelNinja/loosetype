@@ -61,6 +61,10 @@ pub fn paste(chord: Chord) -> bool {
     })
 }
 
+pub fn enter() -> bool {
+    send(&held(&[], VK_RETURN, KEYBD_EVENT_FLAGS(0)))
+}
+
 /// A line break is Shift+Enter, which starts a line without sending a message in chat apps.
 pub fn type_strokes(strokes: &[Stroke]) -> bool {
     let mut inputs = Vec::new();

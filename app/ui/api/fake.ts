@@ -180,6 +180,7 @@ export function createFake(options: FakeOptions = {}): Api {
     model: { kind: "automatic" },
     microphone: null,
     cleanup: "light",
+    press_enter: false,
     read_nearby_text: true,
     retention_days: 14,
     bar_spot: "bottom_center",

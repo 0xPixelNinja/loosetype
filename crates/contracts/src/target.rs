@@ -31,6 +31,9 @@ pub struct Target {
     pub app_name: Option<Private<String>>,
     /// Identifies the window for this run of the system only. Opaque outside the probe.
     pub window: Option<u64>,
+    /// Identifies the field for as long as it has focus, in the same way. `None` when the system
+    /// does not say.
+    pub field: Option<u64>,
     pub kind: AppKind,
     pub elevated: bool,
     /// Marked as a password field, or the system's secure input is on.

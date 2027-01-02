@@ -1,5 +1,7 @@
 //! A spoken "new line" or "new paragraph". It is a command only when the engine set it off on
 //! both sides, with punctuation or an end of the text. Anything else stays as words.
+//!
+//! "Press enter" is found in the same way, but only as the last words.
 
 use std::ops::Range;
 
@@ -38,12 +40,12 @@ pub(crate) fn split<'a>(
     language: &str,
     protected: &[Range<usize>],
 ) -> Vec<Piece<'a>> {
-    let phrases: Vec<(usize, &str)> = LISTS
-        .iter()
-        .filter(|(of, _)| *of == language)
-        .flat_map(|(_, list)| list.lines())
-        .filter_map(|line| line.split_once(' '))
-        .map(|(kind, phrase)| (if kind == "paragraph" { 2 } else { 1 }, phrase))
+    let phrases: Vec<(usize, &str)> = phrases(language)
+        .filter_map(|(kind, phrase)| match kind {
+            "line" => Some((1, phrase)),
+            "paragraph" => Some((2, phrase)),
+            _ => None,
+        })
         .collect();
     let mut pieces = Vec::new();
     let mut copied = 0;
@@ -54,16 +56,11 @@ pub(crate) fn split<'a>(
         let found = phrases.iter().find_map(|(breaks, phrase)| {
             let end = start + spoken(&text[start..], phrase)?;
             let next = end + set_off_after(&text[end..])?;
-            let known = protected
-                .iter()
-                .any(|kept| kept.start < end && start < kept.end);
-            (!known).then_some((*breaks, next))
+            (!overlaps(protected, start..end)).then_some((*breaks, next))
         });
         if let Some((breaks, next)) = found {
-            let before = text[copied..start]
-                .trim_end_matches(|c: char| c.is_whitespace() || PAUSES.contains(c));
             pieces.push(Piece {
-                text: before,
+                text: without_pause(&text[copied..start]),
                 breaks,
             });
             copied = next;
@@ -74,6 +71,51 @@ pub(crate) fn split<'a>(
         breaks: 0,
     });
     pieces
+}
+
+/// What comes before the spoken "press enter" that ends the text, if it ends with one.
+pub(crate) fn before_enter<'a>(
+    text: &'a str,
+    language: &str,
+    protected: &[Range<usize>],
+) -> Option<&'a str> {
+    let wanted: Vec<&str> = phrases(language)
+        .filter(|(kind, _)| *kind == "enter")
+        .map(|(_, phrase)| phrase)
+        .collect();
+    let (start, _) = text.char_indices().find(|(start, _)| {
+        set_off_before(&text[..*start])
+            && wanted.iter().any(|phrase| {
+                spoken(&text[*start..], phrase).is_some_and(|length| {
+                    let end = start + length;
+                    set_off_after(&text[end..])
+                        .is_some_and(|marks| text[end + marks..].trim().is_empty())
+                        && !overlaps(protected, *start..end)
+                })
+            })
+    })?;
+    // After a colon the words are what somebody or something says.
+    let quoted = text[..start].trim_end().ends_with([':', '：']);
+    (!quoted).then(|| without_pause(&text[..start]))
+}
+
+/// The kind and the words of each command of a language.
+fn phrases(language: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    LISTS
+        .iter()
+        .filter(move |(of, _)| *of == language)
+        .flat_map(|(_, list)| list.lines())
+        .filter_map(|line| line.split_once(' '))
+}
+
+fn overlaps(protected: &[Range<usize>], span: Range<usize>) -> bool {
+    protected
+        .iter()
+        .any(|kept| kept.start < span.end && span.start < kept.end)
+}
+
+fn without_pause(text: &str) -> &str {
+    text.trim_end_matches(|c: char| c.is_whitespace() || PAUSES.contains(c))
 }
 
 /// How much of `text` is the phrase, in any case.

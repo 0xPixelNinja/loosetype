@@ -83,6 +83,7 @@ test("switches save their setting", async () => {
   const { api } = await open();
   for (const name of [
     "Clean up the text",
+    "Say “press enter”",
     "Use text near cursor",
     "Crash reports",
     "Sounds",
@@ -93,6 +94,7 @@ test("switches save their setting", async () => {
   }
   expect(await saved(api)).toMatchObject({
     cleanup: "off",
+    press_enter: true,
     read_nearby_text: false,
     crash_reports: "yes",
     sounds: false,

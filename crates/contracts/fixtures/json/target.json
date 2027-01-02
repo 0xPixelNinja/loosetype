@@ -3,6 +3,7 @@
     "app_id": null,
     "app_name": null,
     "window": null,
+    "field": null,
     "kind": "normal",
     "elevated": false,
     "password": "unknown",

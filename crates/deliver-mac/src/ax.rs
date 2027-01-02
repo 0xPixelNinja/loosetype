@@ -49,6 +49,10 @@ impl App {
         };
         Focus {
             window,
+            field: field.as_ref().and_then(|field| {
+                let field: &CFType = field;
+                u64::try_from(CFHash(Some(field))).ok()
+            }),
             role: text("AXRole"),
             subrole: text("AXSubrole"),
         }

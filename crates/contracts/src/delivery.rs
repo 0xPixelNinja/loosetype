@@ -61,4 +61,8 @@ pub trait TextDelivery: Send + Sync {
     /// Checks the window again right before sending. If it is no longer `to`, or a password field
     /// has focus, the text is copied and nothing is sent. Blocks until the result is known.
     fn deliver(&self, text: &Private<String>, to: &Target, mode: DeliverMode) -> Delivery;
+    /// Presses Enter alone, once. In a chat this sends the message, so it is pressed only when the
+    /// same window and field as in `to` surely have focus, no password field, and no modifier is
+    /// down. False when nothing was pressed.
+    fn press_enter(&self, to: &Target) -> bool;
 }

@@ -1,2 +1,4 @@
 line nova linha
 paragraph novo parágrafo
+enter pressione enter
+enter aperte enter

@@ -9,7 +9,7 @@ fn text() -> impl Strategy<Value = String> {
     let piece = prop_oneof![
         8 => prop::sample::select(vec![
             "um", "Um", "uh", "UM", "äh", "euh", "5", "git", "hub", "new", "york", "city", "a",
-            "b", "the", "iPhone", "new line", "New line", "new paragraph", "换行", "。", "，", "e.g.", ".net", "ſ", "ǆ", "é", "e\u{301}", "ΟΔΟΣ", "İ",
+            "b", "the", "iPhone", "new line", "New line", "new paragraph", "press enter", "换行", "。", "，", "e.g.", ".net", "ſ", "ǆ", "é", "e\u{301}", "ΟΔΟΣ", "İ",
         ])
         .prop_map(str::to_owned),
         6 => prop::sample::select(vec![

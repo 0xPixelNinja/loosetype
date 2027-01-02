@@ -1,2 +1,4 @@
 line новий рядок
 paragraph новий абзац
+enter натисни enter
+enter натисни ентер

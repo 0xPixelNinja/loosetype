@@ -211,6 +211,7 @@ impl Core {
             state,
             BarState::Copied { .. }
                 | BarState::Failed { .. }
+                | BarState::EnterNotPressed
                 | BarState::NoMicrophone
                 | BarState::LanguageMissing { .. }
                 | BarState::PasswordField
@@ -254,14 +255,10 @@ impl Core {
                     dictation.prepared = Some(prepared);
                 }
             }
-            Step::Delivered {
-                id,
-                delivery,
-                can_use_original,
-            } => {
+            Step::Delivered { bar } => {
                 if self.step(run, SessionInput::Delivered) {
                     self.remove(run);
-                    self.announce(BarState::after(delivery, id, can_use_original));
+                    self.announce(bar);
                 }
             }
             Step::Failed { id, code } => self.fail(run, code, id),

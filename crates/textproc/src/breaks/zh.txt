@@ -1,2 +1,4 @@
 line 换行
 paragraph 新段落
+enter 按回车
+enter 按回车键

@@ -94,7 +94,7 @@ impl StartAtLogin for FakeStartup {
     }
 }
 
-/// Drops "um", and line breaks when asked. Enough to tell the original from the cleaned text.
+/// Drops "um", and line breaks when asked. Takes ". press enter" at the end for the command. Enough to tell the original from the cleaned text.
 #[derive(Clone, Copy, Default)]
 pub struct FakeText;
 
@@ -118,6 +118,15 @@ impl TextProcessor for FakeText {
         } else {
             text
         })
+    }
+
+    fn before_enter(
+        &self,
+        raw: &Private<String>,
+        _options: &CleanOptions,
+    ) -> Option<Private<String>> {
+        let before = raw.expose().strip_suffix("press enter")?;
+        (before.is_empty() || before.ends_with(". ")).then(|| before.trim_end().into())
     }
 }
 

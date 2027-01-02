@@ -33,6 +33,9 @@ pub enum BarState {
         id: DictationId,
         can_use_original: bool,
     },
+    /// The user said "press enter", and whether that was safe could not be told. What they said
+    /// before it was typed.
+    EnterNotPressed,
     Copied {
         id: DictationId,
         reason: CopyReason,
@@ -74,6 +77,7 @@ impl BarState {
             Self::Copied { .. }
             | Self::Cancelled { .. }
             | Self::Failed { .. }
+            | Self::EnterNotPressed
             | Self::NoMicrophone
             | Self::LanguageMissing { .. } => Some(limits::BAR_ACTION_MS),
         }

@@ -36,4 +36,11 @@ pub trait TextProcessor: Send + Sync {
     /// A spoken "new line" or "new paragraph" makes a break, or a space when `single_line` is true.
     /// Never adds words the user did not say. The same input always gives the same output.
     fn clean(&self, raw: &Private<String>, options: &CleanOptions) -> Private<String>;
+    /// `raw` without the spoken "press enter" that ends it, or `None` when it does not end with one.
+    /// The words count only when they are set off from what comes before.
+    fn before_enter(
+        &self,
+        raw: &Private<String>,
+        options: &CleanOptions,
+    ) -> Option<Private<String>>;
 }

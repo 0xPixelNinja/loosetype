@@ -1,2 +1,4 @@
 line nouvelle ligne
 paragraph nouveau paragraphe
+enter appuie sur entrée
+enter appuyez sur entrée

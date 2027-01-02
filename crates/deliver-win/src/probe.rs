@@ -152,6 +152,7 @@ impl WindowsProbe {
             app_id: file.map(|name| Private::new(name.to_owned())),
             app_name: file.map(|_| Private::new(self.name(path))),
             window: Some(front.id()),
+            field: field.id,
             kind: match apps::kind(path, &class) {
                 Kind::Normal => AppKind::Normal,
                 Kind::Terminal => AppKind::Terminal,

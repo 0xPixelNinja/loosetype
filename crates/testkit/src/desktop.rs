@@ -14,6 +14,8 @@ struct Desktop {
     requested: Vec<Capability>,
     evidence: Delivery,
     typed: Vec<(Option<u64>, Private<String>)>,
+    /// The windows in which Enter was pressed, and how many texts had been typed by then.
+    enters: Vec<(Option<u64>, usize)>,
     clipboard: Option<Private<String>>,
 }
 
@@ -26,6 +28,7 @@ impl Default for FakeDesktop {
             requested: Vec::new(),
             evidence: Delivery::Read,
             typed: Vec::new(),
+            enters: Vec::new(),
             clipboard: None,
         })))
     }
@@ -37,6 +40,7 @@ impl FakeDesktop {
             app_id: Some(Private::new(format!("org.example.app{number}"))),
             app_name: Some(Private::new(format!("App {number}"))),
             window: Some(number),
+            field: Some(number),
             editable: Known::Yes,
             password: Known::No,
             ..Target::default()
@@ -65,6 +69,10 @@ impl FakeDesktop {
     /// Everything that reached a window, with the window's number.
     pub fn typed(&self) -> Vec<(Option<u64>, Private<String>)> {
         self.0.lock().unwrap().typed.clone()
+    }
+
+    pub fn enters(&self) -> Vec<(Option<u64>, usize)> {
+        self.0.lock().unwrap().enters.clone()
     }
 
     pub fn clipboard(&self) -> Option<Private<String>> {
@@ -114,6 +122,18 @@ impl TextDelivery for FakeDesktop {
             desktop.clipboard = Some(text.clone());
         }
         desktop.evidence
+    }
+
+    fn press_enter(&self, to: &Target) -> bool {
+        let mut desktop = self.0.lock().unwrap();
+        let front = &desktop.front;
+        let same = front.window == to.window && front.field.is_some() && front.field == to.field;
+        if !same || front.password == Known::Yes {
+            return false;
+        }
+        let typed = desktop.typed.len();
+        desktop.enters.push((to.window, typed));
+        true
     }
 }
 

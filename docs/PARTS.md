@@ -25,6 +25,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Mac: when the old content is too large or too slow to save, type and check the field, and leave the clipboard alone. If the field cannot be checked, the text is only in history.
 - Mac: an app too busy to name its focused window is told by the numbers of its front windows, which need no permission. With neither, copy.
 - Remote desktops copy the clipboard late. Wait longer and do not put the old one back.
+- Enter after a spoken "press enter" can send a message or run a command. Press it only after `Delivery::is_typed`, with the same window and the same `Target::field` still in focus and no modifier down. Said alone there is no paste to prove anything, so the field must surely take text. A try again from history never presses it.
 
 ## Text near the cursor
 - Check for a password field before reading anything. Read 500 characters on each side, in 150 ms altogether. No window titles, addresses or screenshots.
@@ -96,6 +97,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - If `after` goes on in the same sentence, drop a single last full stop. Add a space behind when needed.
 - With cleanup off, only the spaces are added. Capitals, the full stop and the words stay as heard.
 - Spoken "new line" and "new paragraph" make breaks. With `single_line` they become a space and the result has no break.
+- "Press enter" counts only as the very last words, set off in the same way, and not after a colon. A language gets a list only when its wording is certain.
 
 ## Crash reports
 - Build a new event from `CrashReport`. Do not clean an existing one. No messages, breadcrumbs, paths, names or memory dumps.

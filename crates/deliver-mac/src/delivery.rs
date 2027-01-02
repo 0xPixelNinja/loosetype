@@ -333,4 +333,26 @@ impl TextDelivery for MacDelivery {
             result
         })
     }
+
+    fn press_enter(&self, to: &Target) -> bool {
+        let _turn = self
+            .one_at_a_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        autoreleasepool(|_| {
+            let (now, same) = look(to);
+            !self.closing.begun()
+                && now.field.is_some()
+                && now.field == to.field
+                && policy::refusal(
+                    DeliverMode::Paste,
+                    same,
+                    now.password,
+                    keys::modifiers_down(),
+                    CGPreflightPostEventAccess(),
+                )
+                .is_none()
+                && keys::enter()
+        })
+    }
 }

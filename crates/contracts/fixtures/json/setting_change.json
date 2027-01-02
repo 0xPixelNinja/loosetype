@@ -57,6 +57,10 @@
     "value": "top_left"
   },
   {
+    "name": "press_enter",
+    "value": true
+  },
+  {
     "name": "hide_idle_bar",
     "value": true
   },

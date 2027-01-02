@@ -57,7 +57,7 @@ const CLEANED =
   "The meeting with Priya moved to Thursday at three. Can you bring the signed copies?";
 
 const SHORTCUTS: Record<Platform, Shortcut[]> = {
-  windows: ["ControlRight", "F9", "CapsLock"].map((key) => ({ modifiers: [], key })),
+  windows: ["ControlRight", "F9"].map((key) => ({ modifiers: [], key })),
   linux: ["ControlRight", "F9", "CapsLock"].map((key) => ({ modifiers: [], key })),
   mac: [
     { modifiers: ["alt"], key: "Space" },

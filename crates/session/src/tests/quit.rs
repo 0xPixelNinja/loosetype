@@ -115,6 +115,18 @@ fn quitting_while_transcribing_keeps_the_recording_and_types_nothing() {
 }
 
 #[test]
+fn an_engine_that_goes_with_the_app_marks_no_failure() {
+    let app = listening();
+    let (reached, release) = app.parts.stall.arm("transcribe");
+    app.session.stop_dictation().unwrap();
+    reached.recv().unwrap();
+    quit(app.session);
+    app.parts.engine.fail_next(ErrorCode::EngineCrashed);
+    release.send(()).unwrap();
+    assert_eq!(recovered(&next_start(app.parts)), [500]);
+}
+
+#[test]
 fn quitting_just_before_the_paste_types_nothing() {
     // The look at the window that the delivery takes first.
     let store = quit_at("front");

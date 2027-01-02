@@ -1,0 +1,441 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { I18nextProvider } from "react-i18next";
+import { beforeEach, expect, test, vi } from "vitest";
+import { type Api, ApiProvider } from "../api";
+import { createFake, type Scene } from "../api/fake";
+import type {
+  AppEvent,
+  Capability,
+  Device,
+  Grant,
+  Platform,
+  Settings,
+} from "../generated/bindings";
+import { createI18n, direction, LONG, languages } from "../i18n";
+import { Setup } from "./setup";
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  Element.prototype.animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
+  Element.prototype.setPointerCapture = vi.fn();
+});
+
+type Options = {
+  scene?: Scene;
+  platform?: Platform;
+  pace?: number;
+  settings?: Partial<Settings>;
+};
+
+const ok = <T,>(data: T) => Promise.resolve({ status: "ok" as const, data });
+
+/** The fake, with what a test wants to be different, and a way to tell the screen about it. */
+function app({ scene = "first_run", platform = "windows", pace = 0, settings = {} }: Options = {}) {
+  const fake = createFake({ scene, platform, pace, settings });
+  const listeners = new Set<(event: AppEvent) => void>();
+  const grants = new Map<Capability, Grant>();
+  const mics: { list?: Device[] } = {};
+  const api: Api = {
+    ...fake,
+    listen(handler) {
+      listeners.add(handler);
+      const stop = fake.listen(handler);
+      return () => {
+        listeners.delete(handler);
+        stop();
+      };
+    },
+    async permissions() {
+      const answer = await fake.permissions();
+      if (answer.status === "error") return answer;
+      return ok(
+        answer.data.map((status) => ({
+          ...status,
+          grant: grants.get(status.capability) ?? status.grant,
+        })),
+      );
+    },
+    microphones: () => (mics.list ? ok(mics.list) : fake.microphones()),
+  };
+  const emit = (event: AppEvent) =>
+    act(() => {
+      for (const listener of listeners) listener(event);
+    });
+  return { api, grants, mics, emit };
+}
+
+function show(api: Api, language = "en") {
+  document.documentElement.lang = language;
+  document.documentElement.dir = direction(language);
+  return render(
+    <ApiProvider value={api}>
+      <I18nextProvider i18n={createI18n(language)}>
+        <Setup />
+      </I18nextProvider>
+    </ApiProvider>,
+  );
+}
+
+const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const press = async (name: string | RegExp) => userEvent.click(await button(name));
+const step = (name: RegExp) =>
+  screen
+    .getAllByRole("button", { name })
+    .find((b) => b.classList.contains("k-step")) as HTMLElement;
+const settingsOf = async (api: Api) => {
+  const answer = await api.settings();
+  if (answer.status === "error") throw new Error(answer.error.code);
+  return answer.data;
+};
+
+test("goes from the first question to the app", async () => {
+  const { api } = app();
+  show(api);
+  await heading("Which languages do you speak?");
+  expect((screen.getByRole("checkbox", { name: "English" }) as HTMLInputElement).checked).toBe(
+    true,
+  );
+  await press("Download 32 MB");
+  await screen.findByText("Downloaded");
+  await press("Continue");
+
+  await heading("Let Loosetype hear you");
+  await screen.findByText("Your microphone is ready");
+  await press("Continue");
+
+  await heading("Send crash reports?");
+  for (const name of ["Send reports", "Do not send"]) {
+    expect((await button(name)).getAttribute("aria-pressed")).toBe("false");
+  }
+  await press("Do not send");
+  expect((await settingsOf(api)).crash_reports).toBe("no");
+
+  await heading("Say one sentence");
+  const field = screen.getByRole("textbox", { name: "Your text" }) as HTMLInputElement;
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
+  const talk = await button("Hold and talk");
+  await userEvent.click(talk);
+  expect(document.activeElement).toBe(field);
+  await press("Press again to type");
+  await waitFor(() => expect(field.value).toMatch(/^The meeting with Priya/));
+  await screen.findByText("It works like this everywhere.");
+  await press("Finish");
+
+  await heading("Setup is finished");
+  screen.getByText("Right Ctrl");
+  screen.getByText("It starts with your computer. You can change that in Settings.");
+  await press("Open Loosetype");
+  await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
+});
+
+test("does not claim to start with the computer when that is off", async () => {
+  const { api } = app({
+    scene: "normal",
+    settings: { setup_done: false, crash_reports: "yes", start_at_login: false },
+  });
+  show(api);
+  await press("Hold and talk");
+  await press("Press again to type");
+  await press("Finish");
+  await heading("Setup is finished");
+  expect(screen.queryByText(/starts with your computer/)).toBeNull();
+});
+
+test("asks for a language before it downloads, and saves the choice", async () => {
+  const { api } = app();
+  show(api);
+  await userEvent.click(await screen.findByRole("checkbox", { name: "English" }));
+  expect((await button("Choose a language")).getAttribute("aria-disabled")).toBe("true");
+  await userEvent.click(screen.getByRole("checkbox", { name: "Deutsch" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Français" }));
+  await press("Download 32 MB");
+  await screen.findByText("Downloaded");
+  expect((await settingsOf(api)).dictation_languages).toEqual(["de", "fr"]);
+});
+
+test("goes on while the download runs, and waits for it at the practice", async () => {
+  const { api } = app({ pace: 1000 });
+  show(api);
+  await press("Download 32 MB");
+  await screen.findByRole("progressbar", { name: "Download" });
+  await press("Continue");
+  await heading("Let Loosetype hear you");
+  await press("Continue");
+  await press("Do not send");
+  await heading("Say one sentence");
+  screen.getByText(/Ready when the download finishes, 0%/);
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+test("says that it is offline, and tries again on the same step", async () => {
+  const { api } = app({ scene: "offline", settings: { setup_done: false } });
+  const download = vi.spyOn(api, "downloadPack");
+  show(api);
+  /* The offline scene already has English, so the practice is where it resumes. */
+  await waitFor(() => expect(step(/Languages/)).toBeTruthy());
+  await userEvent.click(step(/Languages/));
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Deutsch" }));
+  await press("Download 32 MB");
+  await screen.findByText("You are offline. What you have is kept.");
+  await press("Try again");
+  expect(download.mock.calls).toEqual([["example-fr-de"], ["example-fr-de"]]);
+  await press("Continue");
+  await heading("Let Loosetype hear you");
+});
+
+test.each([
+  ["disk_full", "The disk is full. What you have is kept."],
+  ["hash_mismatch", "The download stopped. What you have is kept."],
+] as const)("explains a download stopped by %s", async (code, text) => {
+  const { api } = app({ settings: { dictation_languages: ["en"] } });
+  const packs = api.packs;
+  api.packs = async () => {
+    const answer = await packs();
+    if (answer.status === "error") return answer;
+    return ok(
+      answer.data.map((view) =>
+        view.pack.id === "example-en-uk"
+          ? { ...view, status: { kind: "stopped" as const, code, percent: 40 } }
+          : view,
+      ),
+    );
+  };
+  show(api);
+  await waitFor(() => expect(step(/Languages/)).toBeTruthy());
+  await userEvent.click(step(/Languages/));
+  await screen.findByText(text);
+});
+
+test("asks for the microphone only on the button, and notices the answer", async () => {
+  const { api, grants, emit } = app({ settings: { dictation_languages: ["en"] } });
+  grants.set("microphone", { kind: "unknown" });
+  const request = vi.spyOn(api, "requestPermission").mockImplementation(() => ok(null));
+  const packs = await api.downloadPack("example-en-uk");
+  expect(packs.status).toBe("ok");
+  show(api);
+  await heading("Let Loosetype hear you");
+  expect(request).not.toHaveBeenCalled();
+  await press("Allow microphone");
+  expect(request).toHaveBeenCalledWith("microphone");
+  grants.set("microphone", { kind: "granted" });
+  emit({ kind: "permissions_changed" });
+  await screen.findByText("Your microphone is ready");
+});
+
+test("leads to the settings when the microphone was refused", async () => {
+  const { api, grants } = app({ scene: "normal", settings: { setup_done: false } });
+  grants.set("microphone", { kind: "denied" });
+  const open = vi.spyOn(api, "openPermissionSettings").mockImplementation(() => ok(null));
+  show(api);
+  await heading("Let Loosetype hear you");
+  screen.getByText("Microphone access is off.");
+  await press("Open settings");
+  expect(open).toHaveBeenCalledWith("microphone");
+});
+
+test("says that there is no microphone until one is connected", async () => {
+  const { api, mics, emit } = app({ scene: "no_microphone", settings: { setup_done: false } });
+  await api.changeSetting({ name: "dictation_languages", value: ["en"] });
+  await api.downloadPack("example-en-uk");
+  show(api);
+  await heading("Let Loosetype hear you");
+  screen.getByText("No microphone. Connect one.");
+  mics.list = [
+    { id: "usb", name: "Desk mic", is_default: true, is_bluetooth: false, is_built_in: false },
+  ];
+  emit({ kind: "microphones_changed" });
+  await screen.findByText("Your microphone is ready");
+  await userEvent.click(screen.getByRole("button", { name: /Microphone.*Automatic|Automatic/ }));
+  await userEvent.click(await screen.findByRole("option", { name: "Desk mic" }));
+  await waitFor(async () => expect((await settingsOf(api)).microphone).toBe("usb"));
+});
+
+test.each([
+  ["none is connected", "no_microphone", "No microphone. Connect one."],
+  ["it was refused", "normal", "Microphone access is off."],
+] as const)("can be finished without a microphone when %s", async (_, scene, problem) => {
+  const { api, grants } = app({ scene, settings: { setup_done: false } });
+  if (scene === "normal") grants.set("microphone", { kind: "denied" });
+  await api.changeSetting({ name: "dictation_languages", value: ["en"] });
+  await api.downloadPack("example-en-uk");
+  show(api);
+  await heading("Let Loosetype hear you");
+  await press("Continue");
+  await heading("Send crash reports?");
+  await press("Do not send");
+  await heading("Say one sentence");
+  await screen.findByText(problem);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await press("Finish");
+  await heading("Setup is finished");
+  await press("Open Loosetype");
+  await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
+});
+
+const onMac = () => app({ scene: "no_access", platform: "mac", settings: { setup_done: false } });
+
+test("opens the Mac settings and notices by itself that access was given", async () => {
+  const { api } = onMac();
+  const open = vi.spyOn(api, "openPermissionSettings").mockImplementation(() => ok(null));
+  show(api);
+  await heading("Let it type for you");
+  expect(screen.queryByText("Monitor Everything You Do")).toBeNull();
+  await press("Open Mac settings");
+  expect(open).toHaveBeenCalledWith("send_paste");
+  await screen.findByText("Monitor Everything You Do");
+  await act(() => api.requestPermission("send_paste"));
+  await screen.findByText("Loosetype can type for you.");
+  expect(screen.queryByText("Monitor Everything You Do")).toBeNull();
+  await press("Continue");
+  await heading("Send crash reports?");
+});
+
+test("pasting by hand is a normal choice", async () => {
+  const { api } = onMac();
+  show(api);
+  await press("Paste with Cmd+V");
+  await heading("Send crash reports?");
+  expect(step(/Full access/).textContent).toContain("Cmd+V");
+  await press("Send reports");
+  await press("Hold and talk");
+  await press("Press again to type");
+  await screen.findByText("Paste it with Cmd+V.");
+  await press("Finish");
+  await heading("Setup is finished");
+  screen.getByText(/Then paste with Cmd\+V\./);
+});
+
+test("has no access step on Windows", async () => {
+  const { api } = app({ scene: "no_access", settings: { setup_done: false } });
+  show(api);
+  await heading("Send crash reports?");
+  expect(screen.queryByRole("button", { name: /Full access/ })).toBeNull();
+});
+
+test("shows what is in a report and gives the focus back", async () => {
+  const { api } = app({ scene: "normal", settings: { setup_done: false } });
+  show(api);
+  const link = await button("What is in a report");
+  await userEvent.click(link);
+  const dialog = screen.getByRole("dialog", { name: "What is in a report" });
+  expect(dialog.textContent).toContain("Your voice and dictations");
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(link));
+});
+
+test("an answer without a language leads to what is missing", async () => {
+  const { api } = app();
+  show(api);
+  await waitFor(() => expect(step(/Crash reports/)).toBeTruthy());
+  await userEvent.click(step(/Crash reports/));
+  await press("Send reports");
+  await screen.findByText("Add a language first");
+  expect((await button("Send reports")).getAttribute("aria-pressed")).toBe("true");
+  expect(step(/Languages/).textContent).toContain("skipped");
+  await press("Languages");
+  await heading("Which languages do you speak?");
+});
+
+test("the practice can be finished only once crash reports are answered", async () => {
+  const { api } = app({ scene: "normal", settings: { setup_done: false } });
+  show(api);
+  await heading("Send crash reports?");
+  await userEvent.click(step(/Try it/));
+  await press("Hold and talk");
+  await press("Press again to type");
+  await screen.findByText("Crash reports need your answer");
+  expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
+  await press("Answer");
+  await press("Do not send");
+  await press("Finish");
+  await heading("Setup is finished");
+});
+
+test("a failed practice does not keep the person in setup", async () => {
+  const { api } = app({
+    scene: "engine_crash",
+    settings: { setup_done: false, crash_reports: "no", dictation_languages: ["en"] },
+  });
+  show(api);
+  await press("Hold and talk");
+  await press("Press again to type");
+  await press("Finish");
+  await heading("Setup is finished");
+});
+
+test("continues where it stopped after the app was closed", async () => {
+  const { api } = app();
+  const first = show(api);
+  await press("Download 32 MB");
+  await screen.findByText("Downloaded");
+  await press("Continue");
+  await press("Continue");
+  await press("Do not send");
+  await heading("Say one sentence");
+  first.unmount();
+  show(api);
+  await heading("Say one sentence");
+});
+
+test("every step can be opened again, and the heading takes the focus", async () => {
+  const { api } = app({ scene: "normal", settings: { setup_done: false, crash_reports: "yes" } });
+  show(api);
+  await heading("Say one sentence");
+  for (const [name, title] of [
+    [/Languages/, "Which languages do you speak?"],
+    [/Microphone/, "Let Loosetype hear you"],
+    [/Crash reports/, "Send crash reports?"],
+  ] as const) {
+    await userEvent.click(step(name));
+    const shown = await heading(title);
+    await waitFor(() => expect(document.activeElement).toBe(shown));
+  }
+  await press("Back");
+  await heading("Let Loosetype hear you");
+});
+
+test("offers to load again when the app did not answer", async () => {
+  const { api } = app();
+  const packs = api.packs;
+  api.packs = () => Promise.resolve({ status: "error", error: { code: "internal" } });
+  show(api);
+  await screen.findByText("Setup did not load");
+  api.packs = packs;
+  await press("Try again");
+  await heading("Which languages do you speak?");
+});
+
+test("says so when a command did not work", async () => {
+  const { api } = app();
+  api.changeSetting = () => Promise.resolve({ status: "error", error: { code: "storage_failed" } });
+  show(api);
+  await press("Download 32 MB");
+  await screen.findByText("That did not work.");
+});
+
+test.each([...languages, LONG])("has no accessibility faults in %s", async (language) => {
+  const { api } = app({ platform: "mac" });
+  const view = show(api, language);
+  await screen.findByRole("heading", { level: 1 });
+  const check = async () =>
+    expect((await axe.run(view.container)).violations.map((v) => v.id)).toEqual([]);
+  await check();
+  const steps = () => view.container.querySelectorAll<HTMLButtonElement>(".k-step");
+  for (const index of [1, 2, 3]) {
+    await userEvent.click(steps()[index] as HTMLElement);
+    await check();
+  }
+});

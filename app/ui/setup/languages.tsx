@@ -1,0 +1,141 @@
+import { useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { type Api, useApi, useLoaded } from "../api";
+import type { ErrorCode } from "../generated/bindings";
+import { ownName, useFormat } from "../i18n";
+import { Button, Checkbox, LanguageBlock, Progress, StatusLine } from "../kit";
+import type { Ready, Run } from "./data";
+import { downloadOf, primary, speaks } from "./progress";
+import type { View } from "./view";
+
+const PROBLEMS: Partial<Record<ErrorCode, string>> = {
+  offline: "offline",
+  disk_full: "disk_full",
+};
+
+export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
+  const { t, i18n } = useTranslation("setup");
+  const api = useApi();
+  const format = useFormat();
+  const { settings, packs } = ready;
+  const offered = [
+    ...new Set(
+      packs.flatMap(({ pack }) => (pack.kind === "speech" ? pack.languages.map(primary) : [])),
+    ),
+  ];
+  const [choice, setChoice] = useState<string[]>();
+  /* The language of the app is the likely one. */
+  const selected =
+    choice ??
+    (settings.dictation_languages.length > 0
+      ? settings.dictation_languages
+      : offered.filter((language) => language === primary(i18n.language)));
+  const [last, setLast] = useState<string>();
+  const shown = last && selected.includes(last) ? last : (selected.at(-1) ?? null);
+
+  const key = selected.join(" ");
+  const recommend = useCallback(
+    async (a: Api) => {
+      const answer = await a.recommendPacks(key ? key.split(" ") : []);
+      return answer.status === "ok" ? { ...answer, data: { key, ids: answer.data } } : answer;
+    },
+    [key],
+  );
+  const recommended = useLoaded(recommend).data;
+  const isKnown = recommended?.key === key;
+  const isHere = (language: string) =>
+    packs.some((view) => view.status.kind === "installed" && speaks(view, language));
+  /* What is still to be asked for. */
+  const missing = packs.filter(
+    (view) =>
+      isKnown &&
+      recommended.ids.includes(view.pack.id) &&
+      (view.status.kind === "available" || view.status.kind === "stopped") &&
+      selected.some((language) => speaks(view, language) && !isHere(language)),
+  );
+  const saved = downloadOf(settings.dictation_languages, packs);
+  const isChanged = key !== settings.dictation_languages.join(" ");
+  const save = () =>
+    isChanged
+      ? run(api.changeSetting({ name: "dictation_languages", value: selected }))
+      : Promise.resolve(true);
+
+  const download = async () => {
+    if (!(await save())) return;
+    for (const { pack } of missing) await run(api.downloadPack(pack.id));
+  };
+  const isStopped = !isChanged && saved.kind === "stopped";
+  const needs = missing.length > 0;
+  const size = missing.reduce((sum, view) => sum + view.download_bytes, 0);
+  let label = t("continue");
+  if (selected.length === 0) label = t("choose_language");
+  else if (isStopped) label = t("try_again");
+  else if (needs) label = t("download", { size: format.megabytes(size) });
+
+  let status = "";
+  if (saved.kind === "stopped") {
+    status = `${t(PROBLEMS[saved.code] ?? "download_stopped")} ${t("nothing_lost")}`;
+  } else if (saved.kind === "done") status = t("downloaded");
+
+  return {
+    title: t("languages_title"),
+    lead: t("languages_lead"),
+    body: (
+      <>
+        <fieldset className="setup-languages">
+          <legend className="k-hidden">{t("languages")}</legend>
+          {offered.map((language) => (
+            <Checkbox
+              key={language}
+              lang={language}
+              isSelected={selected.includes(language)}
+              onChange={(isSelected) => {
+                setLast(language);
+                setChoice(
+                  isSelected
+                    ? [...selected, language]
+                    : selected.filter((other) => other !== language),
+                );
+              }}
+            >
+              {ownName(language)}
+            </Checkbox>
+          ))}
+        </fieldset>
+        <div className="setup-actions">
+          <Button
+            isBlocked={selected.length === 0 || !isKnown}
+            onPress={() => {
+              if (needs) void download();
+              else void save().then((isSaved) => isSaved && goOn());
+            }}
+          >
+            {label}
+          </Button>
+          {isStopped && (
+            <Button look="quiet" onPress={goOn}>
+              {t("continue")}
+            </Button>
+          )}
+        </div>
+        {saved.kind === "running" && (
+          <div className="setup-progress">
+            <Progress
+              label={t("download_progress")}
+              value={saved.percent}
+              text={t("downloading", { percent: format.percent(saved.percent) })}
+            />
+          </div>
+        )}
+        <StatusLine isError={saved.kind === "stopped"}>{status}</StatusLine>
+      </>
+    ),
+    art: (
+      <LanguageBlock
+        large
+        language={shown}
+        fill={saved.kind === "done" && !needs ? "full" : isChanged ? 0 : saved.percent}
+      />
+    ),
+  };
+}

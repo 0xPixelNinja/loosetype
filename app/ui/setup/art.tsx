@@ -28,7 +28,7 @@ export function AppleWarning() {
         ))}
       </ul>
       <p>
-        <Trans t={t} i18nKey="apple_press" components={{ name: <bdi lang="en" dir="ltr" /> }} />
+        <Trans t={t} i18nKey="apple_press" components={{ name: <bdi /> }} />
       </p>
       {isTranslated && <small>{t("apple_ours")}</small>}
     </section>

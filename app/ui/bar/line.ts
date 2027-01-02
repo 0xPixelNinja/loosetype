@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { BarState, CopyReason, Screen } from "../generated/bindings";
+import type { BarState, CopyReason, Hint, PressMode, Screen } from "../generated/bindings";
 import type { MarkKind } from "./marks";
 
 /** What pressing the button on the line does. */
@@ -8,7 +8,8 @@ export type LineAction =
   | { kind: "undo"; id: string }
   | { kind: "open"; screen: Screen }
   | { kind: "allow_microphone" }
-  | { kind: "download"; language: string };
+  | { kind: "download"; language: string }
+  | { kind: "press_mode"; mode: PressMode };
 
 /**
  * What a line shows: at most five English words and one button. `null` is the small idle block.
@@ -27,7 +28,8 @@ export type Line = {
   /** One press goes on in this language. */
   next?: { language: string; text: string };
   percent?: number;
-  showsPasteKey?: boolean;
+  /** The key that goes with the words: the one to paste, or the one to talk. */
+  key?: "paste" | "talk";
   button?: { text: string; action: LineAction };
   small: boolean;
 };
@@ -39,6 +41,9 @@ const NOT_TYPED: Partial<Record<CopyReason, string>> = {
   administrator_window: "administrator_window",
   no_text_field: "no_text_field",
 };
+
+/** The names of the keys a line can show. */
+export type Keys = { paste: string; talk: string };
 
 export type Context = {
   t: TFunction<"bar">;
@@ -52,6 +57,27 @@ function after(language: string, languages: readonly string[]): string | undefin
   if (languages.length === 0) return undefined;
   const next = languages[(languages.indexOf(language) + 1) % languages.length];
   return next === language ? undefined : next;
+}
+
+function hintWords(hint: Hint, t: Context["t"]): Pick<Line, "title" | "more" | "key" | "button"> {
+  switch (hint) {
+    case "hold_to_talk":
+      return {
+        title: t("hold_to_talk"),
+        key: "talk",
+        button: { text: t("press_instead"), action: { kind: "press_mode", mode: "toggle" } },
+      };
+    case "still_listening":
+      return {
+        title: t("still_listening"),
+        more: t("press_to_type"),
+        button: { text: t("hold_instead"), action: { kind: "press_mode", mode: "hold" } },
+      };
+    case "now_press":
+      return { title: t("now_press"), key: "talk" };
+    case "now_hold":
+      return { title: t("now_hold"), key: "talk" };
+  }
 }
 
 /** `wantsSmall` is true once the person has seen the long lines. */
@@ -94,6 +120,14 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
           ...line,
           small: false,
           title: t("time_almost_up"),
+        };
+      }
+      if (hint?.kind === "help") {
+        return {
+          ...line,
+          small: false,
+          shape: `${line.shape} ${hint.hint}`,
+          ...hintWords(hint.hint, t),
         };
       }
       const next = after(language, context.languages);
@@ -147,7 +181,7 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         title: t(reason ?? "copied"),
         ...(reason ? { heard: t("copied") } : {}),
         more: t("paste_with"),
-        showsPasteKey: true,
+        key: "paste",
       });
     }
     case "enter_not_pressed":
@@ -193,6 +227,8 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
         mark: "silent",
         title: t("microphone_starting"),
       });
+    case "hint":
+      return white({ shape: `hint ${state.hint}`, ...hintWords(state.hint, t) });
     case "failed":
       if (state.id) {
         return white({
@@ -235,8 +271,9 @@ export function lineFor(state: BarState, wantsSmall: boolean, context: Context):
 }
 
 /** The line as one sentence for a screen reader. */
-export function spoken(line: Line | null, pasteKey: string): string {
+export function spoken(line: Line | null, keys: Keys): string {
   if (!line) return "";
   const text = [line.title, line.heard, line.more].filter(Boolean).join(". ");
-  return line.showsPasteKey ? `${text} ${pasteKey}` : text;
+  if (!line.key) return text;
+  return `${text}${line.key === "talk" ? ":" : ""} ${keys[line.key]}`;
 }

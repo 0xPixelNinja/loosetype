@@ -344,6 +344,12 @@ test.each([
     "Choose",
     'open "settings"',
   ],
+  [{ kind: "hint", hint: "hold_to_talk" }, "Press instead", 'set press_mode "toggle"'],
+  [
+    { ...listening, press_to_stop: true, hint: { kind: "help", hint: "still_listening" } },
+    "Hold instead",
+    'set press_mode "hold"',
+  ],
   [{ kind: "no_microphone" }, "Choose", 'open "settings"'],
   [{ kind: "failed", id: null, code: "microphone_denied" }, "Settings", 'allow "microphone"'],
   [{ kind: "failed", id: null, code: "microphone_busy" }, "Choose", 'open "settings"'],
@@ -457,4 +463,18 @@ test("the next language is shown in the recording that goes on", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Switch to German" }));
   await act(() => vi.advanceTimersByTimeAsync(10));
   expect(screen.getByRole("button", { name: "Switch to English" })).toBeTruthy();
+});
+
+test("a hint names the key and is switched off once it is taken up", async () => {
+  const shortcut: Settings["shortcut"] = { modifiers: [], key: "MouseBack" };
+  const { calls, show, wait } = await open({ shortcut });
+  const heard = () => screen.getByRole("status").textContent;
+  show({ kind: "hint", hint: "hold_to_talk" });
+  expect(heard()).toBe("Hold while you talk: Back mouse button");
+  fireEvent.click(screen.getByRole("button", { name: "Press instead" }));
+  await wait(0);
+  expect(calls.slice(-2)).toEqual(['set press_mode "toggle"', "set key_hints false"]);
+  show({ kind: "hint", hint: "now_press" });
+  expect(heard()).toBe("Press, talk, press again: Back mouse button");
+  expect(document.querySelector(".do")).toBeNull();
 });

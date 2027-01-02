@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { type Api, useApi, useAppEvent, useLoaded } from "../api";
-import type { BarState } from "../generated/bindings";
+import type { BarState, PressMode } from "../generated/bindings";
 import { direction, useFormat } from "../i18n";
 import { pasteShortcut, useShortcutName } from "../kit/key-cap";
 import { sortPath } from "../kit/sort";
@@ -69,12 +69,18 @@ async function download(api: Api, language: string) {
   }
 }
 
+async function changeMode(api: Api, mode: PressMode) {
+  const answer = await api.changeSetting({ name: "press_mode", value: mode });
+  if (answer.status === "ok") await api.changeSetting({ name: "key_hints", value: false });
+}
+
 function act(api: Api, action: LineAction) {
   const { useOriginal: putOriginal } = api;
   if (action.kind === "original") void putOriginal(action.id);
   else if (action.kind === "undo") void api.undoCancel(action.id);
   else if (action.kind === "open") void api.openScreen(action.screen);
   else if (action.kind === "allow_microphone") void api.openPermissionSettings("microphone");
+  else if (action.kind === "press_mode") void changeMode(api, action.mode);
   else void download(api, action.language);
 }
 
@@ -93,7 +99,10 @@ export function Bar() {
     mode: settings?.press_mode ?? "hold",
   });
 
-  const pasteKey = nameOf(pasteShortcut(platform), platform);
+  const keys = {
+    paste: nameOf(pasteShortcut(platform), platform),
+    talk: settings ? nameOf(settings.shortcut, platform) : "",
+  };
   const languages = settings?.dictation_languages ?? [];
   /* No other language is offered under a pointer that holds the bar to talk. */
   const offered = isHeld ? [] : languages;
@@ -105,7 +114,7 @@ export function Bar() {
     settings?.press_mode === "hold";
   const line = shown ? lineFor(shown.state, shown.small && !goesOn, context) : null;
   /* Small lines leave words out. A screen reader gets them all. */
-  const words = shown ? spoken(lineFor(shown.state, false, context), pasteKey) : "";
+  const words = shown ? spoken(lineFor(shown.state, false, context), keys) : "";
   const shape = `${shown !== undefined} ${line?.shape ?? "idle"}`;
   const rtl = direction(i18n.language) === "rtl";
   const spot = settings?.bar_spot;
@@ -136,7 +145,7 @@ export function Bar() {
           <LineView
             key={line.shape}
             line={line}
-            pasteKey={pasteKey}
+            keys={keys}
             onAction={(action) => act(api, action)}
             onLanguage={(language) => {
               const others = languages.filter((other) => other !== language);

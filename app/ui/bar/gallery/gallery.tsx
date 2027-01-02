@@ -13,7 +13,11 @@ const ignore = () => {};
 export function BarGallery() {
   const { t } = useTranslation("bar");
   const { languageName } = useFormat();
-  const pasteKey = useShortcutName()(pasteShortcut("windows"), "windows");
+  const nameOf = useShortcutName();
+  const keys = {
+    paste: nameOf(pasteShortcut("windows"), "windows"),
+    talk: nameOf({ modifiers: ["ctrl", "meta"], key: "" }, "windows"),
+  };
   const context = { t, languageName, languages: ["en", "ar"] };
   return (
     <main className="bar-gallery">
@@ -23,7 +27,7 @@ export function BarGallery() {
             {[true, false].map((small) => {
               const line = lineFor(state, small, context);
               if (!line || (small && !line.small)) return null;
-              const props = { line, pasteKey, onAction: ignore, onLanguage: ignore };
+              const props = { line, keys, onAction: ignore, onLanguage: ignore };
               return <LineView key={String(small)} {...props} />;
             })}
           </div>

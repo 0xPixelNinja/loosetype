@@ -9,7 +9,7 @@ import { Button, Icon, LanguageBlock, Progress, SearchPicker, StatusLine } from 
 import { bytesOf, LargerChoice, packsOf, splitPacks } from "../packs/larger";
 import { isBusy } from "../packs/serving";
 import type { Ready, Run } from "./data";
-import { downloadOf, primary, speaks } from "./progress";
+import { askedFor, primary, speaks } from "./progress";
 import type { View } from "./view";
 
 const PROBLEMS: Partial<Record<ErrorCode, string>> = {
@@ -83,7 +83,7 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
     ),
     ...(wantsLarger ? extras : []),
   ].filter(isAskedFor);
-  const saved = downloadOf(settings.dictation_languages, packs);
+  const saved = askedFor(settings.dictation_languages, packs);
   const isChanged = key !== settings.dictation_languages.join(" ");
   const save = () =>
     isChanged

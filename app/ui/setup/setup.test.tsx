@@ -190,6 +190,25 @@ test("downloads only the small pack unless more is asked for", async () => {
   expect(download.mock.calls).toEqual([["example-en-uk"], ["example-large"]]);
 });
 
+test("shows one download over everything, and lets the practice start with the small pack", async () => {
+  const { api } = app({ pace: 3 });
+  show(api);
+  await userEvent.click(await larger(LARGER));
+  await press("Download 704 MB");
+  await waitFor(async () => {
+    const answer = await api.packs();
+    if (answer.status === "error") throw new Error(answer.error.code);
+    expect(answer.data.find((v) => v.pack.id === "example-en-uk")?.status.kind).toBe("installed");
+  });
+  /* The small one is here, the larger one is not. */
+  expect(screen.queryByText("Downloaded")).toBeNull();
+  screen.getByRole("progressbar", { name: "Download" });
+  await press("Continue");
+  await press("Continue");
+  await heading("Say one sentence");
+  screen.getByRole("textbox", { name: "Your text" });
+});
+
 test("fetches the small pack before the larger one", async () => {
   const { api } = app({ pace: 1000 });
   const download = vi.spyOn(api, "downloadPack");

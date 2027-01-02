@@ -40,9 +40,25 @@ export type Download = {
   percent: number;
 } & ({ kind: "none" | "running" | "done" } | { kind: "stopped"; code: ErrorCode; ids: PackId[] });
 
-/** How much of the packs for these languages is on this computer. */
-export function downloadOf(languages: readonly string[], packs: readonly PackView[]): Download {
-  const chosen = [...new Set(languages.flatMap((language) => packFor(language, packs) ?? []))];
+const needed = (languages: readonly string[], packs: readonly PackView[]) =>
+  languages.flatMap((language) => packFor(language, packs) ?? []);
+
+/** How much of the packs that these languages need is on this computer. */
+export const downloadOf = (languages: readonly string[], packs: readonly PackView[]) =>
+  progressOf(needed(languages, packs));
+
+/** The same over everything that was asked for, a larger pack included. */
+export const askedFor = (languages: readonly string[], packs: readonly PackView[]) =>
+  progressOf([
+    ...needed(languages, packs),
+    ...packs.filter(
+      (view) =>
+        view.status.kind !== "available" && languages.some((language) => speaks(view, language)),
+    ),
+  ]);
+
+function progressOf(views: readonly PackView[]): Download {
+  const chosen = [...new Set(views)];
   const total = chosen.reduce((sum, view) => sum + view.download_bytes, 0);
   const here = chosen.reduce((sum, view) => sum + view.download_bytes * share(view), 0);
   const shared = {

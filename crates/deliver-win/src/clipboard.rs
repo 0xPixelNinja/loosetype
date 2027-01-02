@@ -27,7 +27,7 @@ const CLASS: PCWSTR = w!("LoosetypeClipboard");
 
 /// Saving stops here. Some programs make every format only when asked, which takes long.
 const SAVE_TIME: Duration = Duration::from_secs(1);
-const SAVE_BYTES: usize = 64 * 1024 * 1024;
+const SAVE_BYTES: usize = 256 * 1024 * 1024;
 
 /// Formats as Windows numbers them, with their raw bytes.
 pub type Saved = Vec<(u32, Vec<u8>)>;

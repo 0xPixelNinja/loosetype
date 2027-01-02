@@ -205,7 +205,7 @@ impl WindowsDelivery {
         } else {
             match job.clipboard.save() {
                 Some(Old::All(saved)) => Some(saved),
-                Some(Old::TooMuch) => return self.type_out(job, Unproven::LeaveClipboard),
+                Some(Old::TooMuch) => return self.type_out(job),
                 None => return unavailable,
             }
         };
@@ -266,12 +266,8 @@ impl WindowsDelivery {
         result
     }
 
-    fn type_out(&self, job: &Job<'_>, unproven: Unproven) -> Delivery {
+    fn type_out(&self, job: &Job<'_>) -> Delivery {
         let before = self.before(job);
-        let sent_unproven = || match unproven {
-            Unproven::CopyText => job.leave_on_clipboard(Delivery::SentUnconfirmed),
-            Unproven::LeaveClipboard => Delivery::SentUnconfirmed,
-        };
         tracing::debug!(after = ?job.began.elapsed(), "typing");
         for (index, group) in strokes(job.text.expose()).iter().enumerate() {
             let reason = if !Front::is_still(job.to) {
@@ -284,7 +280,7 @@ impl WindowsDelivery {
             };
             match reason {
                 Some(reason) if index == 0 => return job.copy(reason),
-                Some(_) => return sent_unproven(),
+                Some(_) => return job.leave_on_clipboard(Delivery::SentUnconfirmed),
                 None => job.clipboard.pump(TYPE_PAUSE),
             }
         }
@@ -297,16 +293,8 @@ impl WindowsDelivery {
                 job.clipboard.pump(Duration::from_millis(50));
             }
         }
-        sent_unproven()
+        job.leave_on_clipboard(Delivery::SentUnconfirmed)
     }
-}
-
-/// What to do with the clipboard when typing could not be proven.
-#[derive(Clone, Copy)]
-enum Unproven {
-    CopyText,
-    /// It holds something that could not be saved.
-    LeaveClipboard,
 }
 
 impl TextDelivery for WindowsDelivery {
@@ -359,7 +347,7 @@ impl TextDelivery for WindowsDelivery {
             return job.copy(CopyReason::NoAccess);
         }
         match (mode, front) {
-            (DeliverMode::Type, _) => self.type_out(&job, Unproven::CopyText),
+            (DeliverMode::Type, _) => self.type_out(&job),
             (_, Some(front)) => self.paste(&job, &class_name(front.window)),
             (_, None) => job.copy(CopyReason::WindowChanged),
         }

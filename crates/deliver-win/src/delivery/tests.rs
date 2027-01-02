@@ -130,8 +130,8 @@ fn a_clipboard_too_large_to_save_is_left_there() {
         )
     };
     let content = vec![
-        (first, vec![1; 40 * 1024 * 1024]),
-        (second, vec![2; 40 * 1024 * 1024]),
+        (first, vec![1; 140 * 1024 * 1024]),
+        (second, vec![2; 140 * 1024 * 1024]),
     ];
     assert!(clipboard.put(&units("start"), Audience::ThisComputer));
     assert!(clipboard.restore(&content));

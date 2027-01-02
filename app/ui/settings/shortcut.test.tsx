@@ -34,7 +34,7 @@ const record = () => userEvent.click(screen.getByRole("button", { name: "Record 
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
 test.each([
-  ["windows", ["Right Ctrl", "F9"]],
+  ["windows", ["Ctrl + Win", "Right Ctrl", "F9"]],
   ["mac", ["Option+Space", "Right Command", "F5"]],
 ] satisfies [Platform, string[]][])("offers what %s suggests", async (platform, names) => {
   const { dialog } = await open(platform);
@@ -70,7 +70,7 @@ test.each([
 ])("records %s", async (_, keys, shortcut) => {
   const { saved } = await open();
   await record();
-  screen.getByText("A modifier alone works too. Escape stops.");
+  screen.getByText("Modifiers alone work too. Escape stops.");
   await userEvent.keyboard(keys);
   screen.getByRole("button", { name: "Record a key" });
   await save();
@@ -91,10 +91,28 @@ test("the shortcuts pause while a key is recorded", async () => {
   expect(pause).toHaveBeenLastCalledWith(false);
 });
 
-test("two modifiers alone are not a shortcut", async () => {
-  await open();
+test.each([
+  ["Ctrl then Win", "[ControlLeft>][MetaLeft>][/MetaLeft][/ControlLeft]", ["ctrl", "meta"]],
+  ["Win then Ctrl", "[MetaRight>][ControlRight>][/MetaRight][/ControlRight]", ["ctrl", "meta"]],
+  ["Alt and Shift", "[ShiftLeft>][AltLeft][/ShiftLeft]", ["alt", "shift"]],
+])("records two modifiers, %s", async (_, keys, modifiers) => {
+  const { saved } = await open();
   await record();
-  await userEvent.keyboard("[ControlLeft>][ShiftLeft][/ControlLeft]");
+  await userEvent.keyboard(keys);
+  screen.getByRole("button", { name: "Record a key" });
+  await save();
+  await closed();
+  expect((await saved())?.shortcut).toEqual({ modifiers, key: "" });
+});
+
+test.each([
+  ["windows", "[ControlLeft>][ControlRight][/ControlLeft]"],
+  ["windows", "[ControlLeft>][ShiftLeft>][AltLeft][/ShiftLeft][/ControlLeft]"],
+  ["mac", "[ControlLeft>][ShiftLeft][/ControlLeft]"],
+] satisfies [Platform, string][])("takes nothing on %s from %s", async (platform, keys) => {
+  await open(platform);
+  await record();
+  await userEvent.keyboard(keys);
   screen.getByRole("button", { name: "Press your keys" });
 });
 
@@ -106,7 +124,7 @@ test("Escape stops the recording and leaves the dialog open", async () => {
   screen.getByRole("dialog");
   await userEvent.keyboard("{Escape}");
   await closed();
-  expect((await saved())?.shortcut.key).toBe("ControlRight");
+  expect((await saved())?.shortcut).toEqual({ modifiers: ["ctrl", "meta"], key: "" });
 });
 
 test.each([

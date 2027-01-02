@@ -57,7 +57,7 @@ export function ShortcutDialog(props: GroupProps & { onClose: () => void }) {
     >
       <Recorder
         name={nameOf(shortcut, info.platform)}
-        mouse={info.platform === "windows"}
+        windows={info.platform === "windows"}
         onRecord={choose}
       />
       <Segments
@@ -86,14 +86,18 @@ export function ShortcutDialog(props: GroupProps & { onClose: () => void }) {
 }
 
 /** The chosen key, and the button that records another. It has to sit inside the form. */
-function Recorder(props: { name: string; mouse: boolean; onRecord: (shortcut: Shortcut) => void }) {
-  const { name, mouse, onRecord } = props;
+function Recorder(props: {
+  name: string;
+  windows: boolean;
+  onRecord: (shortcut: Shortcut) => void;
+}) {
+  const { name, windows, onRecord } = props;
   const { t } = useTranslation("settings");
   const noteChange = useContext(FormChange);
   const recorder = useRecorder((shortcut) => {
     onRecord(shortcut);
     noteChange();
-  }, mouse);
+  }, windows);
   return (
     <div>
       <div className="s-record">

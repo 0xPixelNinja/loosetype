@@ -73,11 +73,11 @@ test("shows setup until it is done", async () => {
 test("the menu names the key, as it is pressed", async () => {
   const { api } = open("en");
   await screen.findByText("Ready");
-  expect(screen.getByRole("banner").textContent).toContain("Hold and talk: Right Ctrl");
+  expect(screen.getByRole("banner").textContent).toContain("Hold and talk: Ctrl + Win");
   await api.changeSetting({ name: "press_mode", value: "toggle" });
   await waitFor(() =>
     expect(screen.getByRole("banner").textContent).toContain(
-      "Press Right Ctrl. Press again to type",
+      "Press Ctrl + Win. Press again to type",
     ),
   );
 });

@@ -24,6 +24,7 @@ mod core;
 mod cues;
 mod gate;
 mod handle;
+mod hint;
 mod language;
 mod lookups;
 mod message;

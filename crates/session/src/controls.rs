@@ -106,7 +106,7 @@ impl Core {
     /// The key went up, or was found up.
     pub fn released(&mut self, at_ms: u64, reason: StopReason) {
         let Some(Holder::Key { second }) = self.holder() else {
-            return;
+            return self.let_go_while_listening(at_ms);
         };
         if !self.is_tap(at_ms) {
             self.stop(reason);

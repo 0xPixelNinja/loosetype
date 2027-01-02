@@ -11,6 +11,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 - Mac: default is Option+Space, which needs no permission. A modifier alone and a side mouse button use an event tap of our own. In secure input, key events stop but modifier changes still arrive.
 - Mac: an active event tap whose permission is taken away can freeze the input it asked for. Never put the keyboard or the left and right buttons in one.
 - While a shortcut of modifiers only (one alone or two) is held, report the first other key as `OtherKey`, without saying which. It usually means the user wanted Ctrl+C.
+- Both modes report the release. With "press on, press off" it ends nothing, but after a long hold the bar says that it still listens. Such hints are decided in `crates/session/src/hint.rs`.
 - Never change bindings while a key is down. A release must be seen within 300 ms or reported as `Lost`.
 - Windows: a mouse button press that the hook keeps from other programs never shows in the key state, so a lost release is only noticed at the next press. The mouse hook is there only while needed, and stays until a kept press has had its release.
 

@@ -6,6 +6,7 @@ mod enter;
 mod extras;
 mod flows;
 mod held_keys;
+mod hint;
 mod languages;
 mod lost;
 mod marker;

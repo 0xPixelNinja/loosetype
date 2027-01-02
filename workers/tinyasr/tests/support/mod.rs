@@ -46,6 +46,11 @@ impl Worker {
     }
 
     pub fn load(&mut self, id: u32, model: &Path, vad: &Path) -> WorkerMessage {
+        self.load_as(id, "model", model, vad)
+    }
+
+    /// `role` is `model` for speech to text, or `lid` for the language detector.
+    pub fn load_as(&mut self, id: u32, role: &str, model: &Path, vad: &Path) -> WorkerMessage {
         let file = |role: &str, path: &Path| EngineFile {
             role: role.to_owned(),
             path: path.to_owned(),
@@ -53,7 +58,7 @@ impl Worker {
         let message = HostMessage::Load {
             id,
             pack: "pack".into(),
-            files: vec![file("model", model), file("vad", vad)],
+            files: vec![file(role, model), file("vad", vad)],
             threads: 2,
         };
         self.send(&message, &[]);

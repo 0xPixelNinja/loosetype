@@ -28,5 +28,8 @@ fn answers_failures_and_ends_when_stdin_closes() {
     let answer = worker.load(3, &not_a_model, &not_a_model);
     assert_eq!(answer, failed(3, ErrorCode::PackDamaged));
 
+    let answer = worker.load_as(4, "lid", &not_a_model, &not_a_model);
+    assert_eq!(answer, failed(4, ErrorCode::PackDamaged));
+
     assert!(worker.close().success());
 }

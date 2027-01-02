@@ -1,9 +1,10 @@
 //! TinyASR behind the worker protocol.
 
 use loosetype_contracts::limits::SAMPLE_RATE;
-use loosetype_contracts::{EngineFile, ErrorCode, LanguageTag, Private, Result};
+use loosetype_contracts::{EngineFile, ErrorCode, Guess, LanguageTag, Private, Result};
 use tinyasr::{DEFAULT_BEAM, Models, Transcription};
 
+use crate::detect::Detector;
 use crate::text;
 use loosetype_worker::Engine;
 
@@ -17,6 +18,8 @@ const MAX_PHRASES: usize = 30;
 #[derive(Default)]
 pub struct TinyAsr {
     models: Option<Models>,
+    /// Set in the process that only detects the language.
+    detector: Option<Detector>,
 }
 
 impl Engine for TinyAsr {
@@ -25,6 +28,10 @@ impl Engine for TinyAsr {
             let found = files.iter().find(|f| f.role == role);
             found.map(|f| &f.path).ok_or(ErrorCode::PackDamaged)
         };
+        if let Ok(model) = file("lid") {
+            self.detector = Some(Detector::load(model, file("vad")?, threads)?);
+            return Ok(());
+        }
         // the old model goes first, so that two are never in memory
         self.models = None;
         let mut models =
@@ -63,6 +70,11 @@ impl Engine for TinyAsr {
             words.extend(piece);
         }
         Err(ErrorCode::Cancelled.into())
+    }
+
+    fn detect(&mut self, samples: &[f32], languages: &[LanguageTag]) -> Result<Option<Guess>> {
+        let detector = self.detector.as_ref().ok_or(ErrorCode::EngineProtocol)?;
+        Ok(detector.detect(samples, languages))
     }
 }
 

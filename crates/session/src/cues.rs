@@ -7,8 +7,8 @@ use loosetype_contracts::*;
 use crate::core::Core;
 
 impl Core {
-    /// Once for a recording, when it listens. After a lone modifier it waits until the press can
-    /// no longer turn out to be part of a normal shortcut.
+    /// Once for a recording, when it listens. After a lone modifier it waits a moment, as the
+    /// press can still turn out to be part of a normal shortcut.
     pub fn cue_started(&mut self, run: u64, now: u64) {
         if !self.settings.sounds {
             return;

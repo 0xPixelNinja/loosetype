@@ -5,7 +5,7 @@ use loosetype_contracts::*;
 use super::rig::*;
 use crate::message::Command;
 
-const QUIET: u64 = limits::OTHER_KEY_CANCEL_MS as u64;
+const QUIET: u64 = crate::capture::QUIET_MS;
 
 fn button() -> Command {
     Command::Start {

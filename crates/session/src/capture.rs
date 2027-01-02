@@ -16,6 +16,9 @@ pub(crate) const ARMING_DEADLINE_MS: u64 = 5_000;
 pub(crate) const FINISHING_DEADLINE_MS: u64 = limits::TAIL_MS as u64 + 1_000;
 /// How often the field is checked for a password field while listening.
 pub(crate) const LOOK_EVERY_MS: u64 = 250;
+/// A lone modifier makes no sound for this long. Most shortcuts are over by then, and a later
+/// sound would come in the middle of a sentence.
+pub(crate) const QUIET_MS: u64 = 300;
 /// A level above this is sound.
 const SOUND_LEVEL: f32 = 0.02;
 const MAX_SAMPLES: usize = ((limits::MAX_DICTATION_MS + limits::TAIL_MS) / 1_000 + 1) as usize
@@ -128,8 +131,7 @@ impl Core {
         let mut dictation = Dictation::new(run);
         let mut capture = Capture::new(holder, pressed_at, started_at, now);
         if self.settings.shortcut.is_lone_modifier() {
-            let quiet = u64::from(limits::OTHER_KEY_CANCEL_MS);
-            capture.quiet_until = pressed_at.map(|at| at + quiet);
+            capture.quiet_until = pressed_at.map(|at| at + QUIET_MS);
         }
         dictation.capture = Some(Box::new(capture));
         self.dictations.push(dictation);

@@ -24,6 +24,7 @@
   "not_downloaded": "لم تُنزَّل",
   "not_available": "غير متاحة",
   "stopped": "توقف عند {{percent}}.",
+  "goes_on": "سيستمر التنزيل من تلقاء نفسه.",
   "check_connection": "تحقّق من الاتصال.",
   "free_space": "أفرغ مساحة على القرص.",
   "damaged": "كان الملف تالفًا.",

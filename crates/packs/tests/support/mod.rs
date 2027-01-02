@@ -194,6 +194,8 @@ impl World {
 pub fn options() -> Options {
     Options {
         stall_limit: Duration::from_millis(500),
+        // Long enough that a test sees a download stopped, not already tried again.
+        retry_pauses: vec![Duration::from_secs(600)],
         ..Options::default()
     }
 }

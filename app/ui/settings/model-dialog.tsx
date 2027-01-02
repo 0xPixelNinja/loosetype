@@ -62,6 +62,10 @@ export function ModelDialog({ settings, save, setNotSaved, packs, onClose }: Pro
   const needsDownload = status !== undefined && status.kind !== "installed";
   const isBusy = needsDownload && awaited?.id === choice && status.kind !== "stopped";
   const reason = (code: ErrorCode) => t(REASONS[code] ?? "download_failed");
+  const stopped =
+    status?.kind === "stopped"
+      ? `${reason(status.code)}${status.retrying ? ` ${t("goes_on")}` : ""}`
+      : undefined;
 
   const use = async (id: string) => {
     const value: ModelChoice = id === AUTOMATIC ? { kind: "automatic" } : { kind: "pack", id };
@@ -119,7 +123,7 @@ export function ModelDialog({ settings, save, setNotSaved, packs, onClose }: Pro
         void (needsDownload ? download(choice) : use(choice));
       }}
       isBlocked={isBusy}
-      error={error ?? (status?.kind === "stopped" ? reason(status.code) : undefined)}
+      error={error ?? stopped}
     >
       <RadioCards
         label={t("model")}

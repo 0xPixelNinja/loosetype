@@ -24,6 +24,7 @@
   "not_downloaded": "Not downloaded",
   "not_available": "Not available",
   "stopped": "Stopped at {{percent}}.",
+  "goes_on": "The download goes on by itself.",
   "check_connection": "Check your connection.",
   "free_space": "Free up disk space.",
   "damaged": "The file was damaged.",

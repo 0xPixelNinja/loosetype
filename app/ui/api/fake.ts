@@ -551,7 +551,7 @@ export function createFake(options: FakeOptions = {}): Api {
       const step = (percent: number) => {
         if (percent > 0 && status.get(id)?.kind !== "downloading") return;
         if (scene === "offline" && percent >= 48) {
-          setPack(id, { kind: "stopped", code: "offline", percent });
+          setPack(id, { kind: "stopped", code: "offline", percent, retrying: true });
         } else if (percent >= 100) {
           setPack(id, { kind: "installed", update_available: false });
         } else {

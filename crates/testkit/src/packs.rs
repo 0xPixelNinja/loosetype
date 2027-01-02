@@ -119,7 +119,11 @@ impl PackManager for FakePacks {
             total_bytes,
         });
         if let Some(code) = state.fail.take() {
-            send(PackStatus::Stopped { code, percent: 50 });
+            send(PackStatus::Stopped {
+                code,
+                percent: 50,
+                retrying: false,
+            });
             return Ok(());
         }
         send(PackStatus::Checking);
@@ -132,6 +136,10 @@ impl PackManager for FakePacks {
 
     fn cancel(&self, id: &PackId) -> Result<()> {
         self.0.lock().unwrap().known(id).map(|_| ())
+    }
+
+    fn resume(&self, _progress: Sender<PackProgress>) -> Result<()> {
+        Ok(())
     }
 
     fn import(&self, _file: &Path) -> Result<PackId> {

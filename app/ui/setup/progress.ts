@@ -38,7 +38,10 @@ export type Download = {
   isStarted: boolean;
   /** 0 to 100. */
   percent: number;
-} & ({ kind: "none" | "running" | "done" } | { kind: "stopped"; code: ErrorCode; ids: PackId[] });
+} & (
+  | { kind: "none" | "running" | "done" }
+  | { kind: "stopped"; code: ErrorCode; ids: PackId[]; retrying: boolean }
+);
 
 const needed = (languages: readonly string[], packs: readonly PackView[]) =>
   languages.flatMap((language) => packFor(language, packs) ?? []);
@@ -66,11 +69,15 @@ function progressOf(views: readonly PackView[]): Download {
     percent: total > 0 ? Math.floor((100 * here) / total) : 0,
   };
   const stopped = chosen.flatMap(({ pack, status }) =>
-    status.kind === "stopped" ? [{ id: pack.id, code: status.code }] : [],
+    status.kind === "stopped"
+      ? [{ id: pack.id, code: status.code, retrying: status.retrying }]
+      : [],
   );
-  const [first] = stopped;
+  /* One that needs the user says more than one that goes on by itself. */
+  const first = stopped.find(({ retrying }) => !retrying) ?? stopped[0];
   if (first) {
-    return { ...shared, kind: "stopped", code: first.code, ids: stopped.map(({ id }) => id) };
+    const ids = stopped.map(({ id }) => id);
+    return { ...shared, kind: "stopped", code: first.code, ids, retrying: first.retrying };
   }
   if (chosen.some((view) => rank(view) === 2)) return { ...shared, kind: "running" };
   const isDone = chosen.length > 0 && chosen.every(({ status }) => status.kind === "installed");

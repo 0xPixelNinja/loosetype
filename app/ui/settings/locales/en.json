@@ -39,6 +39,7 @@
   "download_failed": "The download failed.",
   "disk_full": "The disk is full.",
   "offline": "You are offline.",
+  "goes_on": "The download goes on by itself.",
   "privacy": "Privacy",
   "nearby": "Use text near cursor",
   "nearby_more": "Spells names. Never in password fields.",

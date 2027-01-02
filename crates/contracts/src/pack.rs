@@ -235,6 +235,8 @@ pub enum PackStatus {
     Stopped {
         code: ErrorCode,
         percent: u8,
+        /// It was cut off and goes on by itself.
+        retrying: bool,
     },
     Installed {
         update_available: bool,
@@ -255,7 +257,10 @@ pub trait PackManager: Send + Sync {
     fn recommend(&self, languages: &[LanguageTag], memory_mb: u64) -> Vec<PackId>;
     /// Queues a download with its helpers and returns. Each change of status goes to `progress`.
     fn install(&self, id: &PackId, progress: Sender<PackProgress>) -> Result<()>;
+    /// Stops a download for good: it does not go on by itself.
     fn cancel(&self, id: &PackId) -> Result<()>;
+    /// Queues every download that the last run was cut off in.
+    fn resume(&self, progress: Sender<PackProgress>) -> Result<()>;
     /// Installs from a file the user picked. The same hashes apply.
     fn import(&self, file: &Path) -> Result<PackId>;
     /// Helpers go with the last pack that needs them.

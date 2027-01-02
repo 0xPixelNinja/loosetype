@@ -279,7 +279,9 @@ test("says that it is offline, and tries again on the same step", async () => {
   await userEvent.click(step(/Languages/));
   await choose(/Deutsch/);
   await press("Download 32 MB");
-  await screen.findByText("You are offline. What you have is kept.");
+  await screen.findByText(
+    "You are offline. What you have is kept. The download goes on by itself.",
+  );
   await press("Try again");
   expect(download.mock.calls).toEqual([["example-fr-de"], ["example-fr-de"]]);
   await press("Continue");
@@ -298,7 +300,7 @@ test.each([
     return ok(
       answer.data.map((view) =>
         view.pack.id === "example-en-uk"
-          ? { ...view, status: { kind: "stopped" as const, code, percent: 40 } }
+          ? { ...view, status: { kind: "stopped" as const, code, percent: 40, retrying: false } }
           : view,
       ),
     );

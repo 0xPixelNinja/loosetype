@@ -102,15 +102,18 @@ test("searches by either name and says why nothing can be downloaded yet", async
   screen.getByText("No language found");
 });
 
-test("keeps a failed download on its row and tries again", async () => {
+test("says that a cut off download goes on by itself, and can stop it", async () => {
   const { api } = open({ scene: "offline" });
-  const start = vi.spyOn(api, "downloadPack");
+  const stop = vi.spyOn(api, "cancelDownload");
   await add(/Deutsch/);
   await userEvent.click(await screen.findByRole("button", { name: /^Download \d/ }));
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toBe("Stopped at 48%. Check your connection.");
-  await userEvent.click(button("Try again: German"));
-  expect(start).toHaveBeenCalledTimes(2);
+  expect(alert.textContent).toBe(
+    "Stopped at 48%. Check your connection. The download goes on by itself.",
+  );
+  expect(screen.queryByRole("button", { name: "More for German" })).toBeNull();
+  await userEvent.click(button("Stop: German"));
+  expect(stop).toHaveBeenCalledTimes(1);
 });
 
 test("says why a download did not start", async () => {

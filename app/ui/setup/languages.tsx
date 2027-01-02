@@ -105,6 +105,7 @@ export function useLanguages(ready: Ready, run: Run, goOn: () => void): View {
   let status = "";
   if (saved.kind === "stopped") {
     status = `${t(PROBLEMS[saved.code] ?? "download_stopped")} ${t("nothing_lost")}`;
+    if (saved.retrying) status += ` ${t("goes_on")}`;
   } else if (saved.kind === "done") status = t("downloaded");
 
   return {

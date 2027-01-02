@@ -51,6 +51,9 @@ pub const DETECT_AUDIO_MS: u32 = 30_000;
 pub const SURE_PERMILLE: u16 = 950;
 
 pub const DOWNLOAD_STALL_MS: u32 = 60_000;
+/// The pauses before a download that was cut off is tried again. The last one repeats, and any
+/// progress starts them over.
+pub const DOWNLOAD_RETRY_MS: [u32; 6] = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
 
 pub const DEFAULT_RETENTION_DAYS: u16 = 14;
 pub const MAX_RETENTION_DAYS: u16 = 365;

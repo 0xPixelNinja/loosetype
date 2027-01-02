@@ -242,6 +242,9 @@ impl App {
         updates::start(&app.0);
         let inner = Arc::clone(&app.0);
         thread::spawn(move || {
+            if let Err(error) = inner.services.packs.resume(inner.downloads.clone()) {
+                tracing::warn!(code = %error.code, "downloads not resumed");
+            }
             inner.get_detector();
             if let Err(error) = inner.remove_unused_packs() {
                 tracing::warn!(code = %error.code, "unused packs not removed");

@@ -29,6 +29,7 @@
   "disk_full": "The disk is full.",
   "download_stopped": "The download stopped.",
   "nothing_lost": "What you have is kept.",
+  "goes_on": "The download goes on by itself.",
   "mic_title": "Let Loosetype hear you",
   "mic_lead": "Only while you dictate. The bar shows when.",
   "allow_microphone": "Allow microphone",

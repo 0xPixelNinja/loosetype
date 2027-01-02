@@ -66,6 +66,13 @@ fn host_to_worker() {
                 },
                 samples_to_bytes(&[0.0, 0.5, -0.5, 1.0]),
             ),
+            (
+                HostMessage::Detect {
+                    id: 3,
+                    languages: vec![LanguageTag::parse("de").unwrap()],
+                },
+                samples_to_bytes(&[0.25]),
+            ),
             (HostMessage::Cancel { id: 2 }, vec![]),
             (HostMessage::Shutdown, vec![]),
         ],
@@ -92,6 +99,17 @@ fn worker_to_host() {
                     text: "hello Priya".into(),
                     language: LanguageTag::parse("en").unwrap(),
                     took_ms: 150,
+                },
+                vec![],
+            ),
+            (
+                WorkerMessage::Detected {
+                    id: 3,
+                    guess: Some(Guess {
+                        language: LanguageTag::parse("de").unwrap(),
+                        share_permille: 987,
+                    }),
+                    took_ms: 12,
                 },
                 vec![],
             ),

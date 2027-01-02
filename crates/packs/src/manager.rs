@@ -547,6 +547,11 @@ impl PackManager for Packs {
         Ok(())
     }
 
+    fn installed(&self, id: &PackId) -> Option<InstalledPack> {
+        let inner = &self.inner;
+        inner.complete(inner.intact(id)?)
+    }
+
     fn resolve(&self, languages: &[LanguageTag], choice: &ModelChoice) -> Result<InstalledPack> {
         let inner = &self.inner;
         let mut ids = inner.shelf.installed_ids();

@@ -143,6 +143,15 @@ impl PackManager for FakePacks {
         Ok(())
     }
 
+    fn installed(&self, id: &PackId) -> Option<InstalledPack> {
+        let state = self.0.lock().unwrap();
+        let pack = state.known(id).ok()?;
+        state
+            .installed
+            .contains(id)
+            .then(|| installed(pack.clone()))
+    }
+
     fn resolve(&self, languages: &[LanguageTag], choice: &ModelChoice) -> Result<InstalledPack> {
         let state = self.0.lock().unwrap();
         let allowed = |p: &&Pack| {

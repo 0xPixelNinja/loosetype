@@ -40,7 +40,7 @@ Any active phase can end in `Cancelled` or `Failed`.
 - **Overlap.** A new recording may start while earlier ones are processed. Each has its own phase, and results are delivered in the order they were spoken. When three wait, the next press is refused and the bar says so.
 
 ## Updates
-`app/src-tauri` asks Tauri's updater for the list of the newest release, downloads a newer version and installs it when the app closes, never during a dictation. Only files signed with our key are taken. `tools/installer/README.md` says how releases are signed.
+`app/src-tauri` asks Tauri's updater for the list of the newest release, downloads a newer version and installs it when the app closes, never during a dictation. Windows may stop an installer while it ends the session, so nothing is installed then; instead the app restarts by itself to install soon after a start at login, before its window was opened. A version that failed twice is installed only when the user asks. Only files signed with our key are taken. `tools/installer/README.md` says how releases are signed.
 
 ## Privacy
 - User text travels as `Private<T>`. Its debug output is `[private]` and it has no display output.

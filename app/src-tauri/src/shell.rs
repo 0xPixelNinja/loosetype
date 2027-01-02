@@ -1,6 +1,7 @@
 //! The main window, the tray and the menus.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -15,8 +16,9 @@ use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri_specta::Event;
 
 use crate::app::menu::{Action, Menu};
+use crate::app::texts::Texts;
 use crate::app::{App, Shell};
-use crate::{AppNotice, system};
+use crate::{AppNotice, store, system};
 
 const MAIN: &str = "main";
 const TRAY: &str = "tray";
@@ -41,6 +43,7 @@ pub struct DesktopShell {
     app: OnceLock<App>,
     /// Two requests at once must not make two windows.
     opening: Mutex<()>,
+    window_opened: AtomicBool,
 }
 
 impl DesktopShell {
@@ -53,6 +56,7 @@ impl DesktopShell {
             handle,
             app: OnceLock::new(),
             opening: Mutex::default(),
+            window_opened: AtomicBool::new(false),
         })
     }
 
@@ -181,6 +185,7 @@ impl DesktopShell {
     /// Not on the window thread, where making a window hangs on Windows.
     pub fn open_window(&self, screen: Option<Screen>) {
         let _one = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+        self.window_opened.store(true, Ordering::Relaxed);
         let opened = match self.handle.get_webview_window(MAIN) {
             Some(window) => bring_to_front(&window).map(|()| window),
             None => self.make_window().inspect(|window| {
@@ -313,6 +318,14 @@ impl Shell for DesktopShell {
     #[cfg(target_os = "macos")]
     fn come_forward(&self) {
         self.open_window(None);
+    }
+
+    fn window_was_opened(&self) -> bool {
+        self.window_opened.load(Ordering::Relaxed)
+    }
+
+    fn update_failed(&self, texts: &Texts) -> bool {
+        store::update_failed(texts)
     }
 }
 

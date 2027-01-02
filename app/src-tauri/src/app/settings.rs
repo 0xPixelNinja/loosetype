@@ -81,6 +81,9 @@ impl Inner {
         if new.setup_done != old.setup_done {
             self.reveal_bar(new.setup_done);
         }
+        if old.auto_update && !new.auto_update {
+            self.drop_unasked_update();
+        }
         if new.retention_days != old.retention_days {
             self.services.store.set_retention(new.retention_days)?;
         }

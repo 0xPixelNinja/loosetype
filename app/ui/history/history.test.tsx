@@ -244,6 +244,7 @@ test("offers another try, also in another language", async () => {
   open(rig.api);
   await screen.findByRole("heading", { name: "No words found" });
   expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+  await screen.findByRole("button", { name: "Other language" });
   await press("Other language");
   /* French is not installed, so it is not offered. */
   expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([

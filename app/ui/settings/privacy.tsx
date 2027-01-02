@@ -31,16 +31,6 @@ export function Privacy(props: GroupProps) {
           onChange={(on) => void save({ name: "crash_reports", value: on ? "yes" : "no" })}
         />
       </Row>
-      <Row
-        title={t("usage")}
-        description={t("usage_more")}
-        problem={notSaved === "usage_counts" && t("not_saved")}
-      >
-        <Switch
-          isSelected={settings.usage_counts === "yes"}
-          onChange={(on) => void save({ name: "usage_counts", value: on ? "yes" : "no" })}
-        />
-      </Row>
     </Group>
   );
 }

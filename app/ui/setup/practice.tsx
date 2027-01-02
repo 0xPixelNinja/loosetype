@@ -13,7 +13,10 @@ import {
   TextField,
   useShortcutName,
 } from "../kit";
+import { useSave } from "../settings/save";
+import { ShortcutDialog } from "../settings/shortcut-dialog";
 import type { Ready, Run } from "./data";
+import { KeyPlace } from "./keyboard";
 import { downloadOf, facts, grantOf } from "./progress";
 import type { View } from "./view";
 
@@ -93,6 +96,31 @@ function Paper({ value, onChange, openScreen }: FieldProps) {
         </ApiProvider>
       </div>
     </div>
+  );
+}
+
+/** Where the key is, and the way to another one. */
+function ChosenKey({ settings, platform, info }: Ready) {
+  const { t } = useTranslation("setup");
+  const saving = useSave();
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <KeyPlace shortcut={settings.shortcut} platform={platform} pressMode={settings.press_mode}>
+      {/* A press with the pointer leaves the cursor in the field, ready for the new key. */}
+      <div onPointerDownCapture={(event) => event.preventDefault()}>
+        <Button look="quiet" small onPress={() => setOpen(true)}>
+          {t("other_key")}
+        </Button>
+      </div>
+      {isOpen && (
+        <ShortcutDialog
+          {...saving}
+          settings={settings}
+          info={info}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </KeyPlace>
   );
 }
 
@@ -178,6 +206,7 @@ export function usePractice(
     ),
     body: (
       <>
+        <ChosenKey {...ready} />
         <p className="setup-quote">{t("sentence")}</p>
         {field}
         <div className="setup-finish">

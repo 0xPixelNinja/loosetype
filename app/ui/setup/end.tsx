@@ -3,6 +3,7 @@ import { useApi } from "../api";
 import { Button, KeyCap, LetterBlock, pasteShortcut, useShortcutName } from "../kit";
 import { CrashQuestion } from "./crash";
 import type { Ready, Run } from "./data";
+import { KeyPlace } from "./keyboard";
 import { grantOf } from "./progress";
 import type { View } from "./view";
 
@@ -29,6 +30,11 @@ export function useEnd({ settings, platform, permissions }: Ready, run: Run): Vi
     ),
     body: (
       <>
+        <KeyPlace
+          shortcut={settings.shortcut}
+          platform={platform}
+          pressMode={settings.press_mode}
+        />
         <div className="setup-actions">
           <Button onPress={() => void run(api.changeSetting({ name: "setup_done", value: true }))}>
             {t("open_app")}

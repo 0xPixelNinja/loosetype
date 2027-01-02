@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { I18nextProvider } from "react-i18next";
@@ -432,6 +432,84 @@ test("opens the app without an answer about crash reports", async () => {
   await press("Open Loosetype");
   await waitFor(async () => expect((await settingsOf(api)).setup_done).toBe(true));
   expect((await settingsOf(api)).crash_reports).toBe("not_asked");
+});
+
+const where = () => document.querySelector(".setup-key p")?.textContent;
+
+test("shows where the key is, and takes another one on the practice", async () => {
+  const { api } = app({ scene: "normal", settings: { setup_done: false } });
+  const pause = vi.spyOn(api, "pauseShortcuts");
+  show(api);
+  await heading("Say one sentence");
+  expect(where()).toBe("The Ctrl key to the right of the space bar");
+  expect(document.querySelector(".setup-keys-name")?.textContent).toBe("Ctrl");
+  const field = screen.getByRole("textbox", { name: "Your text" });
+  await press("Use another key");
+  await press("Record a key");
+  expect(pause).toHaveBeenCalledWith(true);
+  /* The keyboard of user-event has no right Alt. */
+  fireEvent.keyDown(window, { code: "AltRight", key: "Alt" });
+  fireEvent.keyUp(window, { code: "AltRight", key: "Alt" });
+  await press("Save");
+  expect((await settingsOf(api)).shortcut.key).toBe("AltRight");
+  expect(where()).toBe("The Alt key to the right of the space bar");
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  await toTheEnd();
+  screen.getByText("Right Alt");
+  expect(where()).toBe("The Alt key to the right of the space bar");
+});
+
+test("names the key of a Mac as the Mac does", async () => {
+  const { api } = app({
+    scene: "normal",
+    platform: "mac",
+    settings: { setup_done: false, shortcut: { modifiers: [], key: "MetaRight" } },
+  });
+  show(api);
+  await button("Use another key");
+  expect(where()).toBe("The Command key to the right of the space bar");
+  expect(document.querySelector(".setup-keys-name")?.textContent).toBe("⌘");
+});
+
+test.each([
+  ["windows", ["ctrl", "meta"], "", "hold", "Hold Ctrl and the Windows key", "Ctrl,Win"],
+  ["windows", ["ctrl"], "MetaLeft", "hold", "Hold Ctrl and the Windows key", "Ctrl,Win"],
+  ["windows", ["meta"], "ControlLeft", "toggle", "Press the Windows key and Ctrl", "Ctrl,Win"],
+  ["windows", ["shift"], "AltRight", "hold", "Hold Shift and Alt", "Shift,Alt"],
+  ["mac", ["alt"], "Space", "hold", "Hold Option and the space bar", "⌥,"],
+  ["windows", [], "ControlLeft", "hold", "The Ctrl key to the left of the space bar", "Ctrl"],
+  ["windows", [], "MetaRight", "hold", "The Windows key to the right of the space bar", "Win"],
+] as const)(
+  "marks %s %s %s on the keyboard",
+  async (platform, modifiers, key, press_mode, words, marks) => {
+    const { api } = app({
+      scene: "normal",
+      platform,
+      settings: { setup_done: false, press_mode, shortcut: { modifiers: [...modifiers], key } },
+    });
+    show(api);
+    await button("Use another key");
+    expect(where()).toBe(words);
+    const signs = [...document.querySelectorAll(".setup-keys-name")].map((s) => s.textContent);
+    expect(signs.join()).toBe(marks);
+    expect(document.querySelectorAll(".setup-keys-slot")).toHaveLength(signs.length);
+  },
+);
+
+test.each([
+  [[], "F9"],
+  [["ctrl"], "F9"],
+  [["ctrl", "shift"], "Space"],
+  [[], "MouseMiddle"],
+] as const)("draws no keyboard for %s %s", async (modifiers, key) => {
+  const { api } = app({
+    scene: "normal",
+    settings: { setup_done: false, shortcut: { modifiers: [...modifiers], key } },
+  });
+  show(api);
+  await button("Use another key");
+  expect(document.querySelector(".setup-keys")).toBeNull();
+  expect(where()).toBeUndefined();
 });
 
 test("a failed practice does not keep the person in setup", async () => {

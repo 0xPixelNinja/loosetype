@@ -1,3 +1,4 @@
+import "./shortcut-dialog.css";
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ErrorCode, Platform, Shortcut } from "../generated/bindings";

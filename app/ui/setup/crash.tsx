@@ -17,8 +17,10 @@ export function CrashQuestion({ answer, run }: { answer: Consent; run: Run }) {
   const [isOpen, setOpen] = useState(false);
   return (
     <section className="setup-crash" aria-labelledby="setup-crash-title">
-      <h2 id="setup-crash-title">{t("crash_title")}</h2>
-      <p className="setup-crash-lead">{t("crash_lead")}</p>
+      <div className="setup-crash-head">
+        <h2 id="setup-crash-title">{t("crash_title")}</h2>
+        <p className="setup-crash-lead">{t("crash_lead")}</p>
+      </div>
       <div className="setup-crash-answers">
         {ANSWERS.map(([value, label]) => (
           <Button

@@ -89,6 +89,11 @@
   margin-block-start: 16px;
 }
 
+/* The line for a failed command takes no room until there is one. */
+.setup-text > .k-status:empty {
+  min-block-size: 0;
+}
+
 @media (width > 860px) {
   .setup-text:has(.setup-languages) {
     min-block-size: 470px;
@@ -231,6 +236,13 @@
   border-block-start: 1.5px solid var(--seam);
 }
 
+.setup-crash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+
 .setup-crash h2 {
   font: 700 15px / 1.4 var(--text);
   letter-spacing: 0;
@@ -247,10 +259,6 @@
   align-items: center;
   gap: 8px 10px;
   margin-block-start: 10px;
-}
-
-.setup-crash-answers .k-button-link {
-  margin-inline-start: 8px;
 }
 
 .setup-apple {
@@ -331,6 +339,63 @@
 
 .setup-window text:lang(ar) {
   font-size: 46px;
+}
+
+.setup-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  margin-block-start: 16px;
+}
+
+.setup-keys {
+  inline-size: 344px;
+  max-inline-size: 100%;
+  overflow: visible;
+  fill: none;
+}
+
+.setup-keys-cap {
+  fill: var(--tint2);
+}
+
+.setup-keys-slot {
+  stroke: var(--edge);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.setup-keys-block {
+  fill: var(--act);
+}
+
+.setup-keys-name {
+  fill: var(--act-ink);
+  font: 700 14px var(--text);
+}
+
+.setup-key-words {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-inline-size: 22em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+@media (forced-colors: active) {
+  .setup-keys-cap {
+    stroke: CanvasText;
+  }
+
+  .setup-keys-block {
+    fill: Highlight;
+  }
+
+  .setup-keys-name {
+    fill: HighlightText;
+  }
 }
 
 .setup-quote {
@@ -437,12 +502,53 @@
     padding-block: 20px;
   }
 
+  .setup-languages,
+  .setup-actions {
+    margin-block-start: 16px;
+  }
+
+  .setup-chosen:not([data-empty]) {
+    margin-block-start: 10px;
+  }
+
+  .setup-larger {
+    margin-block-start: 8px;
+  }
+
+  .setup-larger + .setup-actions {
+    margin-block-start: 12px;
+  }
+
+  .setup-progress {
+    margin-block-start: 10px;
+  }
+
+  .setup-text .k-status:not(:empty) {
+    margin-block-start: 8px;
+  }
+
+  .setup-key {
+    margin-block-start: 10px;
+  }
+
+  /* The whole width, so that a long sentence still takes two lines. */
   .setup-quote {
-    margin-block: 18px;
+    max-inline-size: none;
+    margin-block: 12px;
+    font-size: 28px;
   }
 
   .setup-paper {
-    min-block-size: 160px;
+    min-block-size: 128px;
+  }
+
+  .setup-finish {
+    margin-block-start: 14px;
+  }
+
+  .setup-crash {
+    margin-block-start: 18px;
+    padding-block-start: 12px;
   }
 
   .setup-foot {

@@ -29,13 +29,16 @@ function modifierName(t: Translate, modifier: Modifier, platform: Platform) {
   return modifier === "alt" ? "Alt" : "Win";
 }
 
+/** As it is said in words, where Cmd is too short. */
+const wholeName = (t: Translate, modifier: Modifier, platform: Platform) =>
+  platform === "mac" && modifier === "meta" ? "Command" : modifierName(t, modifier, platform);
+
 function keyName(t: Translate, key: string, platform: Platform) {
   const [, name = "", side = ""] = key.match(/^(Control|Alt|Shift|Meta)(Left|Right)$/) ?? [];
   const modifier = ALONE[name];
   if (modifier) {
-    const long = platform === "mac" && modifier === "meta";
     return t(side === "Right" ? "key_right" : "key_left", {
-      key: long ? "Command" : modifierName(t, modifier, platform),
+      key: wholeName(t, modifier, platform),
     });
   }
   if (key in MOUSE) return t(MOUSE[key as keyof typeof MOUSE]);
@@ -53,6 +56,12 @@ const MOUSE = {
 /* The Copilot key of a laptop sends these three together. */
 const isCopilot = ({ modifiers, key }: Shortcut) =>
   key === "F23" && modifiers.includes("shift") && modifiers.includes("meta");
+
+/** Names a modifier alone, without the side it is on. */
+export function useModifierName() {
+  const { t } = useTranslation("kit");
+  return (modifier: Modifier, platform: Platform) => wholeName(t, modifier, platform);
+}
 
 /** Names a shortcut the way the keys of that system are marked. */
 export function useShortcutName() {

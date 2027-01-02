@@ -30,7 +30,7 @@ export {
 } from "./frame";
 export { PageHeader, type PageHeaderProps, Section, type SectionProps } from "./header";
 export { Icon, type IconName } from "./icon";
-export { KeyCap, pasteShortcut, useShortcutName } from "./key-cap";
+export { KeyCap, pasteShortcut, useModifierName, useShortcutName } from "./key-cap";
 export { Link } from "./link";
 export { Logo } from "./logo";
 export { Menu, type MenuItem, type MenuProps } from "./menu";

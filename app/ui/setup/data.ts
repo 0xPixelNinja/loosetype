@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Api, useLoaded } from "../api";
 import type {
   Error as AppError,
+  AppInfo,
   Device,
   PackView,
   PermissionStatus,
@@ -12,6 +13,7 @@ import type {
 export type Ready = {
   settings: Settings;
   platform: Platform;
+  info: AppInfo;
   packs: PackView[];
   permissions: PermissionStatus[];
   microphones: Device[];
@@ -36,6 +38,7 @@ export function useSetupData() {
       ? {
           settings: settings.data,
           platform: info.data.platform,
+          info: info.data,
           packs: packs.data,
           permissions: permissions.data,
           microphones: microphones.data,

@@ -224,6 +224,8 @@ pub fn handle_event(handle: &AppHandle, event: &RunEvent) {
             thread::spawn(move || shell.open_window(None));
         }
         RunEvent::Exit => {
+            #[cfg(target_os = "macos")]
+            system::about_to_quit(handle);
             // On Windows an end nobody asked for is the session ending, which the window library
             // answers by exiting at once. A Mac swaps the app in one step, so it always may.
             let asked = cfg!(target_os = "macos") || running.leaving.load(Ordering::Relaxed);

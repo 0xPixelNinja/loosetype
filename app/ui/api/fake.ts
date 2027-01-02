@@ -90,7 +90,7 @@ const SIDES: readonly ListSide[] = ["left", "right", "up", "down", "nowhere"];
 
 /**
  * `?scene=window_changed&platform=mac&lang=ar&theme=dark`. For full access also `&mac=older`,
- * `&setup=open`, `&access=unknown`, `&grant_after=5` (seconds) and `&list=right`.
+ * `&setup=open`, `&grant_after=5` (seconds) and `&list=right`.
  */
 export function fakeFromAddress(search: string): Api {
   const query = new URLSearchParams(search);

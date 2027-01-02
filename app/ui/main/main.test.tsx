@@ -79,6 +79,7 @@ test("shows setup until it is done", async () => {
   await screen.findByRole("heading", { name: "Setup" });
   await api.changeSetting({ name: "setup_done", value: true });
   await screen.findByRole("heading", { name: "History" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "History" }));
 });
 
 test("the menu names the key, as it is pressed", async () => {

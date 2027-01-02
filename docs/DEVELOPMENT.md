@@ -36,5 +36,4 @@ Browser addresses take `?scene=window_changed&platform=mac&lang=ar&theme=dark`. 
 
 ## Before a pull request
 - `just check` passes and the change has tests.
-- A crate without code has the unused-dependency check off. With its first code, replace the `[lints.cargo]` block in its `Cargo.toml` with `[lints]` and `workspace = true`, then remove what it does not use.
 - The pull request says what was tried on a real machine and what was not.

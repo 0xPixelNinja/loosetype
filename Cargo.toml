@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "workers/*", "app/src-tauri", "tools/manifest"]
+members = ["crates/*", "workers/*", "app/src-tauri"]
 exclude = ["third_party"]
 
 [workspace.package]

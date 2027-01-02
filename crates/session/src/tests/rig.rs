@@ -266,7 +266,8 @@ pub fn settings(mode: PressMode) -> Settings {
     Settings {
         press_mode: mode,
         dictation_languages: vec![LanguageTag::parse("en").unwrap()],
-        ..Settings::default()
+        // The same on every system, or the tests would mean something else on a Mac.
+        ..Settings::for_platform(Platform::Windows)
     }
 }
 

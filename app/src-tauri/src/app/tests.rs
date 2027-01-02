@@ -8,6 +8,7 @@ use loosetype_testkit::{
     assert_unmarked, example_manifest, installed, samples,
 };
 
+use super::updates::Release;
 use super::*;
 
 const SOON: Duration = Duration::from_secs(5);
@@ -17,6 +18,7 @@ struct FakeShell {
     opened: Mutex<Vec<Screen>>,
     menus: Mutex<Vec<Menu>>,
     addresses: Mutex<Vec<String>>,
+    restarts: Mutex<usize>,
 }
 
 impl Shell for FakeShell {
@@ -39,6 +41,10 @@ impl Shell for FakeShell {
     }
 
     fn quit(&self) {}
+
+    fn restart(&self) {
+        *lock(&self.restarts) += 1;
+    }
 }
 
 struct Rig {
@@ -62,6 +68,14 @@ fn rig(change: impl FnOnce(&mut Settings)) -> Rig {
 }
 
 fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
+    rig_of(keys, None, change)
+}
+
+fn rig_of(
+    keys: FakeHotkeys,
+    releases: Option<Arc<dyn Releases>>,
+    change: impl FnOnce(&mut Settings),
+) -> Rig {
     let store = Arc::new(MemoryStore::default());
     let mut settings = Settings {
         setup_done: true,
@@ -112,6 +126,7 @@ fn rig_with(keys: FakeHotkeys, change: impl FnOnce(&mut Settings)) -> Rig {
         reporter: Arc::new(FakeReporter::default()),
         overlay: Arc::new(overlay.clone()),
         shell: Arc::clone(&shell) as Arc<dyn Shell>,
+        releases,
     })
     .unwrap();
     Rig {
@@ -507,4 +522,152 @@ fn no_text_of_the_user_is_logged_or_sent_to_the_windows() {
         assert_unmarked(message.as_bytes());
     }
     assert_unmarked(&log.bytes());
+}
+
+/// A release list that answers `found`, whose download ends in `downloaded`.
+#[derive(Clone)]
+struct FakeReleases {
+    found: Result<Option<&'static str>>,
+    downloaded: Result<()>,
+    installed: Arc<Mutex<Vec<bool>>>,
+}
+
+impl FakeReleases {
+    fn new(found: Result<Option<&'static str>>) -> Self {
+        Self {
+            found,
+            downloaded: Ok(()),
+            installed: Arc::default(),
+        }
+    }
+
+    fn rig(&self, auto_update: bool) -> Rig {
+        let releases = Some(Arc::new(self.clone()) as Arc<dyn Releases>);
+        rig_of(FakeHotkeys::default(), releases, |settings| {
+            settings.auto_update = auto_update;
+        })
+    }
+}
+
+impl Releases for FakeReleases {
+    fn check(&self) -> Result<Option<Box<dyn Release>>> {
+        let found = self.found.clone()?;
+        Ok(found.map(|version| {
+            let release = FakeRelease(version, self.clone());
+            Box::new(release) as Box<dyn Release>
+        }))
+    }
+}
+
+struct FakeRelease(&'static str, FakeReleases);
+
+impl Release for FakeRelease {
+    fn version(&self) -> &str {
+        self.0
+    }
+
+    fn download(&mut self, percent: &mut dyn FnMut(u8)) -> Result<()> {
+        percent(50);
+        self.1.downloaded.clone()
+    }
+
+    fn install(&self, relaunch: bool) -> Result<()> {
+        lock(&self.1.installed).push(relaunch);
+        Ok(())
+    }
+}
+
+impl Rig {
+    fn update(&self, wanted: impl Fn(&UpdateState) -> bool) {
+        let end = Instant::now() + SOON;
+        while !wanted(&self.app.update_state().unwrap()) {
+            assert!(Instant::now() < end, "the update never got there");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn tray_offers_the_update(&self) -> bool {
+        let menu = self.app.tray_menu().unwrap();
+        format!("{menu:?}").contains("Update")
+    }
+}
+
+fn ready(state: &UpdateState) -> bool {
+    matches!(state, UpdateState::Ready { version } if version == "2.0.0")
+}
+
+#[test]
+fn an_update_is_fetched_by_itself_and_installed_when_the_app_closes() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    assert!(rig.tray_offers_the_update());
+    assert!(lock(&releases.installed).is_empty());
+    rig.app.shut_down();
+    assert_eq!(*lock(&releases.installed), [false]);
+}
+
+#[test]
+fn restarting_to_update_waits_for_the_dictation() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    rig.talk();
+    assert_eq!(
+        rig.app.restart_to_update().unwrap_err().code,
+        ErrorCode::Busy
+    );
+    rig.app.cancel_dictation().unwrap();
+    let end = Instant::now() + Duration::from_secs(20);
+    while rig.app.restart_to_update().is_err() {
+        assert!(Instant::now() < end, "the app never came to rest");
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(*lock(&rig.shell.restarts), 1);
+    rig.app.shut_down();
+    assert_eq!(*lock(&releases.installed), [true]);
+}
+
+#[test]
+fn nothing_is_installed_when_the_app_closes_during_a_dictation() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(true);
+    rig.update(ready);
+    rig.talk();
+    rig.app.shut_down();
+    assert!(lock(&releases.installed).is_empty());
+}
+
+#[test]
+fn with_the_setting_off_only_a_check_by_hand_looks() {
+    let releases = FakeReleases::new(Ok(Some("2.0.0")));
+    let rig = releases.rig(false);
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(rig.app.update_state().unwrap(), UpdateState::None);
+    rig.app.check_for_update().unwrap();
+    rig.update(ready);
+}
+
+#[test]
+fn only_a_download_asked_for_says_that_it_failed() {
+    let mut releases = FakeReleases::new(Ok(Some("2.0.0")));
+    releases.downloaded = Err(ErrorCode::DownloadFailed.into());
+    let rig = releases.rig(false);
+    rig.app.check_for_update().unwrap();
+    rig.update(|state| matches!(state, UpdateState::Failed { .. }));
+    assert_eq!(
+        rig.app.restart_to_update().unwrap_err().code,
+        ErrorCode::NotFound
+    );
+
+    let rig = releases.rig(true);
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(rig.app.update_state().unwrap(), UpdateState::None);
+}
+
+#[test]
+fn without_a_public_key_there_is_never_an_update() {
+    let rig = rig(|_| {});
+    assert_eq!(rig.app.check_for_update().unwrap(), UpdateState::None);
+    assert!(!rig.tray_offers_the_update());
 }

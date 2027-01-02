@@ -18,7 +18,7 @@ use tauri::{AppHandle, Builder, Manager, RunEvent, WindowEvent, Wry};
 use crate::app::texts::Texts;
 use crate::app::{App, Computer, Parts, faults};
 use crate::shell::DesktopShell;
-use crate::{Service, store, system};
+use crate::{Service, releases, store, system};
 
 /// What a test program may put in place of the real thing.
 pub struct Replace {
@@ -128,6 +128,7 @@ fn launch(
         reporter: reporter as Arc<dyn Reporter>,
         overlay: system::overlay(handle)?,
         shell: Arc::clone(&shell) as Arc<dyn crate::app::Shell>,
+        releases: releases::configured(handle, &dir.join("update")),
     })?;
     shell.connect(&app)?;
     let service: Arc<dyn AppService> = Arc::new(app.clone());

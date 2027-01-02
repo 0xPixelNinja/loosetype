@@ -7,6 +7,8 @@ mod fake;
 #[cfg(any(windows, target_os = "macos"))]
 mod real;
 mod recording;
+#[cfg(any(windows, target_os = "macos", test))]
+mod releases;
 #[cfg(any(windows, target_os = "macos"))]
 mod shell;
 #[cfg(any(windows, target_os = "macos"))]
@@ -60,7 +62,7 @@ pub fn run_with(#[cfg(any(windows, target_os = "macos"))] replace: Replace) -> t
     let interface = interface();
     let builder = tauri::Builder::default();
     #[cfg(any(windows, target_os = "macos"))]
-    let builder = real::one_copy(builder);
+    let builder = real::one_copy(builder).plugin(tauri_plugin_updater::Builder::new().build());
     let app = builder
         // Otherwise the window library reads the keyboard itself while our window has the focus, and
         // Windows then tells the shortcut nothing.

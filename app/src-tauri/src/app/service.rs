@@ -245,17 +245,16 @@ impl AppService for App {
         Ok(())
     }
 
-    /// There is no signed update to look for yet.
     fn update_state(&self) -> Result<UpdateState> {
-        Ok(UpdateState::None)
+        Ok(self.0.updates.state())
     }
 
     fn check_for_update(&self) -> Result<UpdateState> {
-        self.update_state()
+        self.0.check_for_update(true)
     }
 
     fn restart_to_update(&self) -> Result<()> {
-        Err(ErrorCode::NotFound.into())
+        self.0.restart_to_update()
     }
 
     fn report_problem(&self) -> Result<()> {

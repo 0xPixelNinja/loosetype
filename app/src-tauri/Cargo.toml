@@ -20,6 +20,8 @@ tauri-build.workspace = true
 loosetype-contracts.workspace = true
 loosetype-testkit.workspace = true
 serde.workspace = true
+# `generate_context!` needs it for the plugin settings.
+serde_json.workspace = true
 specta.workspace = true
 tauri = { workspace = true, features = ["macos-private-api"] }
 tauri-specta.workspace = true
@@ -37,10 +39,10 @@ loosetype-startup = { path = "../../crates/startup" }
 loosetype-store = { path = "../../crates/store" }
 loosetype-textproc = { path = "../../crates/textproc" }
 rfd.workspace = true
-serde_json.workspace = true
 sys-locale.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
 tauri-plugin-single-instance.workspace = true
+tauri-plugin-updater.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 loosetype-context-win = { path = "../../crates/context-win" }
@@ -71,4 +73,5 @@ tempfile.workspace = true
 # The service is tested with fake parts on any system.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 loosetype-session = { path = "../../crates/session" }
-serde_json.workspace = true
+tauri = { workspace = true, features = ["test"] }
+tauri-plugin-updater.workspace = true

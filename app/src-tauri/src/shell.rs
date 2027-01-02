@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
+#[cfg(target_os = "macos")]
+use loosetype_contracts::UpdateState;
 use loosetype_contracts::{
     AppEvent, AppService, ErrorCode, Receiver, Result, Screen, Settings, Theme,
 };
@@ -71,7 +73,11 @@ impl DesktopShell {
             #[cfg(target_os = "macos")]
             if matches!(
                 event,
-                AppEvent::Settings { .. } | AppEvent::MicrophonesChanged
+                AppEvent::Settings { .. }
+                    | AppEvent::MicrophonesChanged
+                    | AppEvent::Update {
+                        state: UpdateState::Ready { .. }
+                    }
             ) {
                 self.renew_tray_menu();
             }
@@ -260,6 +266,10 @@ impl Shell for DesktopShell {
 
     fn quit(&self) {
         self.handle.exit(0);
+    }
+
+    fn restart(&self) {
+        self.handle.request_restart();
     }
 }
 

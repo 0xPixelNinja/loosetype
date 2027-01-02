@@ -2,6 +2,7 @@
 
 mod cues;
 mod double_tap;
+mod enter;
 mod extras;
 mod flows;
 mod held_keys;

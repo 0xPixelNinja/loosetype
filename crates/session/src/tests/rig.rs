@@ -207,6 +207,14 @@ impl TextProcessor for Parts {
         }
         FakeText.clean(raw, options)
     }
+
+    fn before_enter(
+        &self,
+        raw: &Private<String>,
+        options: &CleanOptions,
+    ) -> Option<Private<String>> {
+        FakeText.before_enter(raw, options)
+    }
 }
 
 impl TargetProbe for Parts {
@@ -239,7 +247,13 @@ impl TextDelivery for Parts {
             .unwrap()
             .deliveries
             .push((to.window, mode));
-        self.desktop.deliver(text, to, mode)
+        let delivery = self.desktop.deliver(text, to, mode);
+        self.stall.pass("delivered");
+        delivery
+    }
+
+    fn press_enter(&self, to: &Target) -> bool {
+        self.desktop.press_enter(to)
     }
 }
 

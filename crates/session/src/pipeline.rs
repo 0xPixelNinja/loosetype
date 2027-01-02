@@ -34,12 +34,15 @@ struct Loaded {
 /// Text ready for delivery.
 pub(crate) struct Prepared {
     id: DictationId,
+    /// Empty when nothing but "press enter" was said.
     text: Private<String>,
     /// Where the user began to talk.
     target: Target,
     /// Set when it is only copied, which never has to wait for the keys to be up.
     pub copy: Option<CopyReason>,
     can_use_original: bool,
+    /// Press Enter once the text has arrived.
+    enter: bool,
 }
 
 enum Halt {
@@ -84,7 +87,33 @@ impl Pipeline {
         self.report(Step::Transcribed);
 
         self.alive()?;
-        let cleaned = self.clean(&transcript, &speech);
+        let options = self.options(&transcript, &speech);
+        let text = &self.services.text;
+        let wanted = self.settings.press_enter;
+        let before = wanted
+            .then(|| text.before_enter(&transcript.text, &options))
+            .flatten();
+        let mut enter = before.is_some();
+        let mut heard = before.as_ref().unwrap_or(&transcript.text);
+        let mut cleaned = text.clean(heard, &options);
+        if enter && is_blank(&cleaned) {
+            if speech.fresh {
+                // There is no text to keep: the row goes once the key has had its turn.
+                self.report(Step::Cleaned(Box::new(Prepared {
+                    id: speech.id,
+                    text: Private::default(),
+                    target: speech.target,
+                    copy: speech.copy,
+                    can_use_original: false,
+                    enter,
+                })));
+                return Ok(());
+            }
+            // From history nothing is pressed, so the words are all there is.
+            enter = false;
+            heard = &transcript.text;
+            cleaned = text.clean(heard, &options);
+        }
         let changed = (cleaned != transcript.text).then_some(&cleaned);
         let saved = self
             .services
@@ -95,16 +124,17 @@ impl Pipeline {
             tracing::warn!(code = %error.code, "transcript not saved");
         }
         let _ = self.inbox.send(Msg::HistoryChanged);
-        if cleaned.expose().trim().is_empty() {
+        if is_blank(&cleaned) {
             return Err(Halt::Failed(ErrorCode::NoSpeech));
         }
-        let can_use_original = changed.is_some();
+        let can_use_original = cleaned != *heard;
         self.report(Step::Cleaned(Box::new(Prepared {
             id: speech.id,
             text: cleaned,
             target: speech.target,
             copy: speech.copy,
             can_use_original,
+            enter,
         })));
         Ok(())
     }
@@ -192,7 +222,7 @@ impl Pipeline {
         Ok((transcript?, pack))
     }
 
-    fn clean(&self, transcript: &Transcript, speech: &Loaded) -> Private<String> {
+    fn options(&self, transcript: &Transcript, speech: &Loaded) -> CleanOptions {
         // Text bound for the clipboard does not go where the cursor was.
         let (before, after) = match (&speech.context, speech.copy) {
             (ContextResult::Text { before, after, .. }, None) => {
@@ -200,28 +230,25 @@ impl Pipeline {
             }
             _ => (None, None),
         };
-        self.services.text.clean(
-            &transcript.text,
-            &CleanOptions {
-                language: transcript.language.clone(),
-                cleanup: self.settings.cleanup,
-                dictionary: self.dictionary(),
-                before,
-                after,
-                single_line: speech.target.is_single_line(),
-            },
-        )
+        CleanOptions {
+            language: transcript.language.clone(),
+            cleanup: self.settings.cleanup,
+            dictionary: self.dictionary(),
+            before,
+            after,
+            single_line: speech.target.is_single_line(),
+        }
     }
 
     /// Looks at the window, the permission and the field now, not when the text was ready.
     pub fn deliver(self, prepared: Prepared) {
         let _guard = Guard::new(self.run, &self.inbox, false);
         let services = &self.services;
+        let now = services.probe.snapshot();
         let mode = match prepared.copy {
             Some(reason) => DeliverMode::CopyOnly { reason },
             None => {
                 let target = &prepared.target;
-                let now = services.probe.snapshot();
                 let same = services.probe.is_same(target);
                 let grant = services
                     .permissions
@@ -232,9 +259,25 @@ impl Pipeline {
         if !self.gate.commit() {
             return;
         }
+        if is_blank(&prepared.text) {
+            // No paste can prove that this is the right place, so it must surely be a text field.
+            let pressed = mode == DeliverMode::Paste
+                && now.editable == Known::Yes
+                && self.press_enter(&prepared.target, &now);
+            save::delete(services, prepared.id.clone(), false, &self.inbox);
+            let bar = if pressed {
+                BarState::after(Delivery::Read, prepared.id, false)
+            } else {
+                BarState::EnterNotPressed
+            };
+            self.report(Step::Delivered { bar });
+            return;
+        }
         let delivery = services
             .delivery
             .deliver(&prepared.text, &prepared.target, mode);
+        let missed =
+            prepared.enter && delivery.is_typed() && !self.press_enter(&prepared.target, &now);
         if let Err(error) = services.store.save_delivery(&prepared.id, delivery) {
             tracing::warn!(code = %error.code, "delivery not saved");
         }
@@ -243,11 +286,18 @@ impl Pipeline {
             save::drop_spool(services, &prepared.id);
         }
         let _ = self.inbox.send(Msg::HistoryChanged);
-        self.report(Step::Delivered {
-            id: prepared.id,
-            delivery,
-            can_use_original: prepared.can_use_original,
-        });
+        let bar = if missed {
+            BarState::EnterNotPressed
+        } else {
+            BarState::after(delivery, prepared.id, prepared.can_use_original)
+        };
+        self.report(Step::Delivered { bar });
+    }
+
+    /// `now` was seen just before the text was sent. Its field must be the one the user began to
+    /// talk in, and must still have focus.
+    fn press_enter(&self, start: &Target, now: &Target) -> bool {
+        start.field == now.field && self.services.delivery.press_enter(now)
     }
 
     fn dictionary(&self) -> Vec<DictionaryEntry> {
@@ -279,4 +329,8 @@ impl Pipeline {
             step,
         });
     }
+}
+
+fn is_blank(text: &Private<String>) -> bool {
+    text.expose().trim().is_empty()
 }

@@ -101,9 +101,7 @@ pub(crate) enum Step {
     Transcribed,
     Cleaned(Box<Prepared>),
     Delivered {
-        id: DictationId,
-        delivery: Delivery,
-        can_use_original: bool,
+        bar: BarState,
     },
     Failed {
         id: Option<DictationId>,

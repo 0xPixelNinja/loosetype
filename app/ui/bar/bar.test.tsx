@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { I18nextProvider } from "react-i18next";
@@ -151,6 +151,24 @@ test("a short press goes on until the next press", async () => {
     "keep",
     "stop",
   ]);
+});
+
+test("one that goes on without the key always says how to stop", async () => {
+  const typed: BarState = { kind: "typed", id: "1", can_use_original: false };
+  const goesOn: BarState = { ...listening, press_to_stop: true };
+  const shown = () => document.querySelector(".line")?.textContent;
+  const { show } = await open();
+  show(typed);
+  show(listening);
+  expect(shown()).not.toContain("Let go to type");
+  show(goesOn);
+  expect(shown()).toContain("Press again to type");
+  cleanup();
+
+  const toggled = await open({ press_mode: "toggle" });
+  toggled.show(typed);
+  toggled.show(goesOn);
+  expect(shown()).not.toContain("Press again to type");
 });
 
 test("with press to stop, a long press does not stop", async () => {

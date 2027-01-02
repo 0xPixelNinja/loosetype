@@ -98,7 +98,12 @@ export function Bar() {
   /* No other language is offered under a pointer that holds the bar to talk. */
   const offered = isHeld ? [] : languages;
   const context = { t, languageName, languages: offered };
-  const line = shown ? lineFor(shown.state, shown.small, context) : null;
+  /* Who holds the key to talk does not expect this, so it says how to stop each time. */
+  const goesOn =
+    shown?.state.kind === "listening" &&
+    shown.state.press_to_stop &&
+    settings?.press_mode === "hold";
+  const line = shown ? lineFor(shown.state, shown.small && !goesOn, context) : null;
   /* Small lines leave words out. A screen reader gets them all. */
   const words = shown ? spoken(lineFor(shown.state, false, context), pasteKey) : "";
   const shape = `${shown !== undefined} ${line?.shape ?? "idle"}`;

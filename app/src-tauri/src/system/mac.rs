@@ -14,21 +14,23 @@ use super::SystemParts;
 
 pub fn parts(app: &AppHandle, clock: Arc<dyn Clock>) -> Result<SystemParts> {
     let asked = app.clone();
-    let app = app.clone();
-    let on_main = move |work| {
-        if let Err(error) = app.run_on_main_thread(work) {
-            tracing::warn!(%error, "the main thread is gone");
-        }
-    };
     Ok(SystemParts {
-        hotkeys: Box::new(MacHotkeys::new(clock, Box::new(on_main))?),
+        hotkeys: Box::new(MacHotkeys::new(clock, Box::new(on_main(app.clone())))?),
         probe: Arc::new(MacProbe),
         context: Arc::new(MacContextReader),
-        delivery: Arc::new(MacDelivery::default()),
+        delivery: Arc::new(MacDelivery::new(on_main(app.clone()))),
         permissions: Arc::new(MacPermissions::new(move || {
             crate::real::look_around(&asked)
         })),
     })
+}
+
+fn on_main(app: AppHandle) -> impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static {
+    move |work| {
+        if let Err(error) = app.run_on_main_thread(work) {
+            tracing::warn!(%error, "the main thread is gone");
+        }
+    }
 }
 
 pub fn overlay(app: &AppHandle) -> Result<Arc<dyn OverlayHost>> {

@@ -6,9 +6,13 @@ use block2::RcBlock;
 use loosetype_contracts::{Capability, ErrorCode, Grant, Permissions, Private, Result};
 use objc2::runtime::Bool;
 use objc2_app_kit::NSWorkspace;
-use objc2_application_services::AXIsProcessTrusted;
+use objc2_application_services::{
+    AXIsProcessTrusted, AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt,
+};
 use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
-use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo, NSString, NSURL};
+use objc2_core_foundation::{CFBoolean, CFDictionary, kCFBooleanTrue};
+use objc2_core_graphics::{CGPreflightPostEventAccess, CGRequestPostEventAccess};
+use objc2_foundation::{NSString, NSURL};
 
 use crate::policy::{self, Microphone};
 
@@ -34,22 +38,35 @@ impl Permissions for MacPermissions {
             // The system's shortcut service needs no permission.
             Capability::GlobalShortcut => Grant::Granted,
             Capability::ModifierShortcut => Grant::Unknown,
-            Capability::SendPaste | Capability::ReadContext => {
-                // SAFETY: takes nothing and shows no prompt.
-                policy::full_access(is_split(), || unsafe { AXIsProcessTrusted() })
-            }
+            // CGEvent.h: asks whether events may be posted, without a prompt.
+            Capability::SendPaste => policy::access(CGPreflightPostEventAccess()),
+            // SAFETY: takes nothing and shows no prompt.
+            Capability::ReadContext => policy::access(unsafe { AXIsProcessTrusted() }),
         }
     }
 
     fn request(&self, capability: Capability) -> Result<()> {
-        if capability == Capability::Microphone && microphone().can_ask() {
-            ask_for_microphone(self.answered.clone())?;
+        match capability {
+            Capability::Microphone if microphone().can_ask() => {
+                ask_for_microphone(self.answered.clone())?;
+            }
+            // Asking is what puts the app on the list in System Settings. Neither call asks a
+            // user who has already allowed it.
+            Capability::SendPaste => {
+                CGRequestPostEventAccess();
+            }
+            Capability::ReadContext => ask_for_reading(),
+            _ => {}
         }
         Ok(())
     }
 
     fn open_settings(&self, capability: Capability) -> Result<()> {
         let address = policy::settings_address(capability).ok_or(ErrorCode::NotFound)?;
+        // Without this the page opened for the user may not have the app on it.
+        if capability != Capability::Microphone {
+            self.request(capability)?;
+        }
         let url = NSURL::URLWithString(&NSString::from_str(address)).ok_or(ErrorCode::Internal)?;
         if NSWorkspace::sharedWorkspace().openURL(&url) {
             Ok(())
@@ -84,14 +101,14 @@ fn ask_for_microphone(answered: Arc<dyn Fn() + Send + Sync>) -> Result<()> {
     Ok(())
 }
 
-/// From 27.3 on, full access is split into two settings, and what the check answers there has
-/// not been tried on a real Mac.
-fn is_split() -> bool {
-    NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(NSOperatingSystemVersion {
-        majorVersion: 27,
-        minorVersion: 3,
-        patchVersion: 0,
-    })
+/// AXUIElement.h: with this option an app that is not trusted is listed and the user is told.
+fn ask_for_reading() {
+    // SAFETY: constants of the system that never change.
+    let (key, yes) = unsafe { (kAXTrustedCheckOptionPrompt, kCFBooleanTrue) };
+    let Some(yes) = yes else { return };
+    let options = CFDictionary::<_, CFBoolean>::from_slices(&[key], &[yes]);
+    // SAFETY: the dictionary holds the one key and value type that the function documents.
+    unsafe { AXIsProcessTrustedWithOptions(Some(options.as_opaque())) };
 }
 
 /// These run on the automatic Mac check, so none of them may make a question appear or open a
@@ -117,8 +134,10 @@ mod tests {
 
     #[test]
     fn what_has_no_question_or_page_does_nothing() {
+        use Capability::{GlobalShortcut, ModifierShortcut};
         for capability in Capability::ALL {
-            if capability != Capability::Microphone {
+            // The others would put a question on the screen.
+            if matches!(capability, GlobalShortcut | ModifierShortcut) {
                 assert!(permissions().request(capability).is_ok(), "{capability:?}");
             }
             if policy::settings_address(capability).is_none() {

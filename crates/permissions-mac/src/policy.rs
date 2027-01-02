@@ -27,11 +27,11 @@ impl Microphone {
     }
 }
 
-/// `trusted` is not asked where its answer cannot be relied on.
-pub(crate) fn full_access(is_split: bool, trusted: impl FnOnce() -> bool) -> Grant {
-    if is_split {
-        Grant::Unknown
-    } else if trusted() {
+/// A "no" is `Denied` from macOS 27.3 on too, although what the checks answer for access to
+/// chosen apps only is not known. The screens and the session treat `Denied` and `Unknown` alike
+/// (text is copied and access is offered), so there is nothing to gain from a case of its own.
+pub(crate) fn access(allowed: bool) -> Grant {
+    if allowed {
         Grant::Granted
     } else {
         Grant::Denied
@@ -91,13 +91,8 @@ mod tests {
     }
 
     #[test]
-    fn full_access_follows_the_check_before_the_split() {
-        assert_eq!(full_access(false, || true), Grant::Granted);
-        assert_eq!(full_access(false, || false), Grant::Denied);
-    }
-
-    #[test]
-    fn full_access_is_unknown_after_the_split() {
-        assert_eq!(full_access(true, || unreachable!()), Grant::Unknown);
+    fn a_yes_is_granted_and_a_no_is_denied() {
+        assert_eq!(access(true), Grant::Granted);
+        assert_eq!(access(false), Grant::Denied);
     }
 }

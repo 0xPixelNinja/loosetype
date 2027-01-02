@@ -34,7 +34,8 @@ impl Platform {
     pub fn suggested_shortcuts(self) -> Vec<Shortcut> {
         let others: &[&str] = match self {
             Self::Mac => &["MetaRight", "F5"],
-            Self::Windows | Self::Linux => &["F9", "CapsLock"],
+            Self::Windows => &["F9"],
+            Self::Linux => &["F9", "CapsLock"],
         };
         std::iter::once(self.default_shortcut())
             .chain(others.iter().map(|key| Shortcut::new([], key)))

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "../api";
-import type { Modifier, Shortcut } from "../generated/bindings";
+import type { Modifier, Platform, Shortcut } from "../generated/bindings";
 
 /** The app ends a pause by itself after three seconds, in case this window is gone. */
 const PAUSE_AGAIN = 1_000;
@@ -13,6 +13,10 @@ const MOUSE_KEYS: Partial<Record<number, string>> = {
   3: "MouseBack",
   4: "MouseForward",
 };
+
+/** A modifier alone or a mouse button. On the Mac only a listener with full access sees these. */
+export const isWatched = ({ key }: Shortcut) =>
+  MODIFIER_KEY.test(key) || Object.values(MOUSE_KEYS).includes(key);
 
 const KINDS: Record<string, Modifier> = {
   Control: "ctrl",
@@ -42,11 +46,11 @@ function modifiersOf(event: KeyboardEvent | MouseEvent, winDown = false): Modifi
 }
 
 /**
- * Takes the next shortcut pressed on the keyboard, also a modifier alone, and on Windows also two
- * modifiers or a middle or side mouse button. While it records, no key does anything else. Escape
- * stops it, and Tab stops it and moves on.
+ * Takes the next shortcut pressed on the keyboard, also a modifier alone, on Windows and the Mac
+ * also a middle or side mouse button, and on Windows two modifiers. While it records, no key does
+ * anything else. Escape stops it, and Tab stops it and moves on.
  */
-export function useRecorder(onRecord: (shortcut: Shortcut) => void, windows: boolean) {
+export function useRecorder(onRecord: (shortcut: Shortcut) => void, platform: Platform) {
   const api = useApi();
   const [isRecording, setRecording] = useState(false);
   const report = useRef(onRecord);
@@ -87,7 +91,7 @@ export function useRecorder(onRecord: (shortcut: Shortcut) => void, windows: boo
       if (event.key === "AltGraph") held.delete("ControlLeft");
       else if (!MODIFIER_KEY.test(event.code)) return take({ modifiers, key: event.code });
       held.add(event.code);
-      alone = modifiersAlone([...held], windows);
+      alone = modifiersAlone([...held], platform === "windows");
     };
     const up = (event: KeyboardEvent) => {
       swallow(event);
@@ -105,7 +109,8 @@ export function useRecorder(onRecord: (shortcut: Shortcut) => void, windows: boo
       const winDown = [...held].some((code) => code.startsWith("Meta"));
       if (event.type === "mouseup") take({ modifiers: modifiersOf(event, winDown), key });
     };
-    if (windows) {
+    const takesMouse = platform !== "linux";
+    if (takesMouse) {
       addEventListener("mousedown", button, true);
       addEventListener("mouseup", button, true);
     }
@@ -119,6 +124,6 @@ export function useRecorder(onRecord: (shortcut: Shortcut) => void, windows: boo
       removeEventListener("keyup", up, true);
       removeEventListener("blur", stop);
     };
-  }, [isRecording, windows]);
+  }, [isRecording, platform]);
   return { isRecording, toggle: () => setRecording((now) => !now) };
 }

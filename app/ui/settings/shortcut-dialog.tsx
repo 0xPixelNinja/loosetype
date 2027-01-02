@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ErrorCode, Shortcut } from "../generated/bindings";
+import type { ErrorCode, Platform, Shortcut } from "../generated/bindings";
 import {
   Button,
   FormChange,
@@ -16,7 +16,8 @@ import type { GroupProps } from "./save";
 
 const same = (a: Shortcut, b: Shortcut) => JSON.stringify(a) === JSON.stringify(b);
 
-export const REASONS: Partial<Record<ErrorCode, "taken" | "unsupported">> = {
+export const REASONS: Partial<Record<ErrorCode, "taken" | "unsupported" | "needs_access">> = {
+  permission_denied: "needs_access",
   shortcut_taken: "taken",
   shortcut_unsupported: "unsupported",
 };
@@ -55,11 +56,7 @@ export function ShortcutDialog(props: GroupProps & { onClose: () => void }) {
       onSubmit={() => void submit()}
       error={error}
     >
-      <Recorder
-        name={nameOf(shortcut, info.platform)}
-        windows={info.platform === "windows"}
-        onRecord={choose}
-      />
+      <Recorder name={nameOf(shortcut, info.platform)} platform={info.platform} onRecord={choose} />
       <Segments
         label={t("suggested")}
         options={info.suggested_shortcuts.map((suggested) => ({
@@ -88,16 +85,16 @@ export function ShortcutDialog(props: GroupProps & { onClose: () => void }) {
 /** The chosen key, and the button that records another. It has to sit inside the form. */
 function Recorder(props: {
   name: string;
-  windows: boolean;
+  platform: Platform;
   onRecord: (shortcut: Shortcut) => void;
 }) {
-  const { name, windows, onRecord } = props;
+  const { name, platform, onRecord } = props;
   const { t } = useTranslation("settings");
   const noteChange = useContext(FormChange);
   const recorder = useRecorder((shortcut) => {
     onRecord(shortcut);
     noteChange();
-  }, windows);
+  }, platform);
   return (
     <div>
       <div className="s-record">

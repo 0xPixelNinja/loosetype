@@ -19,6 +19,7 @@
   "taken": "Another program uses this key.",
   "unsupported": "This key is not supported.",
   "shortcut_fails": "The shortcut does not work.",
+  "needs_access": "Needs full access.",
   "microphone": "Microphone",
   "mic_missing": "Unplugged microphone",
   "mic_unplugged": "Not plugged in. Choose another one.",

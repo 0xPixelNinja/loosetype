@@ -45,6 +45,17 @@ test("adds a word with the keyboard and gives the focus back", async () => {
   await waitFor(() => expect(document.activeElement).toBe(button("Add word")));
 });
 
+test("says that the first word was added, and keeps the focus on the page", async () => {
+  const { api } = open("empty");
+  await userEvent.click(await screen.findByRole("button", { name: "Add word" }));
+  await userEvent.keyboard("Priya{Enter}");
+  await screen.findByRole("table");
+  expect(screen.getByRole("alert").textContent).toBe("Priya added");
+  await waitFor(() => expect(document.activeElement).toBe(button("Add word")));
+  await userEvent.keyboard("{Control>}n{/Control}Aino{Enter}");
+  await waitFor(async () => expect(await terms(api)).toEqual(["Priya", "Aino"]));
+});
+
 test("says under the field what is wrong", async () => {
   const { api } = open();
   await screen.findByRole("table");
@@ -88,6 +99,7 @@ test("deletes with undo", async () => {
   expect(document.activeElement).toBe(button("Priya Raman"));
   await userEvent.click(button("Undo"));
   await screen.findByText("rake ya vick");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Reykjavík restored"));
   expect(await terms(api)).toContain("Reykjavík");
 });
 

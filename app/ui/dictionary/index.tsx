@@ -25,6 +25,8 @@ export function Dictionary() {
   /** The row that was deleted, until the list no longer has it. */
   const removed = useRef<{ id: number; row: number }>(undefined);
   const [added, setAdded] = useState<number>();
+  /** The first word was added, and the button that led to it goes with the empty page. */
+  const isFirst = useRef(false);
 
   const open = (word?: DictionaryEntry) =>
     setDialog(({ turn }) => ({ ...(word ? { word } : {}), turn: turn + 1, isOpen: true }));
@@ -35,7 +37,7 @@ export function Dictionary() {
         event.key.toLowerCase() === "n" || (event.code === "KeyN" && !/^[a-z]$/i.test(event.key));
       if (!isN || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       event.preventDefault();
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      if (document.querySelector('.k-dialog, [role="menu"]')) return;
       /* The dialog gives the focus back to where it was. */
       addButton.current?.focus();
       open();
@@ -51,6 +53,12 @@ export function Dictionary() {
     const rows = page.current?.querySelectorAll<HTMLElement>("tbody th button") ?? [];
     (rows[Math.min(gone.row, rows.length - 1)] ?? addButton.current)?.focus();
   }, [data]);
+
+  useEffect(() => {
+    if (!isFirst.current || dialog.isOpen || !data?.length) return;
+    isFirst.current = false;
+    addButton.current?.focus();
+  }, [data, dialog.isOpen]);
 
   const words = data ? [...data].reverse() : [];
   const hasSearch = words.length > SEARCH_ABOVE;
@@ -70,7 +78,9 @@ export function Dictionary() {
     }
     showMessage(t("deleted", { word: word.term }), () => {
       void api.undoRemoveWord(word.id).then((undone) => {
-        if (undone.status === "error") showMessage(t("not_restored"));
+        showMessage(
+          undone.status === "ok" ? t("restored", { word: word.term }) : t("not_restored"),
+        );
       });
     });
   };
@@ -113,9 +123,11 @@ export function Dictionary() {
         word={dialog.word}
         isOpen={dialog.isOpen}
         onClose={() => setDialog((old) => ({ ...old, isOpen: false }))}
-        onAdded={(id) => {
+        onAdded={({ id, term }) => {
           setSearch("");
           setAdded(id);
+          isFirst.current = words.length === 0;
+          showMessage(t("added", { word: term }));
         }}
       />
     </Page>

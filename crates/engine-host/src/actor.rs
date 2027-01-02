@@ -19,12 +19,14 @@ pub(crate) enum Event {
     Prepare(Box<InstalledPack>),
     Transcribe(Box<Job>),
     Cancel,
+    /// The caller of the waiting detection has gone on without it.
+    GiveUp,
     Unload(SyncSender<()>),
     Stop,
     Worker(u64, Result<WorkerMessage>),
 }
 
-/// A `transcribe` call that waits for its answer.
+/// A `transcribe` or `identify` call that waits for its answer.
 pub(crate) struct Job {
     pub pack: InstalledPack,
     /// Only those the pack supports, most used first.
@@ -33,13 +35,21 @@ pub(crate) struct Job {
     pub audio: Private<Vec<u8>>,
     pub audio_ms: u32,
     pub failures: u32,
-    pub reply: SyncSender<Result<Transcript>>,
+    pub reply: Reply,
+}
+
+pub(crate) enum Reply {
+    Text(SyncSender<Result<Transcript>>),
+    Guess(SyncSender<Result<Option<Guess>>>),
 }
 
 impl Job {
-    fn answer(self, result: Result<Transcript>) {
-        // The caller waits until it gets this, so it is still there.
-        let _ = self.reply.send(result);
+    /// A caller that gave up is no longer listening, which is fine.
+    fn fail(self, code: ErrorCode) {
+        match self.reply {
+            Reply::Text(reply) => drop(reply.send(Err(code.into()))),
+            Reply::Guess(reply) => drop(reply.send(Err(code.into()))),
+        }
     }
 }
 
@@ -105,6 +115,7 @@ impl Actor {
                 Ok(Event::Prepare(pack)) => self.prepare(&pack),
                 Ok(Event::Transcribe(job)) => self.jobs.push_back(*job),
                 Ok(Event::Cancel) => self.cancel(),
+                Ok(Event::GiveUp) => self.give_up(),
                 Ok(Event::Unload(done)) => {
                     self.unload();
                     let _ = done.send(());
@@ -218,16 +229,30 @@ impl Actor {
                     language,
                     took_ms,
                 },
-            ) if id == done => {
-                if let Some(job) = self.jobs.pop_front() {
-                    job.answer(Ok(Transcript {
+            ) if id == done => match self.jobs.pop_front().map(|job| job.reply) {
+                Some(Reply::Text(reply)) => {
+                    let transcript = Transcript {
                         text,
                         language,
                         took_ms,
-                    }));
+                    };
+                    drop(reply.send(Ok(transcript)));
+                    self.rest();
                 }
-                self.rest();
-            }
+                _ => self.fail(ErrorCode::EngineProtocol),
+            },
+            (
+                Stage::Busy(id),
+                WorkerMessage::Detected {
+                    id: done, guess, ..
+                },
+            ) if id == done => match self.jobs.pop_front().map(|job| job.reply) {
+                Some(Reply::Guess(reply)) => {
+                    drop(reply.send(Ok(guess)));
+                    self.rest();
+                }
+                _ => self.fail(ErrorCode::EngineProtocol),
+            },
             // The answer to a cancelled request, which may have been done already.
             (
                 Stage::Cancelling(id),
@@ -243,7 +268,7 @@ impl Actor {
             ) if id == done && !worth_a_restart(code) && code != ErrorCode::Cancelled => {
                 // The engine is fine, the request is not.
                 if let Some(job) = self.jobs.pop_front() {
-                    job.answer(Err(code.into()));
+                    job.fail(code);
                 }
                 self.rest();
             }
@@ -280,10 +305,14 @@ impl Actor {
         let id = engine.next_id();
         let mut phrases = job.phrases.clone();
         let sent = loop {
-            let message = HostMessage::Transcribe {
-                id,
-                languages: job.languages.clone(),
-                phrases: phrases.clone(),
+            let languages = job.languages.clone();
+            let message = match job.reply {
+                Reply::Text(_) => HostMessage::Transcribe {
+                    id,
+                    languages,
+                    phrases: phrases.clone(),
+                },
+                Reply::Guess(_) => HostMessage::Detect { id, languages },
             };
             match engine.worker.send(&message, job.audio.expose()) {
                 // Too many names for one header: the later ones matter least.
@@ -337,14 +366,23 @@ impl Actor {
             if (job.failures > limits::ENGINE_RETRIES || !worth_a_restart(code))
                 && let Some(job) = self.jobs.pop_front()
             {
-                job.answer(Err(code.into()));
+                job.fail(code);
             }
+        }
+    }
+
+    /// A process stuck on a request is ended. One that is still loading goes on to its own
+    /// deadline, for the next dictation.
+    fn give_up(&mut self) {
+        self.jobs.clear();
+        if matches!(&self.engine, Some(engine) if matches!(engine.stage, Stage::Busy(_))) {
+            self.engine = None;
         }
     }
 
     fn cancel(&mut self) {
         for job in self.jobs.drain(..) {
-            job.answer(Err(ErrorCode::Cancelled.into()));
+            job.fail(ErrorCode::Cancelled);
         }
         // A load goes on: the next dictation needs it.
         if let Some(engine) = &mut self.engine
@@ -364,7 +402,7 @@ impl Actor {
 
     fn unload(&mut self) {
         for job in self.jobs.drain(..) {
-            job.answer(Err(ErrorCode::Cancelled.into()));
+            job.fail(ErrorCode::Cancelled);
         }
         self.engine = None;
     }

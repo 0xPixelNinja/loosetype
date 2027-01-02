@@ -48,6 +48,8 @@ export function LanguageRow(props: Props) {
   const held = useRef(false);
   const kind = status?.kind;
   const busy = status !== undefined && isBusy(status);
+  /* Cut off, and waiting for its next try: it can be stopped, as while it runs. */
+  const retrying = status?.kind === "stopped" && status.retrying;
 
   /* A button that had the focus can leave with a new state. The row keeps the focus. */
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the buttons change
@@ -71,7 +73,10 @@ export function LanguageRow(props: Props) {
     button = { label: t("again"), onPress: props.onDownload };
   } else if (status.kind === "stopped") {
     description = `${t("stopped", { percent: percent(status.percent) })}${reason(status.code)}`;
-    button = { label: t("again"), onPress: props.onDownload };
+    if (status.retrying) description += ` ${t("goes_on")}`;
+    button = status.retrying
+      ? { label: t("stop"), onPress: props.onStop }
+      : { label: t("again"), onPress: props.onDownload };
   } else if (status.kind === "available") {
     description = t("not_downloaded");
     button = { label: t("download"), onPress: props.onDownload };
@@ -124,7 +129,9 @@ export function LanguageRow(props: Props) {
             </Button>
           )}
           <span className="packs-more">
-            {!busy && <Menu label={t("more_for", { name: languageName(tag) })} items={items} />}
+            {!busy && !retrying && (
+              <Menu label={t("more_for", { name: languageName(tag) })} items={items} />
+            )}
           </span>
         </span>
       }

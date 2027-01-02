@@ -229,7 +229,7 @@ test("a download that stops can be tried again, and Cancel ends it", async () =>
   await openModel();
   await userEvent.click(screen.getByRole("radio", { name: /Spanish/ }));
   await userEvent.click(button("Download"));
-  await screen.findByText("You are offline.");
+  await screen.findByText("You are offline. The download goes on by itself.");
   expect(button("Try again")).toBeTruthy();
   await userEvent.click(button("Cancel"));
   expect(cancel).toHaveBeenCalledWith("example-es-it-pt");

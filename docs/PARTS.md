@@ -77,6 +77,7 @@ Facts that are easy to get wrong. Limits named here are in `contracts::limits`.
 ## Packs
 - Download to `*.part` and resume with `Range`. Check size and hash, unpack with a size limit, check again, then rename. A server may ignore `Range` and send everything.
 - Check free space for both packed and unpacked files. Stop after 60 s without progress. Keep the old pack until the new one has loaded once.
+- A download that the connection cut off is tried again after longer and longer pauses, also after the app was closed: `downloads/<id>/wanted` notes that it is still wanted. A stop by the user, a full disk and a wrong file end it for good.
 
 ## Storage
 - `rusqlite` stays at 0.43 because `rusqlite_migration` 2.9.0 needs it. Move to 0.44 when that library does.

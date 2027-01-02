@@ -24,6 +24,7 @@
   "not_downloaded": "Nicht geladen",
   "not_available": "Nicht verfügbar",
   "stopped": "Bei {{percent}} gestoppt.",
+  "goes_on": "Der Download geht von selbst weiter.",
   "check_connection": "Verbindung prüfen.",
   "free_space": "Speicherplatz freigeben.",
   "damaged": "Die Datei war beschädigt.",

@@ -337,6 +337,7 @@ fn packs() {
             PackStatus::Stopped {
                 code: ErrorCode::Offline,
                 percent: 48,
+                retrying: true,
             },
             PackStatus::Installed {
                 update_available: false,

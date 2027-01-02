@@ -1000,3 +1000,30 @@ fn the_words_of_a_deleted_one_cannot_be_copied_back() {
     );
     assert!(store.last().is_none());
 }
+
+#[test]
+fn an_old_recording_turned_into_text_does_not_become_the_last_one() {
+    let (cleaner, _asked) = Cleaner::new();
+    let store = RememberingStore::new(Arc::new(MemoryStore::default()), cleaner);
+    let audio = WavCodec.encode(&samples::speech_like(500)).unwrap();
+    let pack = installed(example_manifest().packs.remove(1));
+    for (id, started_at) in [("new", 2), ("old", 1)] {
+        let new = NewDictation {
+            id: id.into(),
+            started_at,
+            app_id: None,
+            app_name: None,
+            error: None,
+        };
+        store.save_recording(&new, &audio, 14).unwrap();
+        let transcript = Transcript {
+            text: id.into(),
+            language: tag("en"),
+            took_ms: 1,
+        };
+        store
+            .save_transcript(&new.id, &transcript, None, &pack)
+            .unwrap();
+    }
+    assert_eq!(store.last().unwrap().id, "new".into());
+}

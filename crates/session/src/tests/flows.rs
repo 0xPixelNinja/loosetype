@@ -298,8 +298,13 @@ fn a_retry_of_nothing_fails() {
 }
 
 #[test]
-fn unfinished_recordings_are_offered_for_a_retry_at_start() {
+fn with_nothing_kept_unfinished_recordings_are_only_offered_for_a_retry() {
     let (keys, audio, packs, clock, parts) = fakes("again");
+    let keep_nothing = Settings {
+        retention_days: 0,
+        ..settings(PressMode::Hold)
+    };
+    parts.store.save_settings(&keep_nothing).unwrap();
     let new = NewDictation {
         id: "left".into(),
         started_at: FakeClock::START,
@@ -308,8 +313,9 @@ fn unfinished_recordings_are_offered_for_a_retry_at_start() {
         error: None,
     };
     let recording = WavCodec.encode(&samples::speech_like(200)).unwrap();
-    parts.store.save_recording(&new, &recording, 14).unwrap();
+    parts.store.save_recording(&new, &recording, 0).unwrap();
     let mut rig = Rig::start(keys, audio, packs, clock, parts);
+    rig.settle();
     assert!(rig.store.unfinished().unwrap().is_empty());
     assert_eq!(rig.history()[0].state, DictationState::Failed);
     assert_eq!(rig.desktop.clipboard(), None);

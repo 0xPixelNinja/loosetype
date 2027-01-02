@@ -16,7 +16,8 @@
   {
     "kind": "stopped",
     "code": "offline",
-    "percent": 48
+    "percent": 48,
+    "retrying": true
   },
   {
     "kind": "installed",

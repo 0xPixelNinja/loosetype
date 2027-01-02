@@ -13,6 +13,7 @@ pub struct Last {
     pub id: DictationId,
     pub original: Private<String>,
     pub text: Private<String>,
+    started_at: i64,
 }
 
 pub struct RememberingStore {
@@ -64,13 +65,23 @@ impl Store for RememberingStore {
         pack: &InstalledPack,
     ) -> Result<()> {
         let text = cleaned.unwrap_or(&transcript.text);
-        if !text.expose().trim().is_empty() {
+        // A deleted dictation is not found, and its words are not kept.
+        if !text.expose().trim().is_empty()
+            && let Ok(spoken) = self.store.dictation(id)
+        {
             let mut newest = self.newest();
-            if !newest.deleted.contains(id) {
+            // One left by the last run must not pass for newer than what was said since.
+            let is_old = spoken.state == DictationState::Recorded
+                && newest
+                    .last
+                    .as_ref()
+                    .is_some_and(|last| last.started_at > spoken.started_at);
+            if !newest.deleted.contains(id) && !is_old {
                 newest.last = Some(Last {
                     id: id.clone(),
                     original: transcript.text.clone(),
                     text: text.clone(),
+                    started_at: spoken.started_at,
                 });
             }
         }

@@ -283,3 +283,222 @@ fn goes_on_after_the_app_restarts_during_a_download() {
     assert_eq!(install(&packs, "vad"), done());
     assert!(world.server.ranges()[1].is_some_and(|from| from > 0));
 }
+
+/// With pauses short enough to see the next try.
+fn eager() -> Options {
+    Options {
+        retry_pauses: vec![Duration::from_millis(50)],
+        ..options()
+    }
+}
+
+/// Long enough for several tries with those pauses.
+fn settle() {
+    std::thread::sleep(Duration::from_millis(500));
+}
+
+#[test]
+fn a_cut_download_goes_on_by_itself_from_where_it_stopped() {
+    let (world, list) = world();
+    let packs = world.open_with(&list, eager());
+    world.server.then(ServerFault::CutAfter(1_000));
+
+    let (sender, receiver) = unbounded();
+    packs.install(&"vad".into(), sender).unwrap();
+
+    let stopped = wait(&receiver).pop().unwrap();
+    assert!(matches!(
+        stopped,
+        PackStatus::Stopped { retrying: true, .. }
+    ));
+    assert_eq!(wait(&receiver).pop(), Some(done()));
+    assert_eq!(world.server.ranges(), [None, Some(1_000)]);
+}
+
+#[test]
+fn keeps_trying_until_the_server_answers_again() {
+    let (world, list) = world();
+    let packs = world.open_with(&list, eager());
+    for _ in 0..4 {
+        world.server.then(ServerFault::Status(503));
+    }
+
+    let (sender, receiver) = unbounded();
+    packs.install(&"vad".into(), sender).unwrap();
+
+    for _ in 0..4 {
+        assert_eq!(
+            code(&wait(&receiver).pop().unwrap()),
+            ErrorCode::DownloadFailed
+        );
+    }
+    assert_eq!(wait(&receiver).pop(), Some(done()));
+    assert_eq!(world.server.ranges().len(), 5);
+}
+
+#[test]
+fn pauses_between_the_tries() {
+    let (world, list) = world();
+    let pause = Duration::from_millis(300);
+    let packs = world.open_with(
+        &list,
+        Options {
+            retry_pauses: vec![pause],
+            ..options()
+        },
+    );
+    world.server.then(ServerFault::Status(503));
+    let (sender, receiver) = unbounded();
+    packs.install(&"vad".into(), sender).unwrap();
+    wait(&receiver);
+    let stopped = Instant::now();
+
+    assert_eq!(wait(&receiver).pop(), Some(done()));
+    assert!(stopped.elapsed() >= pause - Duration::from_millis(50));
+}
+
+/// Leaves a download that the closing app cut off.
+fn cut_off_by_closing(world: &World, list: &List) {
+    let packs = world.open_with(
+        list,
+        Options {
+            stall_limit: Duration::from_secs(30),
+            ..options()
+        },
+    );
+    world.server.then(ServerFault::StallAfter(70_000));
+    let (sender, receiver) = unbounded();
+    packs.install(&"vad".into(), sender).unwrap();
+    while !matches!(
+        receiver.recv_timeout(Duration::from_secs(5)).unwrap().status,
+        PackStatus::Downloading { done_bytes, .. } if done_bytes > 0
+    ) {}
+}
+
+#[test]
+fn goes_on_by_itself_after_the_app_was_closed() {
+    let (world, list) = world();
+    cut_off_by_closing(&world, &list);
+
+    let packs = world.open(&list);
+    let (sender, receiver) = unbounded();
+    packs.resume(sender).unwrap();
+
+    assert_eq!(wait(&receiver).pop(), Some(done()));
+    assert!(world.server.ranges()[1].is_some_and(|from| from > 0));
+    assert!(packs.installed(&"vad".into()).is_some());
+}
+
+#[test]
+fn one_that_waited_for_its_next_try_goes_on_after_a_restart_too() {
+    let (world, list) = world();
+    let packs = world.open(&list);
+    world.server.then(ServerFault::CutAfter(1_000));
+    install(&packs, "vad");
+    drop(packs);
+
+    let packs = world.open(&list);
+    let (sender, receiver) = unbounded();
+    packs.resume(sender).unwrap();
+
+    assert_eq!(wait(&receiver).pop(), Some(done()));
+    assert_eq!(world.server.ranges(), [None, Some(1_000)]);
+}
+
+#[test]
+fn one_the_user_stopped_stays_stopped() {
+    let (world, list) = world();
+    let id = PackId::from("vad");
+    let packs = world.open_with(&list, eager());
+    world.server.then(ServerFault::StallAfter(70_000));
+    let (sender, receiver) = unbounded();
+    packs.install(&id, sender).unwrap();
+    while !matches!(
+        receiver.recv_timeout(Duration::from_secs(5)).unwrap().status,
+        PackStatus::Downloading { done_bytes, .. } if done_bytes > 0
+    ) {}
+    packs.cancel(&id).unwrap();
+    let stopped = wait(&receiver).pop().unwrap();
+    assert!(matches!(
+        stopped,
+        PackStatus::Stopped {
+            retrying: false,
+            ..
+        }
+    ));
+    drop(packs);
+
+    let packs = world.open_with(&list, eager());
+    let (sender, _receiver) = unbounded();
+    packs.resume(sender).unwrap();
+    settle();
+    assert_eq!(world.server.ranges().len(), 1);
+}
+
+#[test]
+fn stopping_one_that_waits_for_its_next_try_ends_the_tries() {
+    let (world, list) = world();
+    let id = PackId::from("vad");
+    let packs = world.open(&list);
+    world.server.then(ServerFault::CutAfter(1_000));
+    let (sender, receiver) = unbounded();
+    packs.install(&id, sender).unwrap();
+    wait(&receiver);
+
+    packs.cancel(&id).unwrap();
+
+    let stopped = wait(&receiver).pop().unwrap();
+    assert_eq!(packs.status(&id).unwrap(), stopped);
+    assert!(matches!(
+        stopped,
+        PackStatus::Stopped {
+            code: ErrorCode::Cancelled,
+            retrying: false,
+            ..
+        }
+    ));
+    let (sender, _receiver) = unbounded();
+    packs.resume(sender).unwrap();
+    settle();
+    assert_eq!(world.server.ranges().len(), 1);
+}
+
+/// One try, and neither another by itself nor one at the next start.
+fn gives_up(world: &World, list: &List, options: fn() -> Options, why: ErrorCode) {
+    let packs = world.open_with(list, options());
+    let status = install(&packs, "vad");
+    assert_eq!(code(&status), why);
+    assert!(matches!(
+        status,
+        PackStatus::Stopped {
+            retrying: false,
+            ..
+        }
+    ));
+    let asked = world.server.ranges().len();
+    settle();
+    drop(packs);
+
+    let packs = world.open_with(list, options());
+    let (sender, _receiver) = unbounded();
+    packs.resume(sender).unwrap();
+    settle();
+    assert_eq!(world.server.ranges().len(), asked);
+}
+
+#[test]
+fn a_full_disk_is_not_tried_again() {
+    let (world, list) = world();
+    let full = || Options {
+        free_bytes: |_| Some(1000),
+        ..eager()
+    };
+    gives_up(&world, &list, full, ErrorCode::DiskFull);
+}
+
+#[test]
+fn a_wrong_file_is_not_tried_again() {
+    let (world, list) = world();
+    world.server.then(ServerFault::Corrupt);
+    gives_up(&world, &list, eager, ErrorCode::HashMismatch);
+}

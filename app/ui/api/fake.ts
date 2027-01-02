@@ -551,7 +551,7 @@ export function createFake(options: FakeOptions = {}): Api {
       const step = (percent: number) => {
         if (percent > 0 && status.get(id)?.kind !== "downloading") return;
         if (scene === "offline" && percent >= 48) {
-          setPack(id, { kind: "stopped", code: "offline", percent });
+          setPack(id, { kind: "stopped", code: "offline", percent, retrying: true });
         } else if (percent >= 100) {
           setPack(id, { kind: "installed", update_available: false });
         } else {
@@ -560,9 +560,11 @@ export function createFake(options: FakeOptions = {}): Api {
             done_bytes: (total_bytes * percent) / 100,
             total_bytes,
           });
-          setTimeout(() => step(percent + 4), 120 * pace);
+          setTimeout(() => step(percent + 4), stepTime * pace);
         }
       };
+      /* A larger pack takes longer. */
+      const stepTime = 120 * Math.max(1, total_bytes / 100_000_000);
       step(0);
       return ok(null);
     },

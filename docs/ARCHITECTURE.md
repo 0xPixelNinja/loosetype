@@ -36,6 +36,8 @@ Every crate depends on `crates/contracts` and on no other part. The engine progr
 
 Any active phase can end in `Cancelled` or `Failed`.
 
+A recording that was saved and never turned into text, as when the app is closed while the user talks, gets one try after the next start. It goes into history and is not typed or copied, and any new dictation goes first. With nothing kept, it only waits in history for a retry.
+
 - **Cancel.** A recording of one second or more is saved and deleted at once, so the bar can offer an undo. A shorter one is dropped. Another key soon after a lone modifier cancels without a message and keeps nothing.
 - **Overlap.** A new recording may start while earlier ones are processed. Each has its own phase, and results are delivered in the order they were spoken. When three wait, the next press is refused and the bar says so.
 

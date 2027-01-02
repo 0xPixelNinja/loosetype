@@ -31,6 +31,7 @@ mod parts;
 mod pipeline;
 mod queue;
 mod quit;
+mod recovered;
 mod report;
 mod runtime;
 mod save;

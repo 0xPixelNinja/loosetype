@@ -11,6 +11,7 @@ mod news;
 mod overlap;
 mod quit;
 mod random;
+mod recovered;
 mod rig;
 mod safety;
 mod threads;

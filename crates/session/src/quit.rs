@@ -24,6 +24,13 @@ impl Core {
             .filter(|d| d.gate.shut())
             .map(|d| d.run)
             .collect();
+        // The engine ends with the app, and what it was at work on must not count as failed.
+        if let Some(run) = self.processing
+            && let Some(dictation) = self.dictation(run)
+        {
+            dictation.gate.cancel();
+        }
+        self.leave_recovery();
         // While arming the field is unchecked, so nothing of that is kept.
         let mut open: Vec<u64> = self
             .dictations

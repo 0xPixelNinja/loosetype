@@ -386,7 +386,9 @@ export type PackProgress = {
 
 export type PackStatus = { kind: "available" } | { kind: "waiting" } | { kind: "downloading"; done_bytes: number; total_bytes: number } | { kind: "checking" } | 
 /**  The part already downloaded is kept and used again. */
-{ kind: "stopped"; code: ErrorCode; percent: number } | { kind: "installed"; update_available: boolean };
+{ kind: "stopped"; code: ErrorCode; percent: number; 
+/**  It was cut off and goes on by itself. */
+retrying: boolean } | { kind: "installed"; update_available: boolean };
 
 export type PackView = {
 	pack: Pack,

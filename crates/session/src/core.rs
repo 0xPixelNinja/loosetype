@@ -6,6 +6,7 @@ use loosetype_contracts::*;
 
 use crate::message::{Msg, Step};
 use crate::queue::Dictation;
+use crate::recovered::Recovered;
 use crate::runtime::Runtime;
 use crate::{Devices, Services};
 
@@ -43,6 +44,7 @@ pub(crate) struct Core {
     pub cancelling: bool,
     /// What the keys were last told about recording.
     keys_told: bool,
+    pub recovered: Recovered,
 }
 
 impl Core {
@@ -55,7 +57,7 @@ impl Core {
         keys: Sender<HotkeyEvent>,
     ) -> Result<Self> {
         let settings = services.store.settings()?;
-        keep_unfinished(services.store.as_ref());
+        let recovered = Recovered::read(services.store.as_ref());
         devices
             .hotkeys
             .lock()
@@ -83,6 +85,7 @@ impl Core {
             processing: None,
             cancelling: false,
             keys_told: false,
+            recovered,
         })
     }
 
@@ -96,7 +99,8 @@ impl Core {
                 let _ = reply.send(self.bar.clone());
             }
             Msg::Busy(reply) => {
-                let _ = reply.send(!self.dictations.is_empty());
+                let busy = !self.dictations.is_empty() || self.recovered.is_at_work();
+                let _ = reply.send(busy);
             }
             Msg::Settings(settings) => self.settings_changed(settings),
             Msg::LanguageChosen => {
@@ -147,6 +151,7 @@ impl Core {
     /// Whether anything can change without a message.
     pub fn needs_ticks(&self) -> bool {
         !self.dictations.is_empty()
+            || self.recovered.is_waiting()
             || self.bar_until.is_some()
             || self.keys_told != self.recording().is_some()
     }
@@ -268,16 +273,5 @@ fn english() -> LanguageTag {
     match LanguageTag::parse("en") {
         Ok(tag) => tag,
         Err(_) => unreachable!("`en` is a language tag"),
-    }
-}
-
-/// What the last run saved and never transcribed stays in history with its retry button.
-fn keep_unfinished(store: &dyn Store) {
-    let marked = store.unfinished().and_then(|ids| {
-        ids.iter()
-            .try_for_each(|id| store.save_failure(id, ErrorCode::Internal))
-    });
-    if let Err(error) = marked {
-        tracing::warn!(code = %error.code, "unfinished recordings not marked");
     }
 }

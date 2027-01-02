@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use loosetype_contracts::{
     EngineFile, Error, ErrorCode, InstalledPack, LanguageTag, ModelChoice, Pack, PackId, PackKind,
@@ -22,6 +22,8 @@ const BUNDLED: &str = include_str!("../manifest.json");
 pub struct Options {
     /// A download with nothing new for this long stops.
     pub stall_limit: Duration,
+    /// The pauses before a download that was cut off is tried again. The last one repeats.
+    pub retry_pauses: Vec<Duration>,
     /// The free space of the disk that holds a folder, or `None` if unknown.
     pub free_bytes: fn(&Path) -> Option<u64>,
     /// The memory of this computer, which decides whether a larger engine is used.
@@ -32,6 +34,9 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             stall_limit: Duration::from_millis(limits::DOWNLOAD_STALL_MS.into()),
+            retry_pauses: limits::DOWNLOAD_RETRY_MS
+                .map(|ms| Duration::from_millis(ms.into()))
+                .into(),
             free_bytes: disk::free_bytes,
             memory_mb: 0,
         }
@@ -60,6 +65,8 @@ pub(crate) struct State {
     queue: VecDeque<Job>,
     active: Option<Active>,
     stopped: HashMap<PackId, (ErrorCode, u8)>,
+    /// Cut off, and waiting until it is time for the next try.
+    later: Vec<(Instant, Job)>,
     closed: bool,
 }
 
@@ -67,6 +74,8 @@ struct Job {
     id: PackId,
     cancel: Arc<AtomicBool>,
     progress: Sender<PackProgress>,
+    /// Tries in a row that brought nothing new.
+    fruitless: usize,
 }
 
 struct Active {
@@ -246,6 +255,31 @@ impl Inner {
             || state.queue.iter().any(|j| j.id == *id)
     }
 
+    fn is_waiting_to_retry(state: &State, id: &PackId) -> bool {
+        state.later.iter().any(|(_, job)| job.id == *id)
+    }
+
+    /// Moves the retries that are due to the queue. Returns how long until the next one.
+    fn take_due(state: &mut State) -> Option<Duration> {
+        let now = Instant::now();
+        while let Some(due) = state.later.iter().position(|(at, _)| *at <= now) {
+            let (_, job) = state.later.remove(due);
+            state.stopped.remove(&job.id);
+            state.queue.push_back(job);
+        }
+        state.later.iter().map(|(at, _)| *at - now).min()
+    }
+
+    /// There as long as a download is wanted and not done, so that it survives the app.
+    fn wanted(&self, id: &PackId) -> std::path::PathBuf {
+        self.shelf.downloads(id).join("wanted")
+    }
+
+    fn forget_wish(&self, id: &PackId) {
+        // Fails when there is none.
+        let _ = std::fs::remove_file(self.wanted(id));
+    }
+
     fn run(&self) {
         // The stall limit is kept by `Fetch`. This one, later, only ends a read nobody waits for.
         let client = Client::builder()
@@ -260,6 +294,7 @@ impl Inner {
                     if state.closed {
                         return;
                     }
+                    let next = Self::take_due(&mut state);
                     if let Some(job) = state.queue.pop_front() {
                         state.active = Some(Active {
                             id: job.id.clone(),
@@ -269,47 +304,97 @@ impl Inner {
                         });
                         break job;
                     }
-                    state = self
-                        .wake
-                        .wait(state)
-                        .unwrap_or_else(PoisonError::into_inner);
+                    state = match next {
+                        Some(pause) => {
+                            let waited = self.wake.wait_timeout(state, pause);
+                            waited.unwrap_or_else(PoisonError::into_inner).0
+                        }
+                        None => self
+                            .wake
+                            .wait(state)
+                            .unwrap_or_else(PoisonError::into_inner),
+                    };
                 }
             };
-            self.work(&job, client.as_ref());
+            self.work(job, client.as_ref());
         }
     }
 
-    fn work(&self, job: &Job, client: std::result::Result<&Client, &reqwest::Error>) {
+    fn work(&self, mut job: Job, client: std::result::Result<&Client, &reqwest::Error>) {
+        if job.fruitless > 0 {
+            report(&job, PackStatus::Waiting);
+        }
+        let had = self.downloaded_bytes(&job.id);
         let mut reached = 0;
         let result = client
             .map_err(|e| Error::with_detail(ErrorCode::DownloadFailed, e))
-            .and_then(|client| self.install_job(job, client, &mut reached));
-        let status = match result {
-            Ok(()) => PackStatus::Installed {
-                update_available: false,
-            },
-            Err(e) => {
-                tracing::warn!(pack = %job.id, code = %e.code, "pack not installed");
-                PackStatus::Stopped {
-                    code: e.code,
-                    percent: reached,
-                }
-            }
-        };
+            .and_then(|client| self.install_job(&job, client, &mut reached));
+        let failed = result.err().map(|e| {
+            tracing::warn!(pack = %job.id, code = %e.code, "pack not installed");
+            e.code
+        });
+        // An attempt that did not get to the server still says how much is here.
+        if failed.is_some() && reached == 0 {
+            reached = self
+                .listed(&job.id)
+                .and_then(|p| self.partial(p))
+                .unwrap_or(0);
+        }
+        // What the connection did, and may do differently next time. Not a full disk or a file
+        // that is not the one in the list.
+        let cut_off = matches!(
+            failed,
+            Some(ErrorCode::Offline | ErrorCode::DownloadStalled | ErrorCode::DownloadFailed)
+        );
+        if self.downloaded_bytes(&job.id) > had {
+            job.fruitless = 0;
+        }
+
         let mut state = self.lock();
         let removed = state.active.take().is_some_and(|a| a.removed);
-        match status {
-            PackStatus::Stopped { code, percent }
-                if !removed && !Self::is_busy(&state, &job.id) =>
-            {
-                state.stopped.insert(job.id.clone(), (code, percent));
+        let replaced = removed || Self::is_busy(&state, &job.id);
+        // A cancel that came too late for the fetch to see it.
+        let cancelled = job.cancel.load(Ordering::SeqCst);
+        let retrying = cut_off && !replaced && !cancelled && !state.closed;
+        let status = match failed {
+            None => PackStatus::Installed {
+                update_available: false,
+            },
+            Some(code) => PackStatus::Stopped {
+                code,
+                percent: reached,
+                retrying,
+            },
+        };
+        match failed {
+            Some(code) if !replaced => {
+                state.stopped.insert(job.id.clone(), (code, reached));
             }
             _ => {
                 state.stopped.remove(&job.id);
             }
         }
-        drop(state);
-        report(job, status);
+        // A cancel takes the wish itself, and closing the app must leave it.
+        if !cut_off && failed != Some(ErrorCode::Cancelled) && !replaced {
+            self.forget_wish(&job.id);
+        }
+        report(&job, status);
+        if retrying {
+            let pauses = &self.options.retry_pauses;
+            if let Some(&pause) = pauses.get(job.fruitless).or(pauses.last()) {
+                job.fruitless += 1;
+                state.later.push((Instant::now() + pause, job));
+            }
+        }
+    }
+
+    /// How much of the download of `id` is on disk.
+    fn downloaded_bytes(&self, id: &PackId) -> u64 {
+        std::fs::read_dir(self.shelf.downloads(id))
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some(entry.ok()?.metadata().ok()?.len()))
+            .sum()
     }
 
     fn install_job(&self, job: &Job, client: &Client, reached: &mut u8) -> Result<()> {
@@ -374,6 +459,7 @@ impl Inner {
             .filter(|a| !a.cancel.load(Ordering::SeqCst))
             .map(|a| &a.id)
             .chain(state.queue.iter().map(|j| &j.id))
+            .chain(state.later.iter().map(|(_, j)| &j.id))
             .filter_map(|id| self.listed(id).cloned());
         installed.chain(wanted).flat_map(|p| p.requires).collect()
     }
@@ -432,13 +518,19 @@ impl PackManager for Packs {
         if state.queue.iter().any(|j| j.id == *id) {
             return Ok(PackStatus::Waiting);
         }
+        let retrying = Inner::is_waiting_to_retry(&state, id);
         let stopped = state
             .stopped
             .get(id)
-            .map(|&(code, percent)| PackStatus::Stopped { code, percent });
+            .map(|&(code, percent)| PackStatus::Stopped {
+                code,
+                percent,
+                retrying,
+            });
         let damaged = || PackStatus::Stopped {
             code: ErrorCode::PackDamaged,
             percent: 0,
+            retrying: false,
         };
         Ok(match inner.find(id) {
             Found::Intact(installed) => {
@@ -460,6 +552,7 @@ impl PackManager for Packs {
                         .map(|percent| PackStatus::Stopped {
                             code: ErrorCode::Cancelled,
                             percent,
+                            retrying: false,
                         })
                 })
                 .unwrap_or(PackStatus::Available),
@@ -480,10 +573,19 @@ impl PackManager for Packs {
             return Ok(());
         }
         state.stopped.remove(id);
+        // Asked for by hand, it starts at once.
+        state.later.retain(|(_, job)| job.id != *id);
+        // Without this note it still downloads, but does not go on after the app was closed.
+        let note = std::fs::create_dir_all(inner.shelf.downloads(id))
+            .and_then(|()| std::fs::write(inner.wanted(id), []));
+        if let Err(error) = note {
+            tracing::warn!(pack = %id, kind = ?error.kind(), "download not noted");
+        }
         let job = Job {
             id: id.clone(),
             cancel: Arc::default(),
             progress,
+            fruitless: 0,
         };
         // Never blocks while the lock is held.
         let _ = job.progress.try_send(PackProgress {
@@ -503,14 +605,35 @@ impl PackManager for Packs {
         if let Some(active) = state.active.as_ref().filter(|a| a.id == *id) {
             active.cancel.store(true, Ordering::SeqCst);
         }
-        if let Some(index) = state.queue.iter().position(|j| j.id == *id)
-            && let Some(job) = state.queue.remove(index)
-        {
+        inner.forget_wish(id);
+        let queued = state.queue.iter().position(|j| j.id == *id);
+        let later = state.later.iter().position(|(_, j)| j.id == *id);
+        let waiting = queued
+            .and_then(|index| state.queue.remove(index))
+            .or_else(|| later.map(|index| state.later.remove(index).1));
+        if let Some(job) = waiting {
             let percent = inner.listed(id).and_then(|p| inner.partial(p)).unwrap_or(0);
             let code = ErrorCode::Cancelled;
             state.stopped.insert(job.id.clone(), (code, percent));
             drop(state);
-            report(&job, PackStatus::Stopped { code, percent });
+            report(
+                &job,
+                PackStatus::Stopped {
+                    code,
+                    percent,
+                    retrying: false,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn resume(&self, progress: Sender<PackProgress>) -> Result<()> {
+        let inner = &self.inner;
+        for pack in &inner.catalog {
+            if inner.wanted(&pack.id).exists() {
+                self.install(&pack.id, progress.clone())?;
+            }
         }
         Ok(())
     }
@@ -538,6 +661,7 @@ impl PackManager for Packs {
             active.removed = true;
         }
         state.queue.retain(|j| j.id != *id);
+        state.later.retain(|(_, j)| j.id != *id);
         state.stopped.remove(id);
         inner.shelf.remove(id)?;
         let needed = inner.needed(&state);

@@ -168,6 +168,7 @@ export function usePractice(
       <div className="setup-why">
         <StatusLine isError>
           {t(download.kind === "stopped" ? "download_stopped" : "locked")}
+          {download.kind === "stopped" && download.retrying && ` ${t("goes_on")}`}
         </StatusLine>
         <Button
           onPress={() => {

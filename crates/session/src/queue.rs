@@ -135,6 +135,7 @@ impl Core {
         if self.processing == Some(run) {
             self.processing = None;
         }
+        self.recovery_done(run);
     }
 
     pub fn engine_cancelled(&mut self) {
@@ -145,6 +146,7 @@ impl Core {
     pub fn advance(&mut self) {
         self.deliver_next();
         self.process_next();
+        self.recover_next();
     }
 
     /// Only the oldest is delivered, and not into the keys the user holds to record the next.
@@ -176,6 +178,10 @@ impl Core {
 
     /// Transcribes the oldest one that has not been, if it is on disk and the engine is free.
     fn process_next(&mut self) {
+        let is_ready = self.dictations.iter().any(|d| d.ready.is_some());
+        if is_ready && self.recovered.is_at_work() {
+            self.give_way();
+        }
         // A cancel still on its way could hit the next one.
         if self.processing.is_some() || self.cancelling {
             return;
@@ -200,7 +206,13 @@ impl Core {
             .work(Box::new(move || pipeline.prepare(speech)));
     }
 
-    fn pipeline(&self, run: u64, gate: Arc<Gate>, settings: Settings, detect: bool) -> Pipeline {
+    pub fn pipeline(
+        &self,
+        run: u64,
+        gate: Arc<Gate>,
+        settings: Settings,
+        detect: bool,
+    ) -> Pipeline {
         Pipeline {
             services: self.services.clone(),
             settings,
@@ -225,6 +237,7 @@ impl Core {
     /// History deletes this one, or all of them: what of it is being processed is not
     /// delivered. A recording under way is not in history yet and goes on.
     pub fn forget(&mut self, only: Option<&DictationId>) {
+        self.call_off_recovery(|id| only.is_none_or(|only| only == id));
         let gone: Vec<u64> = self
             .dictations
             .iter()
@@ -321,6 +334,7 @@ impl Core {
     /// yet when this was asked for.
     pub fn queue_saved(&mut self, id: DictationId, language: Option<LanguageTag>) -> Result<()> {
         self.room()?;
+        self.call_off_recovery(|old| *old == id);
         if matches!(&self.held, Some(
             BarState::Copied { id: held, .. } | BarState::Failed { id: Some(held), .. }
         ) if *held == id)

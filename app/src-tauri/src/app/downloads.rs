@@ -60,7 +60,11 @@ impl Inner {
             return;
         }
         let (packs, id) = (&self.services.packs, PackId::from(DETECTOR_PACK));
-        if matches!(packs.status(&id), Ok(PackStatus::Installed { .. })) {
+        // One that waits for its next try keeps its pause.
+        if matches!(
+            packs.status(&id),
+            Ok(PackStatus::Installed { .. } | PackStatus::Stopped { retrying: true, .. })
+        ) {
             return;
         }
         if let Err(error) = packs.install(&id, self.downloads.clone()) {

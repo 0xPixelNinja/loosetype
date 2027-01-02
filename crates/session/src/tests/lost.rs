@@ -8,7 +8,7 @@ use loosetype_contracts::*;
 
 use super::rig::*;
 use super::threads::running;
-use crate::message::Command;
+use crate::message::{Command, Msg};
 
 /// A is being transcribed; B was recorded after it and then cancelled.
 fn a_busy_b_cancelled() -> (Rig, Stalled, DictationId) {
@@ -171,4 +171,30 @@ fn keep_nothing_keeps_nothing_when_the_save_failed() {
     rig.release();
     assert_eq!(rig.desktop.typed().len(), 1);
     assert!(rig.crash().unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn the_session_says_it_is_busy_while_the_bar_says_typed() {
+    let mut rig = Rig::new();
+    let busy = |rig: &mut Rig| {
+        let (reply, answer) = bounded(1);
+        rig.core.handle(Msg::Busy(reply));
+        answer.recv().unwrap()
+    };
+    assert!(!busy(&mut rig));
+    rig.press();
+    rig.say(1_000);
+    rig.let_go();
+    let a = rig.stall_job("transcribe");
+    rig.press();
+    rig.say(1_500);
+    rig.release();
+    a.release_and_join();
+    rig.deliver_messages();
+    let b = rig.stall_job("transcribe");
+    while rig.desktop.typed().is_empty() && rig.run_job() {}
+    assert!(matches!(rig.core.bar, BarState::Typed { .. }));
+    assert!(busy(&mut rig));
+    b.finish(&mut rig);
+    assert!(!busy(&mut rig));
 }

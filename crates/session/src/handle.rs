@@ -90,6 +90,13 @@ impl Session {
         answer.recv().map_err(|_| ErrorCode::Internal.into())
     }
 
+    /// Whether a dictation is recorded or processed, which the bar alone does not tell.
+    pub fn is_busy(&self) -> Result<bool> {
+        let (reply, answer) = bounded(1);
+        self.send(Msg::Busy(reply))?;
+        answer.recv().map_err(|_| ErrorCode::Internal.into())
+    }
+
     /// Call it after every saved change. A recording that has not ended takes the new language.
     pub fn settings_changed(&self, settings: Settings) -> Result<()> {
         self.send(Msg::Settings(settings))

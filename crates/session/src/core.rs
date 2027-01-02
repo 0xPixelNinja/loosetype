@@ -89,6 +89,9 @@ impl Core {
             Msg::BarState(reply) => {
                 let _ = reply.send(self.bar.clone());
             }
+            Msg::Busy(reply) => {
+                let _ = reply.send(!self.dictations.is_empty());
+            }
             Msg::Settings(settings) => self.settings_changed(settings),
             Msg::LanguageChosen => {
                 self.chosen = true;

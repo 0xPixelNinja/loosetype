@@ -137,10 +137,7 @@ impl Inner {
 
     pub fn remove_pack(&self, id: PackId) -> Result<()> {
         // The engine keeps its files open, and ending it would end a dictation too.
-        if matches!(
-            self.session(|session| session.bar_state())?,
-            BarState::Listening { .. } | BarState::Working
-        ) {
+        if self.session(|session| session.is_busy())? {
             return Err(ErrorCode::Busy.into());
         }
         self.services.transcriber.unload();

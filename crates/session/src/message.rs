@@ -9,6 +9,8 @@ pub(crate) enum Msg {
     Key(HotkeyEvent),
     Command(Command, Sender<Result<()>>),
     BarState(Sender<BarState>),
+    /// Whether a dictation is recorded or processed.
+    Busy(Sender<bool>),
     Settings(Settings),
     /// The user chose the dictation language by hand.
     LanguageChosen,

@@ -23,6 +23,12 @@ export type SelectProps<T extends string> = {
   wide?: boolean;
 };
 
+/** The list puts its value before its name. Everything else on the page is read the other way. */
+function nameFirst(ids = "") {
+  const [value, ...name] = ids.split(" ");
+  return [...name, value].join(" ");
+}
+
 export function Select<T extends string>(props: SelectProps<T>) {
   const noteChange = useContext(FormChange);
   const { label, options, value, onChange, placeholder = "", isDisabled = false, wide } = props;
@@ -42,7 +48,12 @@ export function Select<T extends string>(props: SelectProps<T>) {
       }}
     >
       {label !== undefined && <Label>{label}</Label>}
-      <AriaButton className="k-select-button">
+      <AriaButton
+        className="k-select-button"
+        render={(button) => (
+          <button {...button} aria-labelledby={nameFirst(button["aria-labelledby"])} />
+        )}
+      >
         <SelectValue className="k-select-value" />
         <Icon name="down" />
       </AriaButton>

@@ -57,5 +57,11 @@
   "open_settings": "Einstellungen öffnen",
   "none": "Noch keine Diktate",
   "none_hold": "<key/> halten und reden, in jeder App.",
-  "none_press": "<key/> drücken und reden, in jeder App."
+  "none_press": "<key/> drücken und reden, in jeder App.",
+  "text": "Text",
+  "add_word": "Ins Wörterbuch",
+  "known": "Steht schon im Wörterbuch",
+  "added": "Ins Wörterbuch aufgenommen",
+  "picked": "Ausgewählt: {{text}}",
+  "picked_known": "Ausgewählt: {{text}}. Steht schon im Wörterbuch"
 }

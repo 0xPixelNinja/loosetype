@@ -131,6 +131,7 @@
   letter-spacing: -0.008em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  cursor: text;
 }
 
 .history-text-short {
@@ -184,6 +185,8 @@
 
 .history-deck-more {
   display: flex;
+  align-items: center;
+  gap: 10px;
   margin-inline-start: auto;
 }
 

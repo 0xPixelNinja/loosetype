@@ -64,5 +64,11 @@
   "ask_counted_two": "حذف الإملاءين؟",
   "ask_counted_few": "حذف كل الإملاءات وعددها {{count}}؟",
   "ask_counted_many": "حذف كل الإملاءات وعددها {{count}}؟",
-  "ask_counted_other": "حذف كل الإملاءات وعددها {{count}}؟"
+  "ask_counted_other": "حذف كل الإملاءات وعددها {{count}}؟",
+  "text": "النص",
+  "add_word": "أضف إلى القاموس",
+  "known": "موجودة في قاموسك",
+  "added": "أُضيفت إلى القاموس",
+  "picked": "المحدد: {{text}}",
+  "picked_known": "المحدد: {{text}}. موجودة في قاموسك"
 }

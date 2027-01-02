@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use loosetype_context_win::WindowsContextReader;
+use loosetype_context_win::{WindowsContextReader, start_ui_automation};
 use loosetype_contracts::{Clock, CodeName, Error, ErrorCode, LanguageTag, OverlayHost, Result};
 use loosetype_deliver_win::{WindowsDelivery, WindowsProbe};
 use loosetype_hotkeys_win::WindowsHotkeys;
@@ -19,7 +19,9 @@ use super::SystemParts;
 use super::popup::{self, Anchor};
 use crate::app::menu::{Action, Menu};
 
-pub fn parts(clock: Arc<dyn Clock>) -> Result<SystemParts> {
+pub fn parts(_app: &AppHandle, clock: Arc<dyn Clock>) -> Result<SystemParts> {
+    // Before any part uses it on a thread of its own.
+    start_ui_automation();
     Ok(SystemParts {
         hotkeys: Box::new(WindowsHotkeys::new(clock)?),
         probe: Arc::new(WindowsProbe::default()),

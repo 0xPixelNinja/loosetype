@@ -104,7 +104,7 @@ fn launch(
     );
 
     let packs = Arc::new(Packs::bundled(&dir.join("packs"), memory_mb.into())?);
-    let parts = system::parts(Arc::clone(&clock))?;
+    let parts = system::parts(handle, Arc::clone(&clock))?;
     let shell = DesktopShell::new(handle.clone());
     let loaded = Arc::clone(&packs);
     let app = App::start(Parts {

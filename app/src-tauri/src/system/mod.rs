@@ -3,8 +3,6 @@
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-mod missing;
-#[cfg(target_os = "macos")]
 mod native_menu;
 #[cfg(windows)]
 mod popup;

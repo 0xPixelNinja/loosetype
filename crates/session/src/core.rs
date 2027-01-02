@@ -170,10 +170,13 @@ impl Core {
         self.show(state);
     }
 
-    /// A message about an earlier dictation. While the user talks, the bar stays theirs: what
-    /// they may have to act on waits, and a plain success is dropped.
+    /// A message about an earlier dictation. While the user talks, the bar stays theirs, and an
+    /// offer to undo stays for its time, as nothing else offers it: what they may have to act on
+    /// waits, and a plain success is dropped.
     pub fn announce(&mut self, state: BarState) {
-        if self.listening_state().is_none() {
+        let offered = matches!(self.bar, BarState::Cancelled { .. })
+            && !matches!(state, BarState::Cancelled { .. });
+        if self.listening_state().is_none() && !offered {
             self.show(state);
         } else if matches!(
             state,

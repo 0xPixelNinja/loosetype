@@ -45,3 +45,22 @@ fn an_undo_is_kept_when_the_app_quits_before_its_turn() {
     next.purge(late).unwrap();
     assert!(next.dictation(&b).is_ok());
 }
+
+#[test]
+fn the_undo_offer_stays_when_an_earlier_one_is_done() {
+    let (mut rig, a, b) = a_busy_b_cancelled();
+    a.finish(&mut rig);
+    assert_eq!(rig.core.bar, BarState::Cancelled { id: b });
+    rig.advance(u64::from(limits::BAR_ACTION_MS));
+    assert_eq!(rig.core.bar, BarState::Idle);
+}
+
+#[test]
+fn a_failure_waits_until_the_undo_offer_is_over() {
+    let (mut rig, a, b) = a_busy_b_cancelled();
+    rig.engine.fail_next(ErrorCode::EngineCrashed);
+    a.finish(&mut rig);
+    assert_eq!(rig.core.bar, BarState::Cancelled { id: b });
+    rig.advance(u64::from(limits::BAR_ACTION_MS));
+    assert!(matches!(rig.core.bar, BarState::Failed { .. }));
+}

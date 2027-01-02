@@ -292,12 +292,18 @@ impl Core {
         let mut dictation = Dictation::new(self.run);
         dictation.settings = Some(settings);
         dictation.choices = self.choices;
+        let taken = id.clone();
         dictation.ready = Some(Speech::Stored { id });
         let recording = self.dictations.iter().position(Dictation::is_recording);
         let place = recording.unwrap_or(self.dictations.len());
         self.dictations.insert(place, dictation);
         self.step(self.run, SessionInput::Retry);
-        self.announce(BarState::Working);
+        // Its own offer has been taken up.
+        if matches!(&self.bar, BarState::Cancelled { id } if *id == taken) {
+            self.show(BarState::Working);
+        } else {
+            self.announce(BarState::Working);
+        }
         Ok(())
     }
 }

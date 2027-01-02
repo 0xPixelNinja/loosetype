@@ -176,6 +176,7 @@ export function createFake(options: FakeOptions = {}): Api {
     theme: "system",
     shortcut: shortcuts[0] ?? { modifiers: [], key: "F9" },
     press_mode: "hold",
+    key_hints: true,
     dictation_languages: scene === "first_run" ? [] : ["en"],
     model: { kind: "automatic" },
     microphone: null,

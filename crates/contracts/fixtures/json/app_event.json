@@ -22,6 +22,7 @@
         "key": "Space"
       },
       "press_mode": "hold",
+      "key_hints": true,
       "dictation_languages": [],
       "model": {
         "kind": "automatic"

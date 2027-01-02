@@ -58,6 +58,10 @@ const isCopilot = ({ modifiers, key }: Shortcut) =>
 export function useShortcutName() {
   const { t } = useTranslation("kit");
   return (shortcut: Shortcut, platform: Platform) => {
+    /* Two modifiers and no key. */
+    if (!shortcut.key) {
+      return shortcut.modifiers.map((m) => modifierName(t, m, platform)).join(" + ");
+    }
     const copilot = isCopilot(shortcut);
     const modifiers = copilot
       ? shortcut.modifiers.filter((modifier) => modifier !== "shift" && modifier !== "meta")

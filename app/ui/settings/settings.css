@@ -1,0 +1,90 @@
+.s-page {
+  max-inline-size: 920px;
+}
+
+.s-group {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 0 32px;
+  padding-block: 18px;
+  border-block-start: 1.5px solid var(--seam);
+}
+
+.s-group:first-of-type {
+  margin-block-start: 22px;
+}
+
+.s-group h2 {
+  padding-block-start: 14px;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+:lang(ar) .s-group h2 {
+  line-height: 1.5;
+}
+
+.s-problem {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.s-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.s-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.s-place {
+  display: grid;
+  gap: 16px;
+}
+
+.s-place .k-spots {
+  inline-size: 224px;
+  block-size: 126px;
+}
+
+.s-hide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 600;
+}
+
+.s-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  min-block-size: 46px;
+  padding-block-start: 16px;
+  border-block-start: 1.5px solid var(--seam);
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.s-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 18px;
+}
+
+@media (width <= 820px) {
+  .s-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

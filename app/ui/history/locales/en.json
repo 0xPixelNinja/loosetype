@@ -57,5 +57,11 @@
   "open_settings": "Open Settings",
   "none": "No dictations yet",
   "none_hold": "Hold <key/> and talk, in any app.",
-  "none_press": "Press <key/> and talk, in any app."
+  "none_press": "Press <key/> and talk, in any app.",
+  "text": "Text",
+  "add_word": "Add to dictionary",
+  "known": "Already in your dictionary",
+  "added": "Added to dictionary",
+  "picked": "Selected: {{text}}",
+  "picked_known": "Selected: {{text}}. Already in your dictionary"
 }

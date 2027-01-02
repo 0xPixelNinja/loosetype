@@ -7,16 +7,18 @@ import { FormDialog, TextField } from "../kit";
 type Props = {
   /** The word to change, or none to add one. */
   word: DictionaryEntry | undefined;
+  /** What was written in place of a word about to be added. */
+  heard?: string;
   isOpen: boolean;
   onClose: () => void;
   onAdded: (id: number) => void;
 };
 
-export function WordDialog({ word, isOpen, onClose, onAdded }: Props) {
+export function WordDialog({ word, heard = "", isOpen, onClose, onAdded }: Props) {
   const { t } = useTranslation("dictionary");
   const api = useApi();
   const [term, setTerm] = useState(word?.term ?? "");
-  const [sounds, setSounds] = useState(word?.sounds_like ?? "");
+  const [sounds, setSounds] = useState(word?.sounds_like ?? heard);
   const [wrong, setWrong] = useState<"no_word" | "repeated">();
   const [isSaving, setSaving] = useState(false);
   const [hasFailed, setFailed] = useState(false);

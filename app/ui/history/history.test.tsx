@@ -328,3 +328,80 @@ test.each([...languages, LONG])("has no accessibility faults in %s", async (lang
   });
   expect(violations.map((v) => v.id)).toEqual([]);
 });
+
+const text = () => screen.getByRole("textbox", { name: "Text" });
+const select = (phrase: string) =>
+  act(() => {
+    const node = document.createTreeWalker(text(), NodeFilter.SHOW_TEXT).nextNode() as Node;
+    const start = node.textContent?.indexOf(phrase) ?? -1;
+    window.getSelection()?.setBaseAndExtent(node, start, node, start + phrase.length);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+const field = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
+
+test("adds selected words as what was heard, and leaves the history alone", async () => {
+  const { api } = await start([row("1", "Ask prier ramen, then go.")]);
+  const add = vi.spyOn(api, "addWord");
+  expect(screen.queryByRole("button", { name: "Add to dictionary" })).toBeNull();
+  /* Half a word counts as the whole of it, without the comma. */
+  select("ier ramen,");
+  await press("Add to dictionary");
+  expect(field("Sounds like").value).toBe("prier ramen");
+  expect(document.activeElement).toBe(field("Word"));
+  await userEvent.keyboard("Priya Rahman{Enter}");
+  await screen.findByText("Added to dictionary");
+  expect(add).toHaveBeenCalledWith({
+    term: "Priya Rahman",
+    sounds_like: "prier ramen",
+    language: null,
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(shown()).toBe("Ask prier ramen, then go.");
+  expect(document.activeElement).toBe(text());
+});
+
+test("chooses words with the keyboard, also right to left", async () => {
+  await start([row("1", "one two three"), row("0", "قطار متأخر", { language: "ar" })]);
+  text().focus();
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}{Shift>}{ArrowRight}{/Shift}");
+  expect(window.getSelection()?.toString()).toBe("two three");
+  expect(screen.getByText("Selected: two three")).toBeTruthy();
+  await userEvent.keyboard("{Enter}");
+  expect(field("Sounds like").value).toBe("two three");
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(document.activeElement).toBe(text()));
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("button", { name: "Add to dictionary" })).toBeNull();
+
+  await userEvent.click(option(/قطار/));
+  text().style.direction = "rtl";
+  text().focus();
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+  expect(window.getSelection()?.toString()).toBe("متأخر");
+});
+
+test("offers the dictionary in the menu, with or without a selection", async () => {
+  await start([row("1", "Hello wrold")]);
+  await choose("Add to dictionary");
+  expect(field("Sounds like").value).toBe("");
+  await userEvent.keyboard("{Escape}");
+  select("wrold");
+  await choose("Add to dictionary");
+  expect(field("Sounds like").value).toBe("wrold");
+});
+
+test.each(["Priya", "rake ya vick"])("says that %s is already in the dictionary", async (known) => {
+  await start([row("1", `Hi ${known === "Priya" ? "Priya Raman" : known}.`)]);
+  select(known === "Priya" ? "Priya Raman" : known);
+  await waitFor(() => expect(screen.getByText("Already in your dictionary")).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "Add to dictionary" })).toBeNull();
+  await press("More actions");
+  const item = screen.getByRole("menuitem", { name: "Add to dictionary" });
+  expect(item.getAttribute("aria-disabled")).toBe("true");
+});
+
+test("offers nothing for more words than the dictionary takes", async () => {
+  await start([row("1", "a b c d e f g h i")]);
+  select("a b c d e f g h i");
+  expect(screen.queryByRole("button", { name: "Add to dictionary" })).toBeNull();
+});
